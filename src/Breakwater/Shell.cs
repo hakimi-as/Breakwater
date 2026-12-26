@@ -25,6 +25,7 @@ sealed class App : Application
     {
         int at = Array.IndexOf(args, "--data"); if (at >= 0 && at + 1 < args.Length) Store.Folder = Path.GetFullPath(args[at + 1]);
         if (args.Contains("--selftest")) return SelfTest.Run();
+        if (args is ["--guard", var pid, ..]) { Taskbar.Guard(int.Parse(pid)); return 0; }
         if (args.Contains("--restore")) { Send(2); Taskbar.Restore(); return 0; }
         if (args.Contains("--exit")) { Send(2); return 0; }
         using var one = new Mutex(true, @"Local\Breakwater.Tide.1", out bool first);
@@ -46,8 +47,9 @@ sealed class App : Application
         messages = new(new HwndSourceParameters(MessageTitle) { Width = 0, Height = 0, WindowStyle = unchecked((int)0x80000000), ExtendedWindowStyle = 0x80 }); messages.AddHook(Hook);
         Comfort.Start(); Frame.Run((_, _) => false); await Catalog.Load(); Desktop.Start();
         Audio.Start(); Devices.Start(); _ = Media.Start(); _ = Radios.Start(); Bridge.Start();
+        if (Store.Now.HideTaskbar) Taskbar.Hide();
         Shell = new(); Brightness.Start(Native.Screens()[0].Handle); Keys(); Store.Changed += Keys;
-        tray = new(messages.Handle); if (Store.Now.HideTaskbar) Taskbar.Hide();
+        tray = new(messages.Handle);
         Focus.Finished += () => { Notice("Focus session finished."); Bridge.Event("focus.finished"); };
         if (args.Contains("--probe")) Probe.Run();
         if (args.Contains("--safe")) SettingsWindow.Open();
@@ -67,7 +69,7 @@ sealed class App : Application
         if (m == 0x31E) Bail();
         if (m == command) { if (w == 2) Ui.BeginInvoke(Quit); else Ui.BeginInvoke(SettingsWindow.Open); }
         else if (m == taskbarCreated) { tray?.Add(); if (Store.Now.HideTaskbar) Taskbar.Hide(); Later(); }
-        else if (m is 0x7E or 0x2E0 || m == 0x1A && w == 0x2F || m == 0x218 && w is 7 or 18) Later();      // displays, scale, work area, waking up
+        else if (m is 0x7E or 0x2E0 || m == 0x1A && w == 0x2F && !Store.Now.ReserveSpace || m == 0x218 && w is 7 or 18) Later();      // displays, scale, waking up, and the work area unless we are the ones setting it: that would rebuild for ever
         else if (m == 0x312) { if (w == 1) Shell?.Search(); else if (w == 2) Shell?.Switcher(); else Shell?.TakeFocus(); }
         else if (m == Tray.Message) tray?.OnMessage(l);
         return 0;
@@ -87,13 +89,64 @@ sealed class App : Application
     }
 }
 
-/// <summary>The Windows taskbar's own auto-hide switch, always put back. Nothing is killed or hidden by force.</summary>
+/// <summary>Takes the Windows taskbar off the screen while Breakwater stands in for it, and always puts it back. Explorer keeps running; only its bar is hidden.
+/// A second small process waits for this one to end, so a crash or End task brings the bar back too.</summary>
 static class Taskbar
 {
     static string Note => Path.Combine(Store.Folder, "taskbar.restore");
     static int State { get { var d = new Native.AppBar { Size = Marshal.SizeOf<Native.AppBar>() }; return (int)Native.SHAppBarMessage(4, ref d); } set { var d = new Native.AppBar { Size = Marshal.SizeOf<Native.AppBar>(), Hwnd = Native.FindWindowW("Shell_TrayWnd", null), Param = value }; Native.SHAppBarMessage(10, ref d); } }
-    public static void Hide() { try { if (!File.Exists(Note)) { Directory.CreateDirectory(Store.Folder); File.WriteAllText(Note, State.ToString()); } State = 1; } catch (IOException e) { Log.Error("taskbar", e); } }
-    public static void Restore() { try { if (!File.Exists(Note)) return; State = int.TryParse(File.ReadAllText(Note), out var s) ? s & 3 : 0; File.Delete(Note); } catch (IOException e) { Log.Error("taskbar", e); } }
+    static Process? guard; static bool away, peeking, visited; static int idle; static DispatcherTimer? timer;
+    /// <summary>The bar on the main screen, and on the others when Breakwater is there too.</summary>
+    static IEnumerable<nint> Bars(bool all)
+    {
+        if (Native.FindWindowW("Shell_TrayWnd", null) is var main && main != 0) yield return main;
+        for (nint h = 0; all && (h = Native.FindWindowExW(0, h, "Shell_SecondaryTrayWnd", null)) != 0;) yield return h;
+    }
+/// <summary>Clear and click-through rather than hidden: Explorer keeps showing a hidden bar again, and the two would fight.</summary>
+    static void Show(bool on, bool all)
+    {
+        const long clear = 0x80000 | 0x20;                                      // layered, and transparent to the pointer
+        foreach (var h in Bars(all))
+        {
+            long ex = Native.GetWindowLongPtrW(h, Native.ExStyle); if (on == ((ex & clear) != clear)) continue;
+            if (on) { Native.SetLayeredWindowAttributes(h, 0, 255, 2); Native.SetWindowLongPtrW(h, Native.ExStyle, (nint)(ex & ~clear)); Native.RedrawWindow(h, 0, 0, 0x485); }
+            else { Native.SetWindowLongPtrW(h, Native.ExStyle, (nint)(ex | clear)); Native.SetLayeredWindowAttributes(h, 0, 0, 2); }
+        }
+    }
+
+    public static void Hide()
+    {
+        try
+        {
+            if (!File.Exists(Note)) { Directory.CreateDirectory(Store.Folder); File.WriteAllText(Note, State.ToString()); }
+            if (guard is not { HasExited: false }) guard = Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "BreakwaterGuard.exe"), ["--guard", Environment.ProcessId.ToString(), "--data", Store.Folder]) { UseShellExecute = false });
+            if ((State & 1) == 0) State = 1;                                    // gives its strip of the screen back
+            away = true; timer ??= new(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) => Keep(), App.Ui); timer.Start(); Keep();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { Log.Error("taskbar", e); Restore(); }      // without its guard it stays where it is
+    }
+    /// <summary>A bar that Explorer made anew is cleared as well; and a peek ends once the pointer and the keyboard have left it.</summary>
+    static void Keep()
+    {
+        if (!away) return;
+        if (peeking)
+        {
+            Native.GetCursorPos(out var p); var over = Native.Class(Native.GetAncestor(Native.WindowFromPoint(p), 2)); var front = Native.Class(Native.GetForegroundWindow());
+            visited |= Shell(over); bool bar = front is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd";      // the bar keeps the keyboard after the pointer has gone, which matters only to someone using the keyboard
+            idle = Shell(over) || Shell(front) && !(bar && visited) ? 0 : idle + 1; if (idle < 3) return; peeking = false;
+        }
+        if (Store.Now.AllMonitors) Show(false, true); else Show(false, false);
+    }
+    static bool Shell(string c) => c is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "TopLevelWindowForOverflowXamlIsland" or "NotifyIconOverflowWindow" or "Windows.UI.Core.CoreWindow" or "XamlExplorerHostIslandWindow" or "#32768";
+    /// <summary>Other apps' tray icons live only in the Windows bar, so this shows it for as long as it is being used.</summary>
+    public static void Peek() { if (!away) return; peeking = true; visited = false; idle = -8; Show(true, false); Native.SetForegroundWindow(Native.FindWindowW("Shell_TrayWnd", null)); }
+    public static void Restore()
+    {
+        away = peeking = false; timer?.Stop();
+        try { if (!File.Exists(Note)) return; Show(true, true); State = int.TryParse(File.ReadAllText(Note), out var s) ? s & 3 : 0; File.Delete(Note); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error("taskbar", e); }
+    }
+    /// <summary>Runs in BreakwaterGuard.exe.</summary>
+    public static void Guard(int pid) { try { Process.GetProcessById(pid).WaitForExit(); } catch (ArgumentException) { } Restore(); }
 }
 
 /// <summary>Space set aside on a screen edge the way Windows expects, when the user asks for it.</summary>
@@ -131,7 +184,7 @@ sealed class Shell : IDisposable
         Build(); Desktop.Changed += OnWindows; Store.Changed += OnStore; Comfort.Changed += Refresh; Media.Changed += OnMedia; Focus.Changed += OnFocus; Bridge.Changed += OnBridge; Devices.Arrived += OnArrived; edge.Tick += (_, _) => Edge();
         OnMedia(); Tucks();
     }
-    static string Shape { get { var s = Store.Now; return $"{s.AllMonitors},{s.ReserveSpace},{(s.ReserveSpace ? s.Size + s.Gap : 0)}"; } }
+    static string Shape { get { var s = Store.Now; return $"{s.AllMonitors},{s.HideTaskbar},{s.ReserveSpace},{(s.ReserveSpace ? s.Size + s.Gap : 0)}"; } }
     void Build()
     {
         building = true; look = Shape; var s = Store.Now; var use = Native.Screens().Where(x => s.AllMonitors || x.Primary).ToArray(); feet.Clear();
@@ -167,7 +220,7 @@ sealed class Shell : IDisposable
     }
     void OnStore()
     {
-        if (look != Shape) { Screens(); return; } if (Store.Now.HideTaskbar) Taskbar.Hide(); else Taskbar.Restore();
+        if (Store.Now.HideTaskbar) Taskbar.Hide(); else Taskbar.Restore(); if (look != Shape) { Screens(); return; }
         Refresh();
     }
     public void Refresh() { GlassFade = .52; foreach (var d in docks) { d.Restyle(); d.Sync(); } foreach (var r in rails) r.Restyle(); Panel.RestyleAll(); toast?.Restyle(); session?.Restyle(); player?.Restyle(); arrival?.Restyle(); OnMedia(); Tucks(); }
@@ -226,7 +279,7 @@ sealed class Rail : IDisposable
         Key(left, "start", Ui.Icon("win", 15), "Start", x => StartPanel.For(s).Toggle()); Key(left, "about", T("Breakwater", 650), "Breakwater settings", _ => SettingsWindow.Open()); Key(left, "spaces", T("Spaces"), "Workspaces and history", x => SpacesPanel.For(s, x).Toggle(), roomy);
         Key(left, "town", T("Pebblewick"), "Pebblewick", _ => Companion.Toggle("Pebblewick"), middling); Key(left, "volt", T("Volt"), "Volt", _ => Companion.Toggle("Volt"), middling); Key(left, "finish", T("Finish"), "Glass finishes", x => FinishPanel.For(s, x).Toggle(), roomy);
         Key(left, "edge", T("Contour"), "Contour or straight edge", _ => Store.Set(v => v with { Contour = !v.Contour }), roomy); Key(left, "focus", Ui.Row(7, Ui.Icon("moon", 14), T("Focus")), "25-minute focus", _ => { if (Focus.On) Focus.Stop(); else Focus.Start(); }); Key(left, "tour", T("Play tour"), "Play the motion tour", _ => Tour.Toggle(), roomy);
-        Key(right, "bt", Ui.Icon("bt", 16), "Bluetooth", _ => ControlPanel.For(s).Toggle(), roomy); Key(right, "pods", Ui.Icon("pods", 16), "Audio devices", _ => DevicesPanel.For(s).Toggle()); Key(right, "music", Ui.Icon("music", 16), "Now playing", _ => ControlPanel.For(s).Toggle(true), middling);
+        Key(right, "tray", Ui.Icon("tray", 15), "Tray icons and notifications", _ => Taskbar.Peek()); Key(right, "bt", Ui.Icon("bt", 16), "Bluetooth", _ => ControlPanel.For(s).Toggle(), roomy); Key(right, "pods", Ui.Icon("pods", 16), "Audio devices", _ => DevicesPanel.For(s).Toggle()); Key(right, "music", Ui.Icon("music", 16), "Now playing", _ => ControlPanel.For(s).Toggle(true), middling);
         Key(right, "hub", Ui.Icon("win", 15), "Windows settings", _ => HubPanel.For(s).Toggle(), roomy); Key(right, "search", Ui.Icon("spot", 16), "Search", _ => SearchPanel.For(s).Toggle()); Key(right, "cc", Ui.Icon("cc", 16), "Control Center", _ => ControlPanel.For(s).Toggle(false)); Key(right, "clock", clock, "Calendar", _ => AgendaPanel.For(s).Toggle());
         DockPanel.SetDock(right, Dock.Right); row = new() { Margin = new(11, 0, 11, 0), RenderTransform = slide, Children = { right, left } }; win.Content = new Border { Background = Brushes.Transparent, Child = row };
         win.PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) Panel.CloseActive(); }; win.MouseEnter += (_, _) => { over = true; leave.Stop(); }; win.MouseLeave += (_, _) => { over = false; leave.Start(); }; leave.Tick += (_, _) => { leave.Stop(); Settle(); };
@@ -238,6 +291,7 @@ sealed class Rail : IDisposable
     {
         var on = Panel.Active switch { StartPanel => "start", SpacesPanel => "spaces", FinishPanel => "finish", DevicesPanel => "pods", HubPanel => "hub", SearchPanel => "search", ControlPanel => "cc", AgendaPanel => "clock", _ => "" };
         foreach (var (id, b) in keys) { bool lit = id == on || id == "focus" && Focus.On || id == "town" && Bridge.Town?.Shown == true || id == "volt" && Bridge.Pet?["visible"]?.GetValue<bool>() == true; b.Background = lit ? Ui.B("#ffffff24") : Brushes.Transparent; AutomationProperties.SetItemStatus(b, lit ? "On" : ""); }
+        keys["tray"].Visibility = Store.Now.HideTaskbar ? Visibility.Visible : Visibility.Collapsed;
         if (keys.TryGetValue("tour", out var t)) ((TextBlock)t.Content).Text = Tour.Running ? "Stop tour" : "Play tour";
     }
     public void Settle(bool now = false) { bool hide = Gone || !over && Panel.Active is null or Fan && (Store.Now.AutoHide || Desktop.Maximized.Contains(Screen.Handle) && !Store.Now.ReserveSpace); if (hide == tucked && !now) return; tucked = hide; up.Target = hide ? 1 : 0; if (!hide) win.Show(); Frame.Run(Step); }

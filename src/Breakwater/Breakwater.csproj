@@ -20,4 +20,7 @@
     <Resource Include="assets\boat.png" />
     <PackageReference Include="System.Management" Version="10.0.0" />
   </ItemGroup>
+  <!-- The same program under a second name, so ending every Breakwater.exe still leaves the guard to bring the taskbar back. -->
+  <Target Name="GuardBuild" AfterTargets="Build"><Copy SourceFiles="$(OutDir)Breakwater.exe" DestinationFiles="$(OutDir)BreakwaterGuard.exe" /></Target>
+  <Target Name="GuardPublish" AfterTargets="Publish"><Copy SourceFiles="$(PublishDir)Breakwater.exe" DestinationFiles="$(PublishDir)BreakwaterGuard.exe" /></Target>
 </Project>

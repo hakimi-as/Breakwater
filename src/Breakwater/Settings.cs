@@ -43,8 +43,8 @@ record Settings
     public bool Waves { get; init; } = true;
     public bool MiniPlayer { get; init; } = true;
     public bool AutoHide { get; init; }
-    public bool ReserveSpace { get; init; }
-    public bool HideTaskbar { get; init; }
+    public bool ReserveSpace { get; init; } = true;
+    public bool HideTaskbar { get; init; } = true;
     public bool ReduceMotion { get; init; }
     public bool BatterySaver { get; init; } = true;
     public bool Shortcuts { get; init; }

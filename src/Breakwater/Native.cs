@@ -49,6 +49,10 @@ static class Native
     [DllImport("user32")] public static extern bool PostMessageW(nint h, uint m, nint w, nint l);
     [DllImport("user32")] public static extern nint SendMessageTimeoutW(nint h, uint m, nint w, nint l, uint flags, uint ms, out nint result);
     [DllImport("user32", CharSet = CharSet.Unicode)] public static extern uint RegisterWindowMessageW(string s);
+    [DllImport("user32", CharSet = CharSet.Unicode)] public static extern nint FindWindowExW(nint parent, nint after, string cls, string? title);
+    [DllImport("user32")] public static extern bool SetLayeredWindowAttributes(nint h, uint key, byte alpha, uint flags);
+    [DllImport("user32")] public static extern bool RedrawWindow(nint h, nint area, nint region, uint flags);
+    [DllImport("user32")] public static extern nint WindowFromPoint(Point32 p);
     [DllImport("user32", CharSet = CharSet.Unicode)] public static extern nint FindWindowW(string cls, string? title);
     [DllImport("user32")] public static extern nint SetWinEventHook(uint min, uint max, nint mod, WinEvent cb, uint pid, uint tid, uint flags);
     [DllImport("user32")] public static extern bool UnhookWinEvent(nint h);

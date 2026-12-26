@@ -1,6 +1,6 @@
 # Breakwater Tide
 
-A glass dock, top bar and Control Center for Windows 11. It runs beside Explorer and does not replace it: close Breakwater and your desktop is as it was.
+A replacement for the Windows 11 taskbar: a glass dock, a top bar and a Control Center. Your windows stop at the dock and bar as they would at the taskbar. Close Breakwater and the Windows taskbar comes back, even after a crash.
 
 ![The dock over a harbour at night, with one icon enlarged and the glass rising around it](docs/pictures/dock.jpg)
 
@@ -19,6 +19,14 @@ A glass dock, top bar and Control Center for Windows 11. It runs beside Explorer
 ### Dock
 
 Icons grow under the pointer and the glass rises with them. Click to open, switch to or minimize an app. Windows fold into their icon, and apps with open windows show live previews. A small player appears at the end when something is playing.
+
+### In place of the taskbar
+
+While Breakwater runs, the Windows taskbar is off the screen. Explorer itself keeps running, so the desktop, File Explorer, notifications and the Windows key work as before; the Windows key still opens the Windows Start menu.
+
+Other apps' tray icons exist only in the Windows bar. The tray button at the right of the top bar brings it up while you use it.
+
+To run Breakwater beside the taskbar instead, turn off **Replace the Windows taskbar** in Settings, Desktop.
 
 ### Control Center
 
@@ -77,6 +85,7 @@ To remove it, run `uninstall.ps1` from the same folder. Your settings stay unles
 | Open settings | Click **Breakwater** in the top bar |
 | Change the glass | Click **Finish** |
 | Start or stop the focus timer | Click **Focus** |
+| Reach tray icons and notifications | Click the tray button in the top bar |
 | See the motion | Click **Play tour** |
 | Close a panel | Press Esc |
 | Quit | Tray icon, Exit Breakwater |
@@ -89,7 +98,7 @@ Keyboard shortcuts are off until you turn them on in Settings, Desktop:
 | Ctrl Alt W | Window switcher |
 | Ctrl Alt D | Move to the dock |
 
-The same page can hide the dock until needed, keep space for it, tuck the Windows taskbar away, or show Breakwater on every display.
+The same page can hide the dock until needed, keep space for it, open Breakwater at sign-in, or show it on every display.
 
 ## Volt and Pebblewick
 

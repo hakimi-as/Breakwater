@@ -1,0 +1,112 @@
+{
+  "version": 8,
+  "geometry": {
+    "basePitch": 1.26,
+    "peakScale": 1.69,
+    "influenceSlots": 2.22,
+    "bedExtra": 21,
+    "bedRadiusFactor": 0.325,
+    "foldBands": 26
+  },
+  "springStart": {
+    "omega": 46,
+    "zeta": 0.93
+  },
+  "durationsMs": {
+    "engage": [
+      70,
+      110
+    ],
+    "settle": [
+      160,
+      220
+    ],
+    "press": [
+      65,
+      90
+    ],
+    "menu": [
+      280,
+      360
+    ],
+    "panel": [
+      300,
+      400
+    ],
+    "fold": [
+      400,
+      480
+    ],
+    "fanStagger": 26,
+    "reduceMotion": [
+      0,
+      100
+    ]
+  },
+  "finishes": [
+    {
+      "name": "Silk",
+      "tint": "#999ba01f",
+      "surface": "#24242ab8",
+      "rim": "#bbbbc5",
+      "shadow": "#37373e",
+      "blur": 1.45
+    },
+    {
+      "name": "Crystal",
+      "tint": "#bed9ff0c",
+      "surface": "#29313c96",
+      "rim": "#e2f6ff",
+      "shadow": "#59829a",
+      "blur": 0.5
+    },
+    {
+      "name": "Obsidian",
+      "tint": "#0a0b10a6",
+      "surface": "#13141bd9",
+      "rim": "#5a5c69",
+      "shadow": "#07080a",
+      "blur": 7
+    },
+    {
+      "name": "Frost",
+      "tint": "#d9e8ff42",
+      "surface": "#4b5566bc",
+      "rim": "#ffffff",
+      "shadow": "#8295aa",
+      "blur": 13
+    },
+    {
+      "name": "Lagoon",
+      "tint": "#05747c61",
+      "surface": "#102c32c9",
+      "rim": "#73e3de",
+      "shadow": "#00545d",
+      "blur": 3
+    },
+    {
+      "name": "Cobalt",
+      "tint": "#1943a25c",
+      "surface": "#192740c6",
+      "rim": "#69bcff",
+      "shadow": "#243396",
+      "blur": 4
+    },
+    {
+      "name": "Rose",
+      "tint": "#aa567355",
+      "surface": "#412633c9",
+      "rim": "#ffcede",
+      "shadow": "#873855",
+      "blur": 4
+    },
+    {
+      "name": "Ember",
+      "tint": "#be52124f",
+      "surface": "#412920c7",
+      "rim": "#ffc690",
+      "shadow": "#ac3b0e",
+      "blur": 3
+    }
+  ]
+}

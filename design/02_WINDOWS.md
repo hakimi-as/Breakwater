@@ -1,0 +1,42 @@
+# 02  ·  Windows integration contract
+
+## Architecture
+
+Target Windows 11 x64 first. Use the existing stack if it can host a per-monitor DPI-aware native window and compositor. A viable new stack is C# with Windows App SDK, Win32 interop and Windows Composition. Use Direct2D or a composition surface for the contour. Prototype an actual desktop backdrop early. Respect platform limits on sampling through transparent windows. Use system Acrylic or an opaque matched finish whenever true sampling is unavailable. Do not continuously capture the desktop to imitate refraction.
+
+Keep a native service for each domain. Worker callbacks publish immutable snapshots to one UI dispatcher. Each control exposes availability, value, unit, target identity, last confirmed revision, pending action and reason for failure. Treat the target identity and revision as part of every command. Discard callbacks from a released endpoint or closed window. Release subscriptions on device loss and session exit.
+
+- On open, subscribe then enumerate and reconcile changes. Show no guessed defaults while waiting.
+- When dragging a supported slider, preview the thumb immediately, coalesce writes to roughly 30 Hz and always send the final value. Keep the last confirmed value separate. One command per target may be pending with one newer value queued.
+- Re-read through the OS or await a matching event. Respect rounding. On timeout re-query. If the target disappeared, cancel the gesture. Revert any unconfirmed value and display a specific route to resolve it.
+- Reconcile external changes from media keys, another mixer, Settings, sleep and hardware buttons. Avoid writing back from read callbacks. A Settings link has an external arrow. Opening it is never proof of change.
+- The 12 links in the reference use the ms-settings scheme. Query support where available and offer the parent page or visible navigation instructions on failure. OS builds, device management and hardware vary.
+
+| Surface | Windows source and action | Fallback or guard |
+| --- | --- | --- |
+| Master output | IMMDeviceEnumerator default render eMultimedia, IAudioEndpointVolume scalar and mute, IAudioEndpointVolumeCallback and IMMNotificationClient | ms-settings:sound. Rebind when the default changes. |
+| App volume | IAudioSessionManager2 and session enumeration plus notifications. Resolve IAudioSessionControl2 identity and ISimpleAudioVolume. Show separate sessions when ambiguous. | ms-settings:apps-volume. Never change master volume for an unmatched app. |
+| Audio route | Enumerate current and communications defaults separately. A supported app-local routing API only changes that app. | System default selection opens ms-settings:sound. Confirm the resulting OS role. Avoid undocumented policy interfaces. |
+| Microphone | Explicitly labeled capture endpoint mute via endpoint volume where supported. Only show Discord or meeting mute via a verified integration. | ms-settings:privacy-microphone is a permissions link. No capture needed to enumerate audio outputs. |
+| Bluetooth | Windows.Devices.Radios.Radio with access request on the UI thread, StateChanged and SetStateAsync after an explicit gesture. DeviceInformation.Pairing.PairAsync where supported with system consent. | ms-settings:bluetooth. Show blocked or unavailable. Pairing, power, connection and active audio are independent. Warn about disconnected input devices before radio off. |
+| Wi-Fi | Radio for power when permitted. Use connection profile for availability and network status. Request sensitive network information only as needed. | ms-settings:network-wifi for networks, credentials or blocked radio. No invented SSID or signal. |
+| Brightness | Supported internal panels via WmiMonitorBrightness and WmiMonitorBrightnessMethods. For external displays verify capabilities and DDC/CI support on that specific monitor, use GetMonitorBrightness and SetMonitorBrightness off the UI thread. | ms-settings:display or monitor controls. Never fake hardware brightness with a dark overlay. Use slow debounced external writes and stop on driver failure. |
+| Playback | GlobalSystemMediaTransportControlsSessionManager with applicable identity and capability. Follow changes to media, controls, playback and timeline. Call only supported Try…Async operations. | Open the source app. Disable seek for live or unsupported streams. No synthetic media keys to an unknown session. |
+| Focus and quiet | Timer is local, based on an absolute deadline and explicit pause state. Suppress only Breakwater distractions by default. | ms-settings:quiethours for the system feature where available. Never claim Windows Do Not Disturb has changed on timer start. |
+| Clock and notices | Respond to timezone and date changes. UserNotificationListener only with declared capability, permission, access checks and revocation handling. Redact sensitive content on lock. | ms-settings:notifications. Local companion events remain separately labeled. |
+| Power, clipboard, colour, taskbar | GetSystemPowerStatus for actual status. Respect energy saver. Let Windows own configuration. | ms-settings:powersleep, ms-settings:clipboard, ms-settings:colors, ms-settings:taskbar. No automatic clipboard history reads. |
+| Sharing and transfer | Native OLE drag and drop with IDataObject and negotiated effect. Explicit Windows sharing via supported desktop interop. | Reveal in Explorer when a target cannot accept data. No automatic sending, executing or file moves. |
+
+## Window and shell behavior
+
+- Observe top-level windows via EnumWindows and out-of-context WinEvent hooks. Exclude own, hidden, cloaked, tool and transient owner windows as appropriate. Recheck HWND, PID and process creation identity immediately before acting. Use IVirtualDesktopManager for current-desktop checks where exposed.
+- Resolve original icons through window WM_GETICON with timeout, class icons, shell image factories, app identity and registered shortcuts. Cache by identity, requested size, DPI and revision. Launch registered apps and shortcuts through the shell. Keep unresolved pins repairable.
+- Restore with ShowWindowAsync as appropriate and request SetForegroundWindow after a user gesture. If Windows declines focus, flash the indicator. Close via WM_CLOSE. Never kill an app. Use DwmRegisterThumbnail, DwmUpdateThumbnailProperties and DwmUnregisterThumbnail while visible. Protected or unavailable surfaces get icon and title only. Dispose thumbnails immediately on dismissal.
+- Own the Breakwater tray menu via Shell_NotifyIcon and re-add after TaskbarCreated. Keep third-party tray and context menus accessible through Explorer. Use provider actions only when public. Preserve Win key, Win+A, Win+N and OS security surfaces. No injection, shell replacement or scraping other tray processes.
+- Observe per-monitor bounds, work area, orientation, DPI changes and negative origins. Optional reserved space uses the AppBar protocol with re-negotiation and removal on exit. Auto-hide mode leaves no stale reservation. Reveal on purposeful edge arrival, defer for a fast pass to a different monitor and hide after a short exit grace. Avoid fullscreen games and maximize only on the affected monitor.
+- Native settings support reordering tiles, per-monitor profiles, reduced motion, battery mode, theme and reset. Stage edits until Apply with a clear Undo. Persist using atomic versioned configuration and migrate older layouts. Provide a tray Exit and safe start. Start on login stays optional.
+
+## Primary implementation references
+
+[Windows Settings URIs](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings) · [Core Audio](https://learn.microsoft.com/en-us/windows/win32/coreaudio/core-audio-apis-in-windows-vista) · [Endpoint notifications](https://learn.microsoft.com/en-us/windows/win32/api/mmdeviceapi/nn-mmdeviceapi-immnotificationclient) · [Media sessions](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssessionmanager) · [Radio](https://learn.microsoft.com/en-us/uwp/api/windows.devices.radios.radio) · [Monitor brightness](https://learn.microsoft.com/en-us/windows/win32/api/highlevelmonitorconfigurationapi/nf-highlevelmonitorconfigurationapi-setmonitorbrightness) · [DWM thumbnails](https://learn.microsoft.com/en-us/windows/win32/dwm/thumbnail-ovw) · [Notification listener](https://learn.microsoft.com/en-us/windows/apps/develop/notifications/app-notifications/notification-listener)
+

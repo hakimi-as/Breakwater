@@ -1,0 +1,186 @@
+using System.Numerics;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Windows.UI.Composition;
+using Windows.UI.Composition.Desktop;
+namespace Breakwater;
+
+/// <summary>What the desktop allows right now: motion, transparency, contrast.</summary>
+static class Comfort
+{
+    static readonly Windows.UI.ViewManagement.UISettings ui = new();
+    public static bool Saver { get; private set; }
+    public static bool Still { get; private set; }
+    public static bool Opaque { get; private set; }
+    public static bool HighContrast { get; private set; }
+    public static event Action? Changed;
+    public static void Start()
+    {
+        void Later() => App.Ui.BeginInvoke(Read);
+        ui.AnimationsEnabledChanged += (_, _) => Later();
+        ui.AdvancedEffectsEnabledChanged += (_, _) => Later();
+        System.Windows.SystemParameters.StaticPropertyChanged += (_, e) => { if (e.PropertyName == "HighContrast") Later(); };
+        Windows.System.Power.PowerManager.EnergySaverStatusChanged += (_, _) => Later();
+        Store.Changed += Read;
+        Read();
+    }
+    public static void Read()
+    {
+        bool saver = Windows.System.Power.PowerManager.EnergySaverStatus == Windows.System.Power.EnergySaverStatus.On && Store.Now.BatterySaver;
+        bool still = !ui.AnimationsEnabled || Store.Now.ReduceMotion, hc = System.Windows.SystemParameters.HighContrast, opaque = !ui.AdvancedEffectsEnabled || hc || saver || Scenes.Current == "Gaming";
+        if ((saver, still, hc, opaque) == (Saver, Still, HighContrast, Opaque)) return;
+        (Saver, Still, HighContrast, Opaque) = (saver, still, hc, opaque);
+        Changed?.Invoke();
+    }
+}
+
+/// <summary>One piece of glass, drawn by the Windows compositor: contact shadow, live backdrop, an optical roll held to the rim, tint, sheen and a lit edge.</summary>
+sealed class GlassBody
+{
+    static Compositor C => Compose.C;
+    public readonly ContainerVisual Visual = C.CreateContainerVisual();
+    readonly SpriteVisual shadow = C.CreateSpriteVisual(), back = C.CreateSpriteVisual(), roll = C.CreateSpriteVisual();
+    readonly ShapeVisual art = C.CreateShapeVisual();
+    readonly CompositionPathGeometry outline = C.CreatePathGeometry(), ring = C.CreatePathGeometry(), wave = C.CreatePathGeometry(), crest = C.CreatePathGeometry();
+    readonly CompositionColorBrush tint = C.CreateColorBrush(), solid = C.CreateColorBrush();
+    readonly CompositionLinearGradientBrush rim = C.CreateLinearGradientBrush(), wash = C.CreateLinearGradientBrush(), lip = C.CreateLinearGradientBrush();
+    readonly CompositionRadialGradientBrush shine = C.CreateRadialGradientBrush();
+    readonly CompositionBrush live = Compose.LiveBackdrop(), live2 = Compose.LiveBackdrop();
+    readonly bool dock; readonly double k;
+    readonly CompositionSpriteShape shineShape, waveShape, crestShape;
+    int shadowPad;
+
+    public GlassBody(bool dock, double scale, float radius)
+    {
+        (this.dock, k) = (dock, scale);
+        foreach (var v in new Visual[] { back, roll, art }) v.RelativeSizeAdjustment = Vector2.One;
+        // A clip whose path is still empty makes DWM itself fail (0x88982F04) and takes the desktop down with it. Every geometry starts with a real path.
+        foreach (var g in new[] { outline, ring, wave, crest }) g.Path = Shapes.Path(true, Shapes.RoundRect(0, 0, 1, 1, .1f));
+        back.Clip = C.CreateGeometricClip(outline); roll.Clip = C.CreateGeometricClip(ring);
+        Stops(rim, new(0, 0), new(.15f, 1), (0, "#ffffffba"), (.48, "#f1f9ff5e"), (1, "#e6e9ff2e"));
+        var sheen = C.CreateLinearGradientBrush();
+        if (dock) Stops(sheen, new(.2f, 0), new(.8f, 1), (0, "#ffffff16"), (.35, "#ffffff02"), (.54, "#0608120c"), (1, "#ffffff0e"));
+        else Stops(sheen, new(0, 0), new(1, 1), (0, "#ffffff11"), (.52, "#ffffff00"), (1, "#ffffff05"));
+        CompositionSpriteShape Add(CompositionGeometry g, CompositionBrush? fill, CompositionBrush? stroke = null, double width = 1)
+        {
+            var s = C.CreateSpriteShape(g); s.FillBrush = fill; s.StrokeBrush = stroke; s.StrokeThickness = (float)width; art.Shapes.Add(s); return s;
+        }
+        Add(outline, tint); Add(outline, sheen);
+        waveShape = Add(wave, wash);
+        Add(outline, null, rim, Math.Max(1, Math.Floor(k)));                                     // one physical pixel catches the light
+        crestShape = Add(crest, null, lip, k);
+        shine.MappingMode = CompositionMappingMode.Absolute;
+        shine.ColorStops.Add(C.CreateColorGradientStop(0, Ui("#ffffff47"))); shine.ColorStops.Add(C.CreateColorGradientStop(1, Ui("#ffffff00")));
+        shineShape = Add(outline, null, shine, 2 * k);
+        foreach (var v in new Visual[] { shadow, back, roll, art }) Visual.Children.InsertAtTop(v);
+        SetShadow(radius); Glow(0);
+    }
+
+    public static Windows.UI.Color Ui(string css) { var c = Finish.Css(css); return Windows.UI.Color.FromArgb(c.A, c.R, c.G, c.B); }
+    static void Stops(CompositionLinearGradientBrush b, Vector2 from, Vector2 to, params (double at, string css)[] stops)
+    {
+        b.StartPoint = from; b.EndPoint = to; b.ColorStops.Clear();
+        foreach (var (at, css) in stops) b.ColorStops.Add(C.CreateColorGradientStop((float)at, Ui(css)));
+    }
+    static void Fade(CompositionColorBrush b, Windows.UI.Color to, double seconds)
+    {
+        if (seconds <= 0 || Comfort.Still) { b.StopAnimation("Color"); b.Color = to; return; }
+        var a = C.CreateColorKeyFrameAnimation();
+        a.InterpolationColorSpace = CompositionColorSpace.RgbLinear;                              // colours cross in linear light
+        a.InsertKeyFrame(1, to); a.Duration = TimeSpan.FromSeconds(seconds); b.StartAnimation("Color", a);
+    }
+
+    public void SetFinish(Finish f, double seconds = .52)
+    {
+        var s = Store.Now;
+        var c = Ui(dock ? f.Tint : f.Surface);
+        bool opaque = Comfort.Opaque;
+        if (opaque) c = Comfort.HighContrast ? Windows.UI.Color.FromArgb(255, 0, 0, 0) : Ui(f.Surface[..7]);
+        else if (dock) c.A = (byte)Math.Min(255, c.A * s.Tint);
+        Fade(tint, c, seconds);
+        // The clear finishes let the sharp desktop through and keep the blur to the rim; the milky ones are blurred right across.
+        back.Brush = opaque ? null : live;
+        back.Opacity = (float)(dock ? Math.Min(1, f.Blur * s.Clarity / 7) : 1);
+        roll.Brush = opaque || !dock || back.Opacity >= .95f ? null : live2;
+        roll.Opacity = .85f; roll.IsVisible = roll.Brush != null; back.IsVisible = !opaque;
+        rim.ColorStops[0].Color = Comfort.HighContrast ? Ui("#ffffff") : dock ? Ui(f.Blur < 14 && Array.IndexOf(Finish.All, f) < 4 ? "#ffffffba" : f.Rim + "ba") : Ui("#ffffff50");
+        rim.ColorStops[1].Color = Comfort.HighContrast ? Ui("#ffffff") : dock ? Ui("#f1f9ff5e") : Ui("#ffffff26");
+        rim.ColorStops[2].Color = Comfort.HighContrast ? Ui("#ffffff") : dock ? Ui("#e6e9ff2e") : Ui("#ffffff22");
+    }
+
+    /// <summary>Outline in physical pixels, clockwise. inner: the same outline pulled in by the width of the rim roll, or null.</summary>
+    public void SetPath(Vector2[] pts, Vector2[]? inner = null)
+    {
+        outline.Path = Shapes.Path(true, pts);
+        if (inner != null && roll.IsVisible) ring.Path = Shapes.Path(true, pts, inner);
+    }
+
+    /// <summary>Several pieces cut from one sheet.</summary>
+    public void SetPaths(Vector2[][] pieces) => outline.Path = Shapes.Path(true, pieces);
+
+    public void Glint(double x, double y, double radius, double strength = 1)
+    {
+        shine.EllipseCenter = new((float)x, (float)y); shine.EllipseRadius = new((float)radius); shineShape.StrokeBrush = strength > .01 ? shine : null;
+        shine.ColorStops[0].Color = Windows.UI.Color.FromArgb((byte)(M.Clamp(strength * .28) * 255), 255, 255, 255);
+    }
+
+    // ---- album light inside the rim
+    float glow = -1;
+    public void Glow(double amount)
+    {
+        if (Math.Abs(glow - amount) < .001) return;
+        glow = (float)amount;
+        waveShape.FillBrush = glow > 0 ? wash : null; crestShape.StrokeBrush = glow > 0 ? lip : null;
+        Colours();
+    }
+    Color tone = Finish.Css("#526da1"), lit = Finish.Css("#49afd3"), pale = Finish.Css("#c5f5ff");
+    public void Album(Color t, Color l, Color p) { (tone, lit, pale) = (t, l, p); Colours(); }
+    void Colours()
+    {
+        if (glow <= 0) return;
+        string H(Color c, double a) => $"#{c.R:x2}{c.G:x2}{c.B:x2}{(int)(255 * a * glow):x2}";
+        Stops(wash, new(0, 0), new(1, 0), (0, H(tone, 0)), (.28, H(tone, .23)), (.85, H(lit, .61)), (1, H(tone, .25)));
+        Stops(lip, new(0, 0), new(1, 0), (0, H(Colors.White, 0)), (.5, H(lit, .46)), (.87, H(pale, .85)), (1, H(Colors.White, .16)));
+    }
+    public void SetWave(Vector2[] body, Vector2[] line) { wave.Path = Shapes.Path(true, body); crest.Path = Shapes.Path(false, line); }
+
+    // ---- contact shadow: computed once per radius, stretched as a nine-grid, hollow so the glass never darkens itself
+    /// <summary>small: for surfaces too low to hold the full fall-off, whose corners would otherwise be squeezed past their edge.</summary>
+    public void SetShadow(float radius, bool small = false)
+    {
+        var layers = dock ? new[] { (5.0, 15.0, .333), (1.0, 3.0, .4) } : [(20.0, 58.0, .333), (4.0, 10.0, .2)];
+        double reach = layers.Max(l => l.Item1 + l.Item2) * k; double r = radius;
+        shadowPad = (int)Math.Ceiling(reach); int inset = shadowPad + (int)Math.Ceiling(r + (small ? 0 : layers.Max(l => l.Item2) * k)), n = inset * 2 + 3;
+        var px = new byte[n * n * 4]; double a = shadowPad, b = n - shadowPad;
+        double Sd(double x, double y) { double hx = (b - a) / 2, q = Math.Abs(x - n / 2.0) - hx + r, w = Math.Abs(y - n / 2.0) - hx + r; return Math.Sqrt(Math.Pow(Math.Max(q, 0), 2) + Math.Pow(Math.Max(w, 0), 2)) + Math.Min(Math.Max(q, w), 0) - r; }
+        for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
+            {
+                double clear = M.Clamp(Sd(x + .5, y + .5) + .5), left = 1;
+                if (clear > 0) foreach (var (dy, blur, alpha) in layers) left *= 1 - alpha * (1 - M.Ease(M.Clamp(Sd(x + .5, y + .5 - dy * k) / (blur * k) + .5)));
+                px[(y * n + x) * 4 + 3] = (byte)(255 * (1 - left) * clear);
+            }
+        var brush = C.CreateNineGridBrush();
+        brush.Source = Compose.Brush(BitmapSource.Create(n, n, 96, 96, PixelFormats.Pbgra32, null, px, n * 4));
+        brush.SetInsets(inset); shadow.Brush = brush;
+    }
+    public void Shadow(double x, double y, double w, double h, double opacity)
+    {
+        shadow.Offset = new((float)(x - shadowPad), (float)(y - shadowPad), 0);
+        shadow.Size = new((float)(w + 2 * shadowPad), (float)(h + 2 * shadowPad)); shadow.Opacity = (float)opacity;
+    }
+}
+
+/// <summary>A click-through window holding composition visuals.</summary>
+sealed class Overlay : IDisposable
+{
+    public readonly nint Hwnd; readonly DesktopWindowTarget target;
+    public readonly ContainerVisual Root = Compose.C.CreateContainerVisual();
+    public Rect32 Bounds { get; private set; }
+    public bool Shown { get; private set; }
+    public Overlay(string title, Rect32 r) { Hwnd = Native.Overlay(title, Bounds = r); target = Compose.Target(Hwnd); Root.RelativeSizeAdjustment = Vector2.One; target.Root = Root; }
+    public void Move(Rect32 r) { if (r == Bounds) return; Bounds = r; Native.SetWindowPos(Hwnd, 0, r.L, r.T, r.W, r.H, Native.NoActivate | Native.NoZ); }
+    /// <summary>Records a move made elsewhere, in one batch with another window.</summary>
+    public void Moved(Rect32 r) => Bounds = r;
+    public void Show(bool on) { if (Shown == on) return; Shown = on; Native.SetWindowPos(Hwnd, -1, 0, 0, 0, 0, Native.NoActivate | Native.NoMove | Native.NoSize | (on ? Native.ShowIt : Native.HideIt)); }
+    public void Dispose() { target.Dispose(); Native.DestroyWindow(Hwnd); }
+}

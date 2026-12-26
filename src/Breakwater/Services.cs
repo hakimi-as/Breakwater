@@ -1,0 +1,291 @@
+using System.Management;
+using System.Runtime.InteropServices;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Windows.Devices.Enumeration;
+using Windows.Devices.Radios;
+using Windows.Media.Control;
+using Windows.Networking.Connectivity;
+using Session_ = Windows.Media.Control.GlobalSystemMediaTransportControlsSession;
+namespace Breakwater;
+
+record Track(string AppId, string Title, string Artist, bool Playing, bool CanToggle, bool CanNext, bool CanPrevious, bool CanSeek, TimeSpan Position, TimeSpan Start, TimeSpan Length, DateTimeOffset At, BitmapSource? Art, Color Tone, Color Lit, Color Pale)
+{
+    /// <summary>Where the song is now; the source only reports now and then.</summary>
+    public TimeSpan Here { get { var p = Playing ? Position + (DateTimeOffset.Now - At) : Position; return p < Start ? Start : Length > TimeSpan.Zero && p > Length ? Length : p; } }
+}
+
+/// <summary>The media session Windows itself considers current.</summary>
+static class Media
+{
+    static GlobalSystemMediaTransportControlsSessionManager? manager; static Session_? session; static int generation; static bool busy, again;
+    public static Track? Now { get; private set; }
+    public static string? Reason { get; private set; } = "Looking for something playing…";
+    public static event Action? Changed;
+    static void Kick() => App.Ui.BeginInvoke(Read);
+    public static async Task Start()
+    {
+        try
+        {
+            manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+            manager.CurrentSessionChanged += (_, _) => Kick(); manager.SessionsChanged += (_, _) => Kick();
+            Read();
+        }
+        catch (Exception e) { Log.Error("media", e); Reason = "Windows media controls are not available."; Changed?.Invoke(); }
+    }
+    static void OnMedia(Session_ s, MediaPropertiesChangedEventArgs a) => Kick();
+    static void OnPlay(Session_ s, PlaybackInfoChangedEventArgs a) => Kick();
+    static void OnTime(Session_ s, TimelinePropertiesChangedEventArgs a) => Kick();
+    static async void Read()
+    {
+        if (busy) { again = true; return; }
+        busy = true;
+        try
+        {
+            do { again = false; await ReadOnce(); } while (again);
+        }
+        catch (Exception e) { Log.Error("media", e); }
+        finally { busy = false; }
+    }
+    static async Task ReadOnce()
+    {
+        var next = manager!.GetSessions().FirstOrDefault(s => Playing(s)) is { } p && !(manager.GetCurrentSession() is { } c && Playing(c)) ? p : manager.GetCurrentSession();
+        if (next?.SourceAppUserModelId != session?.SourceAppUserModelId || next == null || session == null)
+        {
+            if (session != null) { session.MediaPropertiesChanged -= OnMedia; session.PlaybackInfoChanged -= OnPlay; session.TimelinePropertiesChanged -= OnTime; }
+            session = next; generation++;
+            if (session != null) { session.MediaPropertiesChanged += OnMedia; session.PlaybackInfoChanged += OnPlay; session.TimelinePropertiesChanged += OnTime; }
+        }
+        if (session == null) { Now = null; Reason = "Nothing is playing."; Changed?.Invoke(); return; }
+        int mine = generation; var s = session;
+        GlobalSystemMediaTransportControlsSessionMediaProperties? props = null;
+        try { props = await s.TryGetMediaPropertiesAsync(); } catch (Exception e) when (e is COMException or IOException) { }
+        if (mine != generation) return;
+        var info = s.GetPlaybackInfo(); var can = info.Controls; var t = s.GetTimelineProperties();
+        bool same = Now != null && props != null && Now.Title == props.Title && Now.Artist == props.Artist && Now.AppId == s.SourceAppUserModelId;
+        var art = same && Now!.Art != null ? Now.Art : await Art(props?.Thumbnail);
+        if (mine != generation) return;
+        var (tone, lit, pale) = same && Now!.Art == art ? (Now.Tone, Now.Lit, Now.Pale) : Palette(art);
+        Now = new(s.SourceAppUserModelId, string.IsNullOrWhiteSpace(props?.Title) ? "Untitled" : props.Title, props?.Artist ?? "", Playing(s), can.IsPlayPauseToggleEnabled || can.IsPlayEnabled || can.IsPauseEnabled, can.IsNextEnabled, can.IsPreviousEnabled,
+            can.IsPlaybackPositionEnabled && t.EndTime > t.StartTime, t.Position, t.StartTime, t.EndTime, t.LastUpdatedTime, art, tone, lit, pale);
+        Reason = null; Changed?.Invoke();
+    }
+    static bool Playing(Session_ s) => s.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+    static async Task<BitmapSource?> Art(Windows.Storage.Streams.IRandomAccessStreamReference? r)
+    {
+        if (r == null) return null;
+        try
+        {
+            using var src = await r.OpenReadAsync(); using var s = src.AsStreamForRead(); var m = new MemoryStream(); await s.CopyToAsync(m); m.Position = 0;
+            var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 240; b.StreamSource = m; b.EndInit(); b.Freeze(); return b;
+        }
+        catch (Exception e) when (e is COMException or IOException or NotSupportedException or FileFormatException) { return null; }
+    }
+    /// <summary>One muted family of colours from the cover: a deep tone, a lit middle, a pale edge.</summary>
+    public static (Color, Color, Color) Palette(BitmapSource? art)
+    {
+        double h = 215, sat = .45;
+        if (art != null)
+        {
+            var small = new FormatConvertedBitmap(new TransformedBitmap(art, new ScaleTransform(16.0 / art.PixelWidth, 16.0 / art.PixelHeight)), PixelFormats.Bgra32, null, 0);
+            int w = small.PixelWidth, n = w * small.PixelHeight; var px = new byte[n * 4]; small.CopyPixels(px, w * 4, 0);
+            double x = 0, y = 0, weight = 0;
+            for (int i = 0; i < n; i++)
+            {
+                double b = px[i * 4] / 255.0, g = px[i * 4 + 1] / 255.0, r = px[i * 4 + 2] / 255.0, hi = Math.Max(r, Math.Max(g, b)), c = hi - Math.Min(r, Math.Min(g, b));
+                if (c < .04) continue;
+                double hue = (hi == r ? (g - b) / c : hi == g ? 2 + (b - r) / c : 4 + (r - g) / c) * Math.PI / 3; x += Math.Cos(hue) * c; y += Math.Sin(hue) * c; weight += c;
+            }
+            if (weight > 0) { h = (Math.Atan2(y, x) * 180 / Math.PI + 360) % 360; sat = Math.Clamp(weight / n * 1.7, .18, .72); } else sat = 0;
+        }
+        return (Hsl(h, sat, .36), Hsl(h, sat, .56), Hsl(h, sat * .8, .85));
+    }
+    static Color Hsl(double h, double s, double l) { byte F(double n) { double k = (n + h / 30) % 12; return (byte)(255 * (l - s * Math.Min(l, 1 - l) * Math.Max(-1, Math.Min(Math.Min(k - 3, 9 - k), 1)))); } return Color.FromRgb(F(0), F(8), F(4)); }
+
+    static async Task Do(Func<Session_, Windows.Foundation.IAsyncOperation<bool>> f)
+    {
+        var s = session; if (s == null) return;
+        try { if (!await f(s)) App.Notice("The player did not accept that."); } catch (Exception e) when (e is COMException or InvalidOperationException) { App.Notice("The player is not responding."); }
+    }
+    public static Task Toggle() => Do(s => s.GetPlaybackInfo().Controls.IsPlayPauseToggleEnabled ? s.TryTogglePlayPauseAsync() : Playing(s) ? s.TryPauseAsync() : s.TryPlayAsync());
+    public static Task Next() => Do(s => s.TrySkipNextAsync());
+    public static Task Previous() => Do(s => s.TrySkipPreviousAsync());
+    public static Task Seek(TimeSpan t) => Do(s => s.TryChangePlaybackPositionAsync(t.Ticks));
+}
+
+record RadioView(bool Ok, bool On, string Detail);
+
+/// <summary>Bluetooth and Wi-Fi power, as Windows reports them.</summary>
+static class Radios
+{
+    static readonly Dictionary<RadioKind, Radio> found = []; static bool allowed;
+    public static RadioView Bluetooth { get; private set; } = new(false, false, "Checking…");
+    public static RadioView Wifi { get; private set; } = new(false, false, "Checking…");
+    public static event Action? Changed;
+    public static async Task Start()
+    {
+        NetworkInformation.NetworkStatusChanged += _ => App.Ui.BeginInvoke(Publish);
+        await Refresh();
+    }
+    public static async Task Refresh()
+    {
+        try
+        {
+            allowed = await Radio.RequestAccessAsync() == RadioAccessStatus.Allowed;
+            foreach (var r in found.Values) r.StateChanged -= OnState;
+            found.Clear();
+            foreach (var r in await Radio.GetRadiosAsync()) if (found.TryAdd(r.Kind, r)) r.StateChanged += OnState;
+        }
+        catch (Exception e) { Log.Error("radios", e); }
+        Publish();
+    }
+    static void OnState(Radio r, object o) => App.Ui.BeginInvoke(Publish);
+    static void Publish()
+    {
+        RadioView View(RadioKind k, Func<string> on)
+        {
+            if (!found.TryGetValue(k, out var r)) return new(false, false, "Not available");
+            return r.State switch { RadioState.On => new(allowed, true, on()), RadioState.Off => new(allowed, false, "Off"), RadioState.Disabled => new(false, false, "Turned off in Windows or hardware"), _ => new(false, false, "Unknown") };
+        }
+        Bluetooth = View(RadioKind.Bluetooth, () => "On"); Wifi = View(RadioKind.WiFi, Network);
+        Changed?.Invoke();
+    }
+    static string Network()
+    {
+        try
+        {
+            var p = NetworkInformation.GetInternetConnectionProfile();
+            return p == null ? "Not connected" : !p.IsWlanConnectionProfile ? "On" : p.GetNetworkConnectivityLevel() == NetworkConnectivityLevel.InternetAccess ? p.ProfileName : p.ProfileName + ", no internet";
+        }
+        catch (COMException) { return "On"; }
+    }
+    /// <summary>Returns why it did not happen, or null once Windows reports the new state.</summary>
+    public static async Task<string?> Set(RadioKind k, bool on)
+    {
+        if (!found.TryGetValue(k, out var r)) return "This PC has no such radio.";
+        try
+        {
+            if (await r.SetStateAsync(on ? RadioState.On : RadioState.Off) != RadioAccessStatus.Allowed) return "Windows did not allow the change.";
+            for (int i = 0; i < 25 && r.State == RadioState.On != on; i++) await Task.Delay(100);
+            Publish(); return r.State == RadioState.On == on ? null : "The radio has not changed yet.";
+        }
+        catch (Exception e) when (e is COMException or UnauthorizedAccessException) { return "Windows did not allow the change."; }
+    }
+    /// <summary>Connected Bluetooth keyboards, mice and pens that would stop working.</summary>
+    public static async Task<int> ConnectedInput()
+    {
+        try
+        {
+            int n = 0;
+            foreach (var d in await DeviceInformation.FindAllAsync(Windows.Devices.Bluetooth.BluetoothDevice.GetDeviceSelectorFromConnectionStatus(Windows.Devices.Bluetooth.BluetoothConnectionStatus.Connected)))
+                using (var b = await Windows.Devices.Bluetooth.BluetoothDevice.FromIdAsync(d.Id)) if (b?.ClassOfDevice.MajorClass == Windows.Devices.Bluetooth.BluetoothMajorClass.Peripheral) n++;
+            foreach (var d in await DeviceInformation.FindAllAsync(Windows.Devices.Bluetooth.BluetoothLEDevice.GetDeviceSelectorFromConnectionStatus(Windows.Devices.Bluetooth.BluetoothConnectionStatus.Connected)))
+                using (var b = await Windows.Devices.Bluetooth.BluetoothLEDevice.FromIdAsync(d.Id)) if (b?.Appearance.Category == 15) n++;   // HID
+            return n;
+        }
+        catch (Exception e) when (e is COMException or UnauthorizedAccessException) { return 0; }
+    }
+}
+
+/// <summary>Real panel brightness: WMI for built-in screens, DDC/CI for external ones. Never a dark overlay.</summary>
+static class Brightness
+{
+    static readonly Worker work = new("brightness"); static ManagementEventWatcher? watcher; static long revision; static nint monitor;
+    public static Reading Now { get; private set; } = Reading.Off("Checking the display…");
+    public static event Action? Changed;
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 1)] struct Physical { public nint Handle; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Name; }
+    [DllImport("dxva2")] static extern bool GetNumberOfPhysicalMonitorsFromHMONITOR(nint m, out uint n);
+    [DllImport("dxva2")] static extern bool GetPhysicalMonitorsFromHMONITOR(nint m, uint n, [Out] Physical[] p);
+    [DllImport("dxva2")] static extern bool DestroyPhysicalMonitor(nint h);
+    [DllImport("dxva2")] static extern bool GetMonitorCapabilities(nint h, out uint caps, out uint temps);
+    [DllImport("dxva2")] static extern bool GetMonitorBrightness(nint h, out uint min, out uint now, out uint max);
+    [DllImport("dxva2")] static extern bool SetMonitorBrightness(nint h, uint v);
+
+    public static void Start(nint screen)
+    {
+        monitor = screen; Refresh();
+        work.Post(() =>
+        {
+            try
+            {
+                watcher = new(new ManagementScope(@"root\wmi"), new EventQuery("SELECT * FROM WmiMonitorBrightnessEvent"));
+                watcher.EventArrived += (_, e) => Publish(new(true, "panel", "Built-in display", Convert.ToDouble(e.NewEvent["Brightness"]) / 100, false, ++revision)); watcher.Start();
+            }
+            catch (ManagementException) { watcher = null; }                    // no built-in panel to watch
+        });
+    }
+    public static void Stop() => work.Run(() => { watcher?.Stop(); watcher?.Dispose(); return 0; }).Wait(500);
+    public static void Refresh() => work.Post(() => Publish(Read()));
+    static void Publish(Reading r) => App.Ui.BeginInvoke(() => { Now = r; Changed?.Invoke(); });
+    static T? Panel<T>(string cls, Func<ManagementObject, T> f)
+    {
+        try { using var s = new ManagementObjectSearcher(@"root\wmi", $"SELECT * FROM {cls} WHERE Active=TRUE"); foreach (ManagementObject o in s.Get()) using (o) return f(o); } catch (ManagementException) { }
+        return default;
+    }
+    static T? External<T>(Func<nint, string, T?> f)
+    {
+        if (!GetNumberOfPhysicalMonitorsFromHMONITOR(monitor, out var n) || n == 0) return default;
+        var p = new Physical[n]; if (!GetPhysicalMonitorsFromHMONITOR(monitor, n, p)) return default;
+        try { return f(p[0].Handle, p[0].Name); } finally { foreach (var x in p) DestroyPhysicalMonitor(x.Handle); }
+    }
+    static Reading Read() =>
+        Panel<Reading>("WmiMonitorBrightness", o => new(true, "panel", "Built-in display", Convert.ToDouble(o["CurrentBrightness"]) / 100, false, ++revision))
+        ?? External<Reading>((h, name) => GetMonitorCapabilities(h, out var caps, out _) && (caps & 2) != 0 && GetMonitorBrightness(h, out var lo, out var v, out var hi) && hi > lo ? new(true, "ddc", name, (v - lo) / (double)(hi - lo), false, ++revision) : null)
+        ?? Reading.Off("This display does not offer brightness control to Windows.");
+    public static Task<bool> Set(string target, double v) => work.Run(() =>
+    {
+        v = Math.Clamp(v, 0, 1); bool ok = false;
+        if (target == "panel") ok = Panel("WmiMonitorBrightnessMethods", o => { o.InvokeMethod("WmiSetBrightness", [1u, (byte)Math.Round(v * 100)]); return true; });
+        else if (target == "ddc") { ok = External<bool>((h, _) => GetMonitorBrightness(h, out var lo, out var _, out var hi) && SetMonitorBrightness(h, (uint)Math.Round(lo + v * (hi - lo)))); Thread.Sleep(60); }
+        if (ok) Publish(Read());
+        return ok;
+    });
+}
+
+/// <summary>A slider that previews at once, writes at most 30 times a second, always sends the last value, and falls back to what Windows confirms.</summary>
+sealed class Live(Func<Reading> read, Func<string, double, Task<bool>> write, Action<string> trouble)
+{
+    double? want; string? target; bool sending; double lastSent = -1; DateTime until;
+    /// <summary>What to show: the finger while it moves, otherwise the confirmed value.</summary>
+    public double Shown => want ?? read().Value;
+    public bool Pending => want != null;
+    public void Set(double v)
+    {
+        var r = read(); if (!r.Ok) return;
+        if (target != null && target != r.Target) { Drop(); return; }                          // another device took over mid-drag
+        target = r.Target; want = v; until = DateTime.Now.AddSeconds(1.2);
+        if (!sending) _ = Send();
+    }
+    void Drop() { want = null; target = null; lastSent = -1; }
+    async Task Send()
+    {
+        sending = true;
+        try
+        {
+            while (want is { } v && target is { } t)
+            {
+                if (v == lastSent) { if (Math.Abs(read().Value - v) < .02 || DateTime.Now > until) break; await Task.Delay(33); continue; }
+                lastSent = v; var gap = Task.Delay(33);
+                if (!await write(t, v)) { trouble("The device did not take that change."); break; }
+                await gap;
+            }
+        }
+        finally { sending = false; Drop(); }
+    }
+}
+
+/// <summary>A local 25-minute timer. It never claims to have changed Windows' own Do Not Disturb.</summary>
+static class Focus
+{
+    static DateTime end; static TimeSpan left = TimeSpan.FromMinutes(25); static readonly System.Windows.Threading.DispatcherTimer tick = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    public static readonly TimeSpan Length = TimeSpan.FromMinutes(25);
+    public static bool On { get; private set; }
+    public static bool Paused { get; private set; }
+    public static TimeSpan Left => !On ? Length : Paused ? left : end - DateTime.UtcNow is { Ticks: > 0 } t ? t : TimeSpan.Zero;
+    public static event Action? Changed;
+    public static event Action? Finished;
+    static Focus() => tick.Tick += (_, _) => { if (On && !Paused && Left == TimeSpan.Zero) { Stop(); Finished?.Invoke(); } else Changed?.Invoke(); };
+    public static void Start() { On = true; Paused = false; end = DateTime.UtcNow + Length; tick.Start(); Changed?.Invoke(); }
+    public static void Stop() { On = Paused = false; tick.Stop(); Changed?.Invoke(); }
+    public static void Pause(bool on) { if (!On || on == Paused) return; if (on) left = Left; else end = DateTime.UtcNow + left; Paused = on; Changed?.Invoke(); }
+}

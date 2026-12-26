@@ -1,0 +1,27 @@
+<!doctype html><html lang=en><meta charset=utf-8><title>Breakwater · V8 · Tide</title><meta name=viewport content="width=device-width,initial-scale=1">
+<!-- reference only, see design.css -->
+<canvas id=silk></canvas><div id=town></div><div id=shade></div>
+<svg style="position:absolute;width:0;height:0"><defs><filter id=lens x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feImage id=map width="100%" height="100%" preserveAspectRatio="none" result="bump"/><feDisplacementMap in="SourceGraphic" in2="bump" scale="26" xChannelSelector="R" yChannelSelector="G"/></filter></defs></svg>
+<nav></nav><section id="session" class="glass"><button id="peek" aria-label="Focus controls"><i id="cover8"></i><b id="caption">Focus</b><span id="duration">25:00</span><span id="pulse8"></span></button><div id="details8"><div id="audioline"><div id="album8"></div><div><strong id="song8"></strong><small>Pebblewick</small></div><button id="resume8" aria-label="Play or pause"></button><button id="skip8" aria-label="Next track"></button></div><div id="meter8"><i></i></div><div id="timerline"><button id="hold8">Pause timer</button><button id="end8">End focus</button></div></div></section><main></main><div id=dock><div id=bed></div><svg id="edge8"><defs><linearGradient id="edgeShade" x1="0" x2=".15" y1="0" y2="1"><stop stop-color="#fff" stop-opacity=".73"/><stop offset=".48" stop-color="#f1f9ff" stop-opacity=".37"/><stop offset="1" stop-color="#e6e9ff" stop-opacity=".18"/></linearGradient><radialGradient id="glint8" gradientUnits="userSpaceOnUse" r="110"><stop stop-color="#fff" stop-opacity=".28"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><path id="rim8" stroke="url(#edgeShade)" fill="none"/><path id="shine8" stroke="url(#glint8)" stroke-width="2" fill="none"/></svg><svg id="flow" preserveAspectRatio="none" aria-hidden="true"><defs>
+<linearGradient id="wash" x1="0" x2="1"><stop stop-color="var(--tone)" stop-opacity="0"/><stop offset=".28" stop-color="var(--tone)" stop-opacity=".23"/><stop offset=".85" stop-color="var(--glow)" stop-opacity=".61"/><stop offset="1" stop-color="var(--tone)" stop-opacity=".25"/></linearGradient>
+<linearGradient id="lip" x1="0" x2="1"><stop stop-color="white" stop-opacity="0"/><stop offset=".5" stop-color="var(--glow)" stop-opacity=".46"/><stop offset=".87" stop-color="var(--pale)" stop-opacity=".85"/><stop offset="1" stop-color="white" stop-opacity=".16"/></linearGradient>
+</defs><path id="wave" fill="url(#wash)"/><path id="crest" fill="none" stroke="url(#lip)" stroke-width="1"/></svg>
+<div id="mini"><div class="jacket"></div><div class="song"><strong></strong><small></small></div><div id="transport"></div><button id="return" aria-label="Dock player"></button><div id="scrub"><input type=range aria-label="Track position" min=0 max=1000 value=420><div><span>1:29</span><span>3:32</span></div></div></div>
+<div id="mixer" class="glass"><span id="level"></span><span id="meter"><i></i></span></div>
+</div><div class="glass pop" id="finish"></div><div id="draghint" class="glass">Drop on File Shelf</div><div id="dock2">
+<div id=split></div><div class=glass id=tag></div></div>
+<button id=volt hidden title="Drag Volt onto an app"><canvas width=160 height=160></canvas></button>
+<div class="pop glass" id=menu></div><div class=pop id=cc></div>
+<div class="pop glass tide" id=pods><div class=title8><h3>Audio devices</h3><button data-go=hub class=round8 title="Windows settings">•••</button></div>
+<div class=segments><button id=examples>Examples</button><button id=detected>Browser outputs</button></div>
+<div id=devices></div><div id=stage><video id=reel playsinline muted loop disablepictureinpicture></video><div id=noReel><span id=devGlyph></span><small id=noInfo>Device card</small></div></div>
+<div id=modelName></div><div id=modelInfo></div><button id=importReel>Choose local product clip</button><input hidden id=clipFile type=file accept="video/mp4,video/webm,video/quicktime">
+<div class=links8><a href="ms-settings:bluetooth">Bluetooth ↗</a><a href="ms-settings:sound">Sound ↗</a></div></div>
+<div id=hub class="pop glass tide"></div><div id=spaces class="pop glass tide"></div><div id=agenda class="pop glass tide"></div>
+<div id=fan class="pop glass tide"></div><svg id=bridge aria-hidden=true viewBox="0 0 100 64" preserveAspectRatio="none"><path fill="var(--surface)" stroke="#ffffff55" d="M0 0Q45 9 38 34Q34 58 3 64H97Q66 58 62 34Q55 9 100 0Z"/></svg>
+<div id=weather8></div><div id=tideNotice class=glass></div>
+
+<div class="pop glass" id=spot><div id=search><input id=query autocomplete=off placeholder="Spotlight Search"  aria-label="Spotlight Search"></div><div id=list></div></div>
+<div id=fade></div><svg id=cursor viewBox="0 0 22 26"><path fill="black" stroke="white" stroke-width="1.6" stroke-linejoin="round" d="M2 2L2 21 7 16 11 24 15 22 11 14 19 14Z"/></svg>
+<!-- see design.js and original preview -->
+</body></html>

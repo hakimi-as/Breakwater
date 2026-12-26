@@ -1,0 +1,157 @@
+using System.Numerics;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+namespace Breakwater;
+
+/// <summary>
+/// A floating piece of glass with live controls on it. One spring opens and closes it, so it can be turned round halfway;
+/// four more carry its place and size. The glass grows from its origin while the text only fades and slides.
+/// </summary>
+class Sheet : IDisposable
+{
+    protected readonly Overlay Glass; public readonly GlassBody Body; public readonly Window Win; public readonly double K;
+    readonly double radius; readonly Grid stage = new(); readonly TranslateTransform slide = new(); readonly RectangleGeometry clip = new();
+    protected readonly Border Host = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+    public Spring Shown = new(0); Spring x, y, w, h; Rect32 winAt; bool visible, disposed; protected double OpenedAt = -1;
+    /// <summary>Where it grows from, as a fraction of the card.</summary>
+    public Vector2 Origin = new(.5f, 0);
+    public double Rise = -7;
+    public bool Open => Shown.Target > 0;
+    public bool Visible => visible;
+    /// <summary>How far it still has to travel, in pixels.</summary>
+    protected double Travel => Math.Abs(x.X - x.Target) + Math.Abs(y.X - y.Target) + Math.Abs(w.X - w.Target);
+    public Rect32 Target => new((int)x.Target, (int)y.Target, (int)(x.Target + w.Target), (int)(y.Target + h.Target));
+
+    public Sheet(string title, double scale, double radius, bool activates, Thickness pad)
+    {
+        (K, this.radius) = (scale, radius);
+        Glass = new(title + " glass", new(0, 0, 8, 8)); Body = new(false, scale, (float)(radius * scale)); Body.Visual.RelativeSizeAdjustment = Vector2.One; Glass.Root.Children.InsertAtTop(Body.Visual);
+        Win = Ui.Clear(title, Glass.Hwnd, activates); AutomationProperties.SetName(Win, title);
+        Host.Padding = pad; Host.RenderTransform = slide; stage.Children.Add(Host); stage.Clip = clip; Win.Content = stage;
+        Restyle();
+    }
+    public virtual void Restyle() => Body.SetFinish(Shell.Glass, Shell.GlassFade);
+    public virtual void Dispose() { if (disposed) return; disposed = true; Win.Close(); Glass.Dispose(); }
+
+    /// <summary>Lays content out at a width and says how tall it wants to be, both in DIPs.</summary>
+    public double Fill(UIElement content, double width, double most = double.PositiveInfinity)
+    {
+        Host.Child = content; Host.Width = width; Host.Height = double.NaN; Host.InvalidateMeasure(); Host.Measure(new(width, most)); return Math.Min(most, Math.Ceiling(Host.DesiredSize.Height));
+    }
+    /// <summary>Moves or resizes; from closed it is simply there.</summary>
+    public void Place(double left, double top, double width, double height, bool jump = false)
+    {
+        Host.Width = width / K; Host.Height = height / K;
+        var from = visible && !jump ? new Rect(x.X, y.X, w.X, h.X) : new Rect(left, top, width, height);
+        if (!visible || jump) { x.Snap(left); y.Snap(top); w.Snap(width); h.Snap(height); } else (x.Target, y.Target, w.Target, h.Target) = (left, top, width, height);
+        Reach(Rect.Union(from, new Rect(left, top, width, height))); Wake();
+    }
+    void Reach(Rect r)
+    {
+        winAt = new((int)Math.Floor(r.X), (int)Math.Floor(r.Y), (int)Math.Ceiling(r.Right), (int)Math.Ceiling(r.Bottom)); Win.Place(winAt);
+        int pad = (int)(82 * K); Glass.Move(new(winAt.L - pad, winAt.T - pad, winAt.R + pad, winAt.B + pad));
+    }
+    /// <summary>Carries both windows together, for a drag.</summary>
+    public void Carry(double left, double top)
+    {
+        double dx = Math.Round(left) - x.X, dy = Math.Round(top) - y.X; if (dx == 0 && dy == 0) return;
+        x.X += dx; x.Target += dx; y.X += dy; y.Target += dy; winAt = new(winAt.L + (int)dx, winAt.T + (int)dy, winAt.R + (int)dx, winAt.B + (int)dy);
+        var g = Glass.Bounds; Glass.Moved(new(g.L + (int)dx, g.T + (int)dy, g.R + (int)dx, g.B + (int)dy)); var d = Native.BeginDeferWindowPos(2); const uint f = Native.NoActivate | Native.NoZ | Native.NoSize;
+        d = Native.DeferWindowPos(d, Glass.Hwnd, 0, Glass.Bounds.L, Glass.Bounds.T, 0, 0, f); d = Native.DeferWindowPos(d, Win.Handle(), 0, winAt.L, winAt.T, 0, 0, f); Native.EndDeferWindowPos(d);
+    }
+    public void Reveal(bool focus = false)
+    {
+        if (!visible) { visible = true; OpenedAt = -1; Paint(0); Glass.Show(true); Win.Show(); Win.Place(winAt); }
+        Win.IsHitTestVisible = true; Shown.Target = 1; Wake();
+        if (focus) { Native.SetForegroundWindow(Win.Handle()); Win.Activate(); Win.Focus(); }
+    }
+    public virtual void Dismiss() { Shown.Target = 0; Win.IsHitTestVisible = false; Wake(); }
+    protected void Wake() { if (visible && !disposed) Frame.Run(Step); }
+    bool Step(double dt, double now)
+    {
+        if (disposed) return false; if (OpenedAt < 0) OpenedAt = now;
+        bool still = Comfort.Still, more = Shown.Step(dt, still ? 80 : Open ? 19 : 32);
+        double pace = still ? 200 : 19; more |= x.Step(dt, pace, 1, .1) | y.Step(dt, pace, 1, .1) | w.Step(dt, pace, 1, .1) | h.Step(dt, pace, 1, .1);
+        Paint(now); more |= Extra(dt, now);
+        if (more) return true;
+        if (!Open) { visible = false; Win.Hide(); Glass.Show(false); Hidden(); return false; }
+        if (winAt != Target) Reach(new(x.X, y.X, w.X, h.X)); Paint(now); Extra(0, now); return false;
+    }
+    /// <summary>More drawing in the same frame; true while it needs another.</summary>
+    protected virtual bool Extra(double dt, double now) => false;
+    protected virtual void Hidden() { }
+    void Paint(double now)
+    {
+        double p = Shown.X, s = Comfort.Still ? 1 : .94 + .06 * p, ox = x.X + w.X * Origin.X, oy = y.X + h.X * Origin.Y, gx = Glass.Bounds.L, gy = Glass.Bounds.T;
+        double L = ox + (x.X - ox) * s - gx, T = oy + (y.X - oy) * s - gy + (Comfort.Still ? 0 : Rise * K * (1 - p)), W = w.X * s, H = h.X * s, r = Math.Min(radius * K, Math.Min(W, H) / 2);
+        if (Shown.Settled && x.Settled && y.Settled) { L = Math.Round(L); T = Math.Round(T); }
+        Body.SetPath(Shapes.RoundRect((float)L + .5f, (float)T + .5f, (float)W - 1, (float)H - 1, (float)r)); Body.Shadow(L, T, W, H, 1); Body.Visual.Opacity = (float)M.Clamp(p * 2.4);
+        Host.Opacity = M.Clamp((p - .18) / .6); slide.X = (x.X - winAt.L) / K; slide.Y = (y.X - winAt.T) / K + (Comfort.Still ? 0 : Rise * (1 - p));
+        clip.Rect = new((x.X - winAt.L) / K, (y.X - winAt.T) / K, w.X / K, h.X / K); clip.RadiusX = clip.RadiusY = Math.Min(radius, h.X / K / 2);
+    }
+    protected Vector ToGlass => new(-Glass.Bounds.L, -Glass.Bounds.T);
+}
+
+/// <summary>A panel that takes the keyboard. Only one is open at a time and Escape gives focus back.</summary>
+abstract class Panel(string title, Screen32 screen, double width, double radius, Thickness pad, bool activates = true) : Sheet(title, screen.Scale, radius, activates, pad)
+{
+    static readonly Dictionary<(Type, nint), Panel> made = []; static nint before;
+    public static Panel? Active { get; private set; }
+    public static event Action? Switched;
+    protected readonly Screen32 Screen = screen; protected double Width = width;
+    /// <summary>True while a system dialog of ours is in front, which is not a reason to close.</summary>
+    protected bool Busy; bool wired;
+    protected abstract UIElement Build();
+    /// <summary>Left edge in DIPs inside the monitor.</summary>
+    protected virtual double Left(double w) => w - Width - 12;
+    protected virtual double Top(double h) => 37;
+    protected virtual double Bottom => 12;
+
+    public static T Get<T>(Screen32 s, Func<Screen32, T> make) where T : Panel { if (!made.TryGetValue((typeof(T), s.Handle), out var p)) made[(typeof(T), s.Handle)] = p = make(s); return (T)p; }
+    public static void DropAll() { CloseActive(false); foreach (var p in made.Values) p.Dispose(); made.Clear(); }
+    public static void RestyleAll() { foreach (var p in made.Values) p.Restyle(); }
+    public void Toggle() { if (Active == this) CloseActive(); else Launch(); }
+    public void Launch(bool focus = true)
+    {
+        if (!wired) { wired = true; Win.Deactivated += (_, _) => { if (Active == this && !Busy) CloseActive(false); }; Win.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; if (!Escape()) CloseActive(); } }; }
+        var old = Active; if (old == null || before == 0) before = Desktop.LastApp;
+        if (old != this) { Active = this; old?.Dismiss(); old?.Closed(); }
+        Rebuild(); Reveal(focus); if (focus) FocusFirst(); Switched?.Invoke();
+    }
+    protected virtual void FocusFirst() { }
+    protected virtual bool Escape() => false;
+    protected virtual void Closed() { }
+    public void Rebuild()
+    {
+        double W = Screen.Bounds.W / K, H = Screen.Bounds.H / K, top = Top(H), most = H - top - Bottom; var had = Win.IsKeyboardFocusWithin;
+        double tall = Fill(Build(), Math.Min(Width, W * .96), most), wide = Math.Min(Width, W * .96), left = M.Clamp(Left(W), 6, Math.Max(6, W - wide - 6));
+        Place(Math.Round(Screen.Bounds.L + left * K), Math.Round(Screen.Bounds.T + (top < 0 ? H + top - tall : top) * K), Math.Round(wide * K), Math.Round(tall * K)); if (had) Win.Focus();
+    }
+    public static void CloseActive(bool giveBack = true)
+    {
+        var p = Active; if (p == null) return; Active = null; bool ours = Native.GetForegroundWindow() == p.Win.Handle(); p.Dismiss(); p.Closed();
+        if (giveBack && ours && before != 0 && Native.IsWindow(before) && !Native.IsIconic(before)) Native.SetForegroundWindow(before);
+        before = 0; Switched?.Invoke();
+    }
+    protected static ScrollViewer Scroll(UIElement e, double max = double.PositiveInfinity) => new() { Content = e, MaxHeight = max, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
+}
+
+/// <summary>One line that says what happened, for two seconds.</summary>
+sealed class Toast(Screen32 s) : Sheet("Breakwater message", s.Scale, 18, false, new(16, 10, 16, 10))
+{
+    readonly DispatcherTimer gone = new(); bool wired;
+    public void Say(string text, bool stay = false)
+    {
+        if (!wired) { wired = true; gone.Tick += (_, _) => { gone.Stop(); Dismiss(); }; }
+        var t = Ui.Text(text, 12); t.TextWrapping = TextWrapping.Wrap; AutomationProperties.SetLiveSetting(t, AutomationLiveSetting.Polite); t.Measure(new(420, 200)); Rise = 12;
+        double width = Math.Ceiling(Math.Min(420, t.DesiredSize.Width) + 34), tall = Fill(t, width);
+        Place(Math.Round(s.Bounds.L + (s.Bounds.W - width * K) / 2), Math.Round(s.Bounds.B - s.Bounds.H * .17 - tall * K), Math.Round(width * K), Math.Round(tall * K), true);
+        Win.IsHitTestVisible = false; Reveal(); Native.SetWindowLongPtrW(Win.Handle(), Native.ExStyle, Native.GetWindowLongPtrW(Win.Handle(), Native.ExStyle) | 0x20);
+        if (System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(t) is { } peer) peer.RaiseAutomationEvent(System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged);
+        gone.Stop(); if (!stay) { gone.Interval = TimeSpan.FromSeconds(Math.Max(2.05, text.Length * .06)); gone.Start(); }
+    }
+}

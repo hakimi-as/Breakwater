@@ -1,0 +1,128 @@
+using System.Windows.Media;
+namespace Breakwater;
+
+/// <summary>A damped spring solved exactly, so any frame rate gives the same path and a reversal keeps its velocity.</summary>
+struct Spring
+{
+    public double X, V, Target;
+    public Spring(double x) { X = Target = x; }
+    public readonly bool Settled => X == Target && V == 0;
+    /// <summary>Advances by dt seconds; returns true while still moving.</summary>
+    public bool Step(double dt, double omega, double zeta = 1, double rest = 0.0005)
+    {
+        if (Settled) return false;
+        double e = X - Target;
+        if (zeta < 1)
+        {
+            double wd = omega * Math.Sqrt(1 - zeta * zeta), k = Math.Exp(-zeta * omega * dt), c = Math.Cos(wd * dt), s = Math.Sin(wd * dt), b = (V + zeta * omega * e) / wd;
+            X = Target + k * (e * c + b * s);
+            V = k * (V * c - (omega * omega * e + zeta * omega * V) / wd * s);
+        }
+        else
+        {
+            double k = Math.Exp(-omega * dt), b = V + omega * e;
+            X = Target + (e + b * dt) * k;
+            V = (V - omega * b * dt) * k;
+        }
+        if (Math.Abs(X - Target) < rest && Math.Abs(V) < rest * 40) Snap(Target);
+        return !Settled;
+    }
+    public void Snap(double x) { X = Target = x; V = 0; }
+}
+
+/// <summary>One frame clock for everything. It runs only while something moves.</summary>
+static class Frame
+{
+    static readonly List<Func<double, double, bool>> live = [];
+    static TimeSpan last; static bool on;
+    /// <summary>Seconds on the frame clock, valid inside a step.</summary>
+    public static double Now { get; private set; }
+    public static bool Running => on;
+    public static long Count { get; private set; }
+    /// <summary>step(dt, now) is called every displayed frame until it returns false. Adding twice is harmless.</summary>
+    public static void Run(Func<double, double, bool> step)
+    {
+        if (!live.Contains(step)) live.Add(step);
+        if (on) return;
+        on = true; last = TimeSpan.MinValue;
+        CompositionTarget.Rendering += Tick;
+    }
+    static void Tick(object? s, EventArgs e)
+    {
+        var t = ((RenderingEventArgs)e).RenderingTime;
+        if (t == last) return;                                                        // WPF can raise it twice for one frame
+        double dt = last == TimeSpan.MinValue ? 1 / 120.0 : Math.Clamp((t - last).TotalSeconds, 0, 0.06);   // a stale clock after sleep is not a jump
+        last = t; Now = t.TotalSeconds; Count++;
+        foreach (var f in live.ToArray())
+        {
+            bool more;
+            try { more = f(dt, Now); } catch (Exception x) { Log.Error("frame", x); more = false; }
+            if (!more) live.Remove(f);
+        }
+        if (live.Count == 0) { CompositionTarget.Rendering -= Tick; on = false; }
+    }
+}
+
+/// <summary>The magnifying row. Pure arithmetic on resting slots, ported from the reference; everything is in DIPs.</summary>
+static class Lens
+{
+    public const double Pitch = 1.26, Influence = 2.22;
+    public static double Weight(double i, double pivot) => .5 + .5 * Math.Cos(Math.PI * Math.Min(1, Math.Abs(i - pivot) / Influence));
+
+    /// <summary>Lays the row out around pivot. x receives icon centres from the row's left edge, s the scales. gap: index with the divider before it, or -1.</summary>
+    public static double Arrange(double u, double pivot, double spread, double mag, int gap, ReadOnlySpan<double> grow, Span<double> x, Span<double> s)
+    {
+        double total = u * .36;
+        for (int i = 0; i < x.Length; i++)
+        {
+            s[i] = 1 + mag * Weight(i, pivot) * spread;
+            if (i == gap) total += u * .34;
+            x[i] = total + s[i] * u * grow[i] / 2;
+            total += u * (s[i] + .26) * grow[i];
+        }
+        return total + u * .10;
+    }
+
+    /// <summary>Finds the pivot that keeps the point under the cursor where it is while the row widens.</summary>
+    public static (double pivot, double total) Solve(double u, double axis, double center, double spread, double mag, int gap, ReadOnlySpan<double> grow, Span<double> x, Span<double> s)
+    {
+        int n = x.Length; double pivot = Math.Clamp((axis - center) / (u * Pitch) + (n - 1) / 2.0, 0, n - 1), total = Arrange(u, pivot, spread, mag, gap, grow, x, s);
+        if (n < 2) return (pivot, total);
+        for (int j = 0; j < 6; j++)
+        {
+            int a = Math.Min(n - 2, (int)pivot);
+            double at = x[a] + (x[a + 1] - x[a]) * (pivot - a);
+            pivot = Math.Clamp(pivot + (axis - center + total / 2 - at) / (u * Pitch) * .68, 0, n - 1);
+            total = Arrange(u, pivot, spread, mag, gap, grow, x, s);
+        }
+        return (pivot, total);
+    }
+}
+
+static class M
+{
+    public static double Clamp(double x, double a = 0, double b = 1) => Math.Max(a, Math.Min(x, b));
+    public static double Mix(double a, double b, double t) => a + (b - a) * t;
+    public static double Ease(double t) => t * t * (3 - 2 * t);
+}
+
+static class Log
+{
+    static readonly object gate = new();
+    public static string File => Path.Combine(Store.Folder, "breakwater.log");
+    /// <summary>Errors only. Never window titles, file names or device serials.</summary>
+    public static void Error(string where, Exception e) => Write($"{where}: {e.GetType().Name} 0x{e.HResult:X8} {(e is System.Runtime.InteropServices.COMException ? "" : e.Message)} @ {string.Join(" < ", (e.StackTrace ?? "").Split('\n').Where(l => l.Contains("Breakwater.")).Take(3).Select(l => l.Trim()))}");
+    public static void Write(string line)
+    {
+        try
+        {
+            lock (gate)
+            {
+                Directory.CreateDirectory(Store.Folder);
+                if (System.IO.File.Exists(File) && new FileInfo(File).Length > 512_000) System.IO.File.Delete(File);
+                System.IO.File.AppendAllText(File, $"{DateTime.Now:s} {line}\n");
+            }
+        }
+        catch (IOException) { }
+    }
+}

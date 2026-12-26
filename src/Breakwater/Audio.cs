@@ -1,0 +1,192 @@
+using System.Runtime.InteropServices;
+using static Breakwater.Desktop;
+namespace Breakwater;
+
+[ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMMDeviceEnumerator
+{
+    void EnumAudioEndpoints(int flow, int mask, out IMMDeviceCollection list);
+    [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IMMDevice d);
+    [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDevice d);
+    void RegisterEndpointNotificationCallback(IMMNotificationClient c); void UnregisterEndpointNotificationCallback(IMMNotificationClient c);
+}
+[ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMMDeviceCollection { void GetCount(out uint n); void Item(uint i, out IMMDevice d); }
+[ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMMDevice { [PreserveSig] int Activate(in Guid iid, int ctx, nint p, [MarshalAs(UnmanagedType.IUnknown)] out object o); void OpenPropertyStore(int access, out IPropertyStore s); void GetId([MarshalAs(UnmanagedType.LPWStr)] out string id); void GetState(out int s); }
+[ComImport, Guid("7991EEC9-7E89-4D85-8390-6C703CEC60C0"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMMNotificationClient
+{
+    void OnDeviceStateChanged([MarshalAs(UnmanagedType.LPWStr)] string id, int state); void OnDeviceAdded([MarshalAs(UnmanagedType.LPWStr)] string id); void OnDeviceRemoved([MarshalAs(UnmanagedType.LPWStr)] string id);
+    void OnDefaultDeviceChanged(int flow, int role, [MarshalAs(UnmanagedType.LPWStr)] string? id); void OnPropertyValueChanged([MarshalAs(UnmanagedType.LPWStr)] string id, PropKey k);
+}
+[ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioEndpointVolume
+{
+    void RegisterControlChangeNotify(IAudioEndpointVolumeCallback c); void UnregisterControlChangeNotify(IAudioEndpointVolumeCallback c); void GetChannelCount(out uint n);
+    void SetMasterVolumeLevel(float db, in Guid ctx); [PreserveSig] int SetMasterVolumeLevelScalar(float v, in Guid ctx); void GetMasterVolumeLevel(out float db); [PreserveSig] int GetMasterVolumeLevelScalar(out float v);
+    void a(); void b(); void c(); void d(); [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool m, in Guid ctx); [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool m);
+}
+[ComImport, Guid("657804FA-D6AD-4496-8A60-352752AF4F89"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioEndpointVolumeCallback { void OnNotify(nint data); }
+[ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioSessionManager2 { void a(); void b(); void GetSessionEnumerator(out IAudioSessionEnumerator e); void RegisterSessionNotification(IAudioSessionNotification n); void UnregisterSessionNotification(IAudioSessionNotification n); }
+[ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioSessionEnumerator { void GetCount(out int n); void GetSession(int i, out IAudioSessionControl2 s); }
+[ComImport, Guid("641DD20B-4D41-49CC-ABA3-174B9477BB08"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioSessionNotification { void OnSessionCreated(nint s); }
+[ComImport, Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioSessionControl2
+{
+    [PreserveSig] int GetState(out int s); [PreserveSig] int GetDisplayName([MarshalAs(UnmanagedType.LPWStr)] out string n); void a(); void b(); void c(); void d(); void e();
+    void RegisterAudioSessionNotification(IAudioSessionEvents c); void UnregisterAudioSessionNotification(IAudioSessionEvents c);
+    void GetSessionIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string id); void GetSessionInstanceIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string id);
+    [PreserveSig] int GetProcessId(out uint pid); [PreserveSig] int IsSystemSoundsSession();
+}
+[ComImport, Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface ISimpleAudioVolume { [PreserveSig] int SetMasterVolume(float v, in Guid ctx); [PreserveSig] int GetMasterVolume(out float v); [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool m, in Guid ctx); [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool m); }
+[ComImport, Guid("24918ACC-64B3-37C1-8CA9-74A66E9957A8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioSessionEvents
+{
+    void OnDisplayNameChanged(nint n, in Guid c); void OnIconPathChanged(nint n, in Guid c); void OnSimpleVolumeChanged(float v, [MarshalAs(UnmanagedType.Bool)] bool m, in Guid c); void OnChannelVolumeChanged(uint n, nint v, uint c, in Guid g);
+    void OnGroupingParamChanged(in Guid g, in Guid c); void OnStateChanged(int s); void OnSessionDisconnected(int r);
+}
+
+/// <summary>What Windows last confirmed about one control.</summary>
+record Reading(bool Ok, string Target, string Name, double Value, bool Muted, long Revision, string? Reason = null)
+{ public static Reading Off(string why) => new(false, "", "", 0, false, 0, why); }
+
+record Endpoint(string Id, string Name, bool Render, int State, int Form, Guid Container, string Bus, bool Default, bool Calls)
+{ public bool Active => State == 1; }
+record Session(string Key, uint Pid, string? Exe, string Name, double Volume, bool Muted, bool Playing, bool System);
+
+/// <summary>Core Audio. Every call happens on one background thread; the interface sees only immutable snapshots.</summary>
+static class Audio
+{
+    static readonly Worker work = new("audio"); static readonly Guid Us = new("7d1f3f0e-5c0b-4a7e-9a36-1b1de0a0c0a8");
+    static IMMDeviceEnumerator? all; static readonly Events events = new(); static long revision;
+    static (string id, IAudioEndpointVolume vol)? render, capture;
+    static IAudioSessionManager2? manager; static readonly Dictionary<string, (IAudioSessionControl2 c, ISimpleAudioVolume v)> live = [];
+    public static Reading Output { get; private set; } = Reading.Off("Reading Windows audio…");
+    public static Reading Mic { get; private set; } = Reading.Off("Reading Windows audio…");
+    public static Endpoint[] Endpoints { get; private set; } = [];
+    public static Session[] Sessions { get; private set; } = [];
+    public static event Action? Changed;
+
+    public static void Start() => work.Post(() =>
+    {
+        all = (IMMDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(new("BCDE0395-E52F-467C-8E3D-C4579291692E"))!)!;
+        all.RegisterEndpointNotificationCallback(events);                // subscribe first, then read
+        Bind(); List();
+    });
+    public static void Stop() { var done = work.Run(() => { try { all?.UnregisterEndpointNotificationCallback(events); } catch (COMException) { } Release(); return 0; }); done.Wait(500); }
+    public static void Refresh() => work.Post(() => { Bind(); List(); });
+
+    static void Release()
+    {
+        try { render?.vol.UnregisterControlChangeNotify(events.Output); capture?.vol.UnregisterControlChangeNotify(events.Mic); } catch (COMException) { }
+        render = capture = null; DropSessions();
+        if (manager != null) try { manager.UnregisterSessionNotification(events); } catch (COMException) { }
+        manager = null;
+    }
+    static void DropSessions() { foreach (var (c, _) in live.Values) try { c.UnregisterAudioSessionNotification(events); } catch (COMException) { } live.Clear(); }
+    static void Bind()
+    {
+        Release();
+        (string, IAudioEndpointVolume)? Open(int flow, IAudioEndpointVolumeCallback cb, out IMMDevice? dev)
+        {
+            dev = null;
+            if (all!.GetDefaultAudioEndpoint(flow, 1, out var d) < 0) return null;           // eMultimedia
+            d.GetId(out var id); if (d.Activate(typeof(IAudioEndpointVolume).GUID, 23, 0, out var o) < 0) return null;
+            var v = (IAudioEndpointVolume)o; v.RegisterControlChangeNotify(cb); dev = d; return (id, v);
+        }
+        render = Open(0, events.Output, out var rd); capture = Open(1, events.Mic, out _);
+        if (rd != null && rd.Activate(typeof(IAudioSessionManager2).GUID, 23, 0, out var m) >= 0) { manager = (IAudioSessionManager2)m; manager.RegisterSessionNotification(events); }
+        ReadVolumes(); ReadSessions();
+    }
+    static void ReadVolumes()
+    {
+        Reading Get((string id, IAudioEndpointVolume vol)? e, string none)
+        {
+            if (e is not { } x) return Reading.Off(none);
+            if (x.vol.GetMasterVolumeLevelScalar(out var v) < 0 || x.vol.GetMute(out var m) < 0) return Reading.Off("The device stopped answering.");
+            return new(true, x.id, NameOf(x.id), v, m, ++revision);
+        }
+        var o = Get(render, "Windows has no audio output."); var i = Get(capture, "Windows has no microphone.");
+        Publish(() => { Output = o; Mic = i; });
+    }
+    static readonly Dictionary<string, string> names = [];
+    static string NameOf(string id) { if (names.TryGetValue(id, out var n)) return n; if (all!.GetDevice(id, out var d) < 0) return "Audio device"; return names[id] = Describe(d, "", "").Name; }
+    static Endpoint Describe(IMMDevice d, string def, string calls)
+    {
+        d.GetId(out var id); d.GetState(out var state); d.OpenPropertyStore(0, out var s);
+        try
+        {
+            return new(id, Read(s, new(new("A45C254E-DF1C-4EFD-8020-67D146A850E0"), 14)) as string ?? "Audio device", !id.StartsWith("{0.0.1."), state, (int)(Read(s, new(new("1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E"), 0)) as uint? ?? 10),
+                Read(s, new(new("8C7ED206-3F8A-4827-B3AB-AE9E1FAEFC6C"), 2)) as Guid? ?? Guid.Empty, Read(s, new(new("A45C254E-DF1C-4EFD-8020-67D146A850E0"), 24)) as string ?? "", id == def, id == calls);
+        }
+        finally { Marshal.ReleaseComObject(s); }
+    }
+    static void List()
+    {
+        string Def(int flow, int role) { if (all!.GetDefaultAudioEndpoint(flow, role, out var d) < 0) return ""; d.GetId(out var id); return id; }
+        var list = new List<Endpoint>(); names.Clear();
+        for (int flow = 0; flow < 2; flow++)
+        {
+            string def = Def(flow, 1), calls = Def(flow, 2);
+            all!.EnumAudioEndpoints(flow, 1 | 8, out var c); c.GetCount(out var n);          // active and unplugged
+            for (uint i = 0; i < n; i++) { c.Item(i, out var d); var e = Describe(d, def, calls); names[e.Id] = e.Name; list.Add(e); }
+        }
+        var found = list.ToArray(); Publish(() => Endpoints = found);
+    }
+    static void ReadSessions()
+    {
+        if (manager == null) { Publish(() => Sessions = []); return; }
+        DropSessions();
+        var list = new List<Session>();
+        manager.GetSessionEnumerator(out var e); e.GetCount(out var n);
+        for (int i = 0; i < n; i++)
+            try
+            {
+                e.GetSession(i, out var c); if (c.GetState(out var st) < 0 || st == 2) continue;
+                c.GetProcessId(out var pid); bool sys = c.IsSystemSoundsSession() == 0; c.GetSessionInstanceIdentifier(out var key);
+                var v = (ISimpleAudioVolume)c; v.GetMasterVolume(out var vol); v.GetMute(out var m); c.GetDisplayName(out var name);
+                var exe = sys ? null : Native.Process(pid).path;
+                if (!live.TryAdd(key, (c, v))) continue;
+                c.RegisterAudioSessionNotification(events);
+                list.Add(new(key, pid, exe, sys ? "System sounds" : string.IsNullOrEmpty(name) || name[0] == '@' ? Path.GetFileNameWithoutExtension(exe) ?? "App" : name, vol, m, st == 1, sys));
+            }
+            catch (Exception x) when (x is COMException or InvalidCastException) { }
+        var found = list.ToArray(); Publish(() => Sessions = found);
+    }
+    static void Publish(Action set) => App.Ui.BeginInvoke(() => { set(); Changed?.Invoke(); });
+
+    // ------------------------------------------------------------ commands carry the endpoint they were meant for
+    public static Task<bool> SetVolume(bool mic, string target, double v) => work.Run(() =>
+    {
+        var e = mic ? capture : render;
+        if (e is not { } x || x.id != target) return false;                                  // the device changed underneath: never write to its replacement
+        return x.vol.SetMasterVolumeLevelScalar((float)Math.Clamp(v, 0, 1), Us) >= 0;
+    });
+    public static Task<bool> SetMute(bool mic, string target, bool on) => work.Run(() => (mic ? capture : render) is { } x && x.id == target && x.vol.SetMute(on, Us) >= 0);
+    public static Task<bool> SetSession(string key, double? v, bool? mute) => work.Run(() =>
+        live.TryGetValue(key, out var s) && (v is not { } n || s.v.SetMasterVolume((float)Math.Clamp(n, 0, 1), Us) >= 0) && (mute is not { } m || s.v.SetMute(m, Us) >= 0));
+    /// <summary>The sessions of one app; more than one means the choice is the user's.</summary>
+    public static Session[] SessionsOf(string? exe) => exe == null ? [] : [.. Sessions.Where(s => exe.Equals(s.Exe, StringComparison.OrdinalIgnoreCase))];
+
+    static int queued;
+    [ComVisible(true)]
+    sealed class Events : IMMNotificationClient, IAudioSessionNotification, IAudioSessionEvents
+    {
+        public readonly VolumeEvents Output = new(), Mic = new();
+        /// <summary>Bursts become one re-read.</summary>
+        static void Again(int what) { if ((Interlocked.Or(ref queued, what) & what) == 0) Task.Delay(40).ContinueWith(_ => work.Post(() => { Interlocked.And(ref queued, ~what); if (all == null) return; if (what == 1) { Bind(); List(); } else ReadSessions(); })); }
+        public void OnDeviceStateChanged(string id, int state) => Again(1); public void OnDeviceAdded(string id) => Again(1); public void OnDeviceRemoved(string id) => Again(1);
+        public void OnDefaultDeviceChanged(int flow, int role, string? id) => Again(1);
+        public void OnPropertyValueChanged(string id, PropKey k) { if (k.Id == 14) Again(1); }
+        public void OnSessionCreated(nint s) => Again(2);
+        public void OnDisplayNameChanged(nint n, in Guid c) { } public void OnIconPathChanged(nint n, in Guid c) { } public void OnChannelVolumeChanged(uint n, nint v, uint c, in Guid g) { } public void OnGroupingParamChanged(in Guid g, in Guid c) { }
+        public void OnSimpleVolumeChanged(float v, bool m, in Guid c) => Again(2); public void OnStateChanged(int s) => Again(2); public void OnSessionDisconnected(int r) => Again(2);
+    }
+    [ComVisible(true)] sealed class VolumeEvents : IAudioEndpointVolumeCallback { public void OnNotify(nint data) => work.Post(ReadVolumes); }
+}

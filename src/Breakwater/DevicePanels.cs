@@ -1,0 +1,171 @@
+using System.Buffers.Binary;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Media.Media3D;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using Panel_ = System.Windows.Controls.Panel;
+namespace Breakwater;
+
+/// <summary>Shows the verified picture of a device: its own clip, a real model or a real photo turntable. With none of those, a plain symbol and never a lookalike.</summary>
+sealed class Stage : Border
+{
+    readonly Grid inside = new(); MediaElement? clip; Action<double>? turn; double angle; Point grab; bool wantPlay; readonly double tall;
+    public event Action<string>? Failed;
+    public Stage(double height) { tall = height; Height = height; Background = Ui.B("#06091332"); CornerRadius = new(18); BorderBrush = Ui.B("#ffffff10"); BorderThickness = new(1); Child = inside; ClipToBounds = true; }
+    public void Show(string kind, string? media)
+    {
+        Stop(); inside.Children.Clear(); turn = null; Cursor = null;
+        if (media == null) { Symbol(kind); return; }
+        try
+        {
+            var type = Path.GetExtension(media).ToLowerInvariant();
+            if (Directory.Exists(media)) Photos(Devices.Turntable(media)); else if (type == ".glb") Model(Glb.Load(File.ReadAllBytes(media))); else Film(media, kind);
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException or JsonException or KeyNotFoundException or ArgumentException or InvalidOperationException) { Fail(kind, e.Message); }
+    }
+    void Fail(string kind, string why) { Stop(); inside.Children.Clear(); Symbol(kind); Failed?.Invoke(why); }
+    void Symbol(string kind) => inside.Children.Add(new Border { Width = 52, Height = 52, CornerRadius = new(26), Background = Ui.B("#ffffff14"), Child = Ui.Icon(DevicesPanel.Glyph(kind), 26) });
+    static bool Quiet => Comfort.Still || Comfort.Saver;
+    void Film(string file, string kind)
+    {
+        clip = new MediaElement { Source = new(file), IsMuted = true, Volume = 0, LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Close, Stretch = Stretch.Uniform, ScrubbingEnabled = true, Height = tall };
+        clip.MediaFailed += (_, _) => Fail(kind, "This clip could not be read. Try an H.264 MP4."); wantPlay = !Quiet; inside.Children.Add(clip);
+        if (wantPlay) clip.Play(); else { clip.Play(); clip.Pause(); }                                                                 // a still first frame under reduced motion
+    }
+    public bool HasClip => clip != null;
+    public void Replay() { if (clip == null) return; clip.Position = TimeSpan.Zero; clip.Play(); }
+    /// <summary>Nothing keeps decoding once it is out of sight.</summary>
+    public void Stop() { if (clip == null) return; clip.Stop(); clip.Close(); clip.Source = null; clip = null; }
+    void Photos(string[] files)
+    {
+        if (files.Length < 24) throw new InvalidDataException("A turntable needs at least 24 photos."); var img = new Image { Stretch = Stretch.Uniform, Margin = new(6) }; RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality); inside.Children.Add(img); var cache = new Dictionary<int, BitmapImage>();
+        turn = a => { int i = (int)Math.Round(a / 360 * files.Length); i = (i % files.Length + files.Length) % files.Length; if (!cache.TryGetValue(i, out var b)) { b = new(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelHeight = (int)(tall * 2); b.UriSource = new(files[i]); b.EndInit(); b.Freeze(); cache[i] = b; } img.Source = b; }; Entrance();
+    }
+    void Model(Model3DGroup m)
+    {
+        var b = m.Bounds; if (b.IsEmpty) throw new InvalidDataException("The model file is empty."); var mid = new Point3D(b.X + b.SizeX / 2, b.Y + b.SizeY / 2, b.Z + b.SizeZ / 2); double wide = Math.Sqrt(b.SizeX * b.SizeX + b.SizeZ * b.SizeZ), room = Math.Max(wide / .76, b.SizeY / .76 * (300 / tall)), far = room / 2 / Math.Tan(16 * Math.PI / 180);
+        var spin = new AxisAngleRotation3D(new(0, 1, 0), 0); m.Transform = new RotateTransform3D(spin, mid); var tilt = far * .16; var eye = new Point3D(mid.X, mid.Y + tilt, mid.Z + far);
+        var scene = new Model3DGroup { Children = { new AmbientLight(Color.FromRgb(96, 98, 106)), new DirectionalLight(Color.FromRgb(190, 190, 196), new(-.5, -.8, -.9)), new DirectionalLight(Color.FromRgb(70, 78, 96), new(.9, -.1, -.4)), m } };
+        inside.Children.Add(new Viewport3D { Camera = new PerspectiveCamera(eye, mid - eye, new(0, 1, 0), 32) { NearPlaneDistance = far / 100, FarPlaneDistance = far * 10 }, Children = { new ModelVisual3D { Content = scene } }, IsHitTestVisible = false }); turn = a => spin.Angle = a; Entrance();
+    }
+    /// <summary>28 degrees of travel, coming to rest at three-quarters.</summary>
+    void Entrance() { Cursor = Cursors.SizeWE; Background = Ui.B("#06091332"); var go = turn!; if (Quiet) { angle = 35; go(angle); return; } double start = -1; angle = 7; go(angle); Frame.Run(Step); bool Step(double dt, double now) { if (turn != go || IsMouseCaptured) return false; if (start < 0) start = now; double q = M.Clamp((now - start) / 1.1); angle = 7 + 28 * (1 - Math.Pow(1 - q, 3)); go(angle); return q < 1; } }
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { if (turn == null) { if (clip != null) Replay(); return; } grab = e.GetPosition(this); CaptureMouse(); e.Handled = true; }
+    protected override void OnMouseMove(MouseEventArgs e) { if (!IsMouseCaptured) return; var p = e.GetPosition(this); angle += (p.X - grab.X) * .6; grab = p; turn?.Invoke(angle); }
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) => ReleaseMouseCapture();
+}
+
+/// <summary>Reads plain binary glTF: positions, normals, texture coordinates, base colour. shortcut: no Draco, skins or animation; use a full loader if a maker's file needs them.</summary>
+static class Glb
+{
+    public static Model3DGroup Load(byte[] f)
+    {
+        uint U(int at) => BinaryPrimitives.ReadUInt32LittleEndian(f.AsSpan(at)); if (f.Length < 28 || U(0) != 0x46546C67 || U(4) != 2) throw new InvalidDataException("This is not a glTF 2.0 .glb file.");
+        int size = (int)U(12), bin = 20 + size + 8; if (size < 2 || bin > f.Length) throw new InvalidDataException("The model file is cut short."); var g = JsonDocument.Parse(f.AsMemory(20, size)).RootElement;
+        if (g.TryGetProperty("extensionsRequired", out var need) && need.GetArrayLength() > 0) throw new NotSupportedException("This model needs a glTF extension Breakwater does not read. Export it without compression.");
+        (int at, int stride, int count, int type) View(int accessor)
+        {
+            var a = g.GetProperty("accessors")[accessor]; var v = g.GetProperty("bufferViews")[a.GetProperty("bufferView").GetInt32()]; int type = a.GetProperty("componentType").GetInt32(), n = a.GetProperty("type").GetString() switch { "SCALAR" => 1, "VEC2" => 2, "VEC3" => 3, _ => 4 }, unit = type is 5120 or 5121 ? 1 : type is 5122 or 5123 ? 2 : 4;
+            int at = bin + Int(v, "byteOffset") + Int(a, "byteOffset"), stride = Int(v, "byteStride", unit * n), count = a.GetProperty("count").GetInt32(); if (count < 0 || at < bin || (long)at + (long)stride * Math.Max(0, count - 1) + unit * n > f.Length) throw new InvalidDataException("The model file points outside itself."); return (at, stride, count, type);
+        }
+        float F(int at) => BinaryPrimitives.ReadSingleLittleEndian(f.AsSpan(at));
+        Material Paint(JsonElement p)
+        {
+            Brush b = new SolidColorBrush(Color.FromRgb(214, 214, 218)); if (!p.TryGetProperty("material", out var mi)) return new DiffuseMaterial(b);
+            if (g.GetProperty("materials")[mi.GetInt32()].TryGetProperty("pbrMetallicRoughness", out var pbr))
+            {
+                if (pbr.TryGetProperty("baseColorFactor", out var c)) { byte S(int i) => (byte)(255 * Math.Pow(Math.Clamp(c[i].GetDouble(), 0, 1), 1 / 2.2)); b = new SolidColorBrush(Color.FromArgb((byte)(255 * Math.Clamp(c[3].GetDouble(), 0, 1)), S(0), S(1), S(2))); }
+                if (pbr.TryGetProperty("baseColorTexture", out var t) && g.GetProperty("images")[g.GetProperty("textures")[t.GetProperty("index").GetInt32()].GetProperty("source").GetInt32()].TryGetProperty("bufferView", out var bv)) { var v = g.GetProperty("bufferViews")[bv.GetInt32()]; var img = new BitmapImage(); img.BeginInit(); img.CacheOption = BitmapCacheOption.OnLoad; img.DecodePixelWidth = 1024; img.StreamSource = new MemoryStream(f, bin + Int(v, "byteOffset"), v.GetProperty("byteLength").GetInt32()); img.EndInit(); img.Freeze(); b = new ImageBrush(img) { ViewportUnits = BrushMappingMode.Absolute, TileMode = TileMode.Tile }; }
+            }
+            return new MaterialGroup { Children = { new DiffuseMaterial(b), new SpecularMaterial(new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)), 40) } };
+        }
+        Model3DGroup Node(int i, int depth)
+        {
+            if (depth > 32) throw new InvalidDataException("The model is nested too deeply."); var n = g.GetProperty("nodes")[i]; var o = new Model3DGroup(); double[] D(string k) => [.. n.GetProperty(k).EnumerateArray().Select(x => x.GetDouble())];
+            if (n.TryGetProperty("matrix", out _)) { var m = D("matrix"); o.Transform = new MatrixTransform3D(new(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15])); }
+            else { var m = Matrix3D.Identity; if (n.TryGetProperty("scale", out _)) { var s = D("scale"); m.Scale(new(s[0], s[1], s[2])); } if (n.TryGetProperty("rotation", out _)) { var r = D("rotation"); m.Rotate(new Quaternion(r[0], r[1], r[2], r[3])); } if (n.TryGetProperty("translation", out _)) { var t = D("translation"); m.Translate(new(t[0], t[1], t[2])); } o.Transform = new MatrixTransform3D(m); }
+            if (n.TryGetProperty("mesh", out var mesh)) foreach (var p in g.GetProperty("meshes")[mesh.GetInt32()].GetProperty("primitives").EnumerateArray())
+                {
+                    if (Int(p, "mode", 4) != 4) continue; var at = p.GetProperty("attributes"); var geo = new MeshGeometry3D(); var v = View(at.GetProperty("POSITION").GetInt32()); for (int j = 0; j < v.count; j++) geo.Positions.Add(new(F(v.at + j * v.stride), F(v.at + j * v.stride + 4), F(v.at + j * v.stride + 8)));
+                    if (at.TryGetProperty("NORMAL", out var ni)) { var w = View(ni.GetInt32()); for (int j = 0; j < w.count; j++) geo.Normals.Add(new(F(w.at + j * w.stride), F(w.at + j * w.stride + 4), F(w.at + j * w.stride + 8))); }
+                    if (at.TryGetProperty("TEXCOORD_0", out var ti) && View(ti.GetInt32()) is { type: 5126 } uv) for (int j = 0; j < uv.count; j++) geo.TextureCoordinates.Add(new(F(uv.at + j * uv.stride), F(uv.at + j * uv.stride + 4)));
+                    if (p.TryGetProperty("indices", out var ii)) { var x = View(ii.GetInt32()); for (int j = 0; j < x.count; j++) { int k = x.at + j * x.stride; geo.TriangleIndices.Add(x.type == 5125 ? (int)U(k) : x.type == 5123 ? BinaryPrimitives.ReadUInt16LittleEndian(f.AsSpan(k)) : f[k]); } } else for (int j = 0; j < v.count; j++) geo.TriangleIndices.Add(j);
+                    geo.Freeze(); var paint = Paint(p); o.Children.Add(new GeometryModel3D(geo, paint) { BackMaterial = paint });
+                }
+            if (n.TryGetProperty("children", out var kids)) foreach (var c in kids.EnumerateArray()) o.Children.Add(Node(c.GetInt32(), depth + 1)); return o;
+        }
+        var all = new Model3DGroup(); foreach (var n in g.GetProperty("scenes")[Int(g, "scene")].GetProperty("nodes").EnumerateArray()) all.Children.Add(Node(n.GetInt32(), 0)); return all;
+    }
+    static int Int(JsonElement e, string k, int d = 0) => e.TryGetProperty(k, out var v) ? v.GetInt32() : d;
+}
+
+sealed class DevicesPanel : Panel
+{
+    public static DevicesPanel For(Screen32 s) => Get(s, x => new DevicesPanel(x)); string? key; readonly Stage stage = new(122); string? trial, trialFor; bool choosing; string shown = "", trouble = ""; readonly Slider bar; readonly Live volume = new(() => Audio.Output, (t, v) => Audio.SetVolume(false, t, v), App.Notice);
+    DevicesPanel(Screen32 s) : base("Audio devices", s, 325, 25, new(16)) { Origin = new(.72f, 0); bar = Ui.Slider("Output volume", 0, volume.Set); Devices.Changed += Refresh; Audio.Changed += Level; stage.Failed += w => { trouble = w; if (Active == this) App.Ui.BeginInvoke(() => { if (Active == this) Rebuild(); }); }; }
+    public override void Dispose() { Devices.Changed -= Refresh; Audio.Changed -= Level; stage.Stop(); base.Dispose(); }
+    public static string Glyph(string kind) => kind switch { "Earbuds" => "pods", "Headphones" or "Headset" => "phones", "Microphone" => "mic", _ => "sound" };
+    public void Show(string k) { key = k; Launch(); }
+    void Refresh() { if (Active == this) Rebuild(); } void Level() { if (Visible && !volume.Pending) bar.Show(Audio.Output.Value); }
+    protected override void FocusFirst() => Win.MoveFocus(new(FocusNavigationDirection.First)); protected override void Hidden() { stage.Stop(); shown = ""; trial = null; choosing = false; trouble = ""; }
+    AudioDevice? Picked => Devices.All.FirstOrDefault(d => d.Key == key) ?? Devices.All.FirstOrDefault(d => d.Default) ?? Devices.All.FirstOrDefault();
+    protected override UIElement Build()
+    {
+        if (stage.Parent is Panel_ old) old.Children.Remove(stage); if (bar.Parent is Panel_ b0) b0.Children.Remove(bar); var d = Picked; int on = Devices.All.Count(x => x.Active); var body = new StackPanel { Children = { Ui.Title("Audio devices", on == 1 ? "1 connected" : $"{on} connected") } };
+        if (d == null) { body.Children.Add(Ui.Card(new TextBlock { Text = Audio.Output.Ok ? "Reading your devices…" : Audio.Output.Reason, TextWrapping = TextWrapping.Wrap, FontSize = 12 })); body.Children.Add(Links()); return body; }
+        if (trialFor != d.Key) { trial = null; trialFor = d.Key; choosing = false; trouble = ""; }
+        var list = new StackPanel(); foreach (var x in Devices.All) { var row = Ui.Button(Ui.Sides(Ui.Row(10, Ui.Icon(Glyph(x.Kind), 17), new TextBlock { Text = x.Name, FontSize = 12, MaxWidth = 210, TextTrimming = TextTrimming.CharacterEllipsis }), x == d ? Ui.Icon("check", 13, Ui.B("#a9cfff")) : new Border()), $"{x.Name}, {x.Status}", () => { key = x.Key; Rebuild(); }, x == d ? "#ffffff1c" : null, 12, new(10, 8, 10, 8)); row.HorizontalContentAlignment = HorizontalAlignment.Stretch; if (!x.Active) row.Opacity = .65; row.Margin = new(0, 0, 0, 4); list.Children.Add(row); } body.Children.Add(Scroll(list, 122));
+        string? model = Devices.ModelOf(d), media = trial ?? Devices.MediaOf(d); if (shown != d.Key + media) { shown = d.Key + media; trouble = ""; stage.Show(d.Kind, media); } stage.Margin = new(0, 10, 0, 12); body.Children.Add(stage);
+        var name = new TextBlock { Text = d.Name, FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center }; body.Children.Add(name);
+        var facts = new List<string> { d.Status }; if (Devices.BatteryOf(d) is { } pct && d.Active) facts.Add($"{pct}%"); string line = string.Join(" · ", facts), info = trouble != "" ? trouble : trial != null ? "Preview only. Keep it if this is the exact product." : media != null ? model! : model != null ? Recognise.IsApple(model) ? model + ". Apple's own pairing clip has not been added." : model + ". No matching clip or model yet." : d.Kind == "Earbuds" || d.Kind.StartsWith("Head") ? "Exact model not confirmed." : d.Kind + ".";
+        body.Children.Add(new TextBlock { Text = line + "\n" + info, FontSize = 11.5, Opacity = .85, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Margin = new(12, 5, 12, 10), LineHeight = 16 });
+        if (d.Default && Audio.Output.Ok) { bar.Show(Audio.Output.Value); var i = Ui.Icon("sound", 15); i.Margin = new(4, 0, 9, 0); body.Children.Add(new DockPanel { Margin = new(0, 0, 0, 10), Children = { i, bar } }); }
+        if (choosing) Choose(body, d); else Actions(body, d, model, media); body.Children.Add(Links()); return Scroll(body);
+    }
+    static UIElement Links() { var g = Ui.Grid(2, 7, Ui.Pill("Sound settings ↗", () => { CloseActive(false); Catalog.OpenSettings("sound"); }), Ui.Pill("Bluetooth ↗", () => { CloseActive(false); Catalog.OpenSettings("bluetooth"); })); g.Margin = new(-3.5, 3.5, -3.5, -3.5); return g; }
+    void Actions(StackPanel body, AudioDevice d, string? model, string? media)
+    {
+        if (!d.Strong) return; var keys = new List<UIElement>();                                     // jacks and built-in speakers have no product to match
+        if (trial != null) { keys.Add(Ui.Button(Ui.Text("Keep for this device", 12, 600), "Keep for this device", async () => { try { var name = await Devices.Import(trial); trial = null; Devices.Bind(d, model!, name); Rebuild(); } catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { trouble = e.Message; Rebuild(); } }, "#087eff", 12, new(6, 9, 6, 9))); keys.Add(Ui.Pill("Discard", () => { trial = null; Rebuild(); })); }
+        else
+        {
+            keys.Add(Ui.Pill(model == null ? "Choose model" : "Change model", () => { choosing = true; Rebuild(); })); if (model != null) keys.Add(Ui.Pill(media == null ? "Add product clip" : "Replace clip", () => Browse(d, model))); if (media != null && stage.HasClip) keys.Add(Ui.Pill("Replay", stage.Replay)); if (Store.Saved.Models.ContainsKey(d.Key)) keys.Add(Ui.Pill("Forget match", () => { Devices.Forget(d.Key); Rebuild(); }));
+        }
+        var g = Ui.Grid(keys.Count == 1 ? 1 : 2, 7, [.. keys]); g.Margin = new(-3.5, -3.5, -3.5, -3.5); body.Children.Add(g);
+    }
+    void Browse(AudioDevice d, string model)
+    {
+        bool apple = Recognise.IsApple(model); Busy = true; string? file = null;
+        try { var o = new OpenFileDialog { Title = apple ? $"Apple's original pairing clip for {model}" : $"Clip, .glb model or first turntable photo for {model}", Filter = apple ? "Video|*.mp4;*.mov;*.m4v;*.wmv" : "Product media|*.mp4;*.mov;*.m4v;*.wmv;*.glb;*.jpg;*.jpeg;*.png|All files|*.*" }; if (o.ShowDialog(Win) == true) file = o.FileName; } finally { Busy = false; }
+        if (file == null) return; if (Devices.All.All(x => x.Key != d.Key)) { App.Notice("That device has gone. Select it again."); return; }
+        if (Path.GetExtension(file).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png") file = Path.GetDirectoryName(file)!; if (apple && (Directory.Exists(file) || file.EndsWith(".glb", StringComparison.OrdinalIgnoreCase))) { trouble = "AirPods only use Apple's original footage."; Rebuild(); return; } trial = file; Win.Activate(); Rebuild();
+    }
+    void Choose(StackPanel body, AudioDevice d)
+    {
+        bool pods = d.Name.Contains("airpods", StringComparison.OrdinalIgnoreCase) || Devices.EvidenceOf(d).StartsWith("004C"); if (pods) { var list = new StackPanel(); foreach (var m in Recognise.AppleModels) { var b = Ui.Button(Ui.Text(m, 12), m, () => Take(m), "#ffffff0c", 10, new(10, 7, 10, 7)); b.HorizontalContentAlignment = HorizontalAlignment.Left; b.Margin = new(0, 0, 0, 4); list.Children.Add(b); } body.Children.Add(Scroll(list, 110)); }
+        else { var box = new TextBox { FontSize = 13, MaxLength = 80, Text = d.Name, Padding = new(8) }; AutomationProperties.SetName(box, "Exact model and variant"); body.Children.Add(Ui.Card(box, "#09091247", 12, new(2))); var ok = Ui.Pill("This is the exact model", () => { if (box.Text.Trim() != "") Take(box.Text.Trim()); }); ok.Margin = new(0, 7, 0, 0); body.Children.Add(ok); }
+        var back = Ui.Pill("Back", () => { choosing = false; Rebuild(); }); back.Margin = new(0, 7, 0, 0); body.Children.Add(back); void Take(string m) { choosing = false; Devices.Bind(d, m, null); Rebuild(); }
+    }
+}
+
+/// <summary>A device came up: a card for 2.4 seconds, held while the pointer or keyboard is on it.</summary>
+sealed class Arrival : Sheet
+{
+    readonly Screen32 screen; readonly Stage stage = new(122); readonly DispatcherTimer gone = new() { Interval = TimeSpan.FromSeconds(2.4) }; readonly Live volume = new(() => Audio.Output, (t, v) => Audio.SetVolume(false, t, v), App.Notice);
+    public Arrival(Screen32 s) : base("Audio device", s.Scale, 25, false, new(16)) { screen = s; gone.Tick += (_, _) => { if (Win.IsMouseOver || Win.IsKeyboardFocusWithin) return; gone.Stop(); Dismiss(); }; Win.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) Dismiss(); }; Audio.Changed += Gone; }
+    string? key; void Gone() { if (Open && key != null && Devices.All.Length > 0 && Audio.Endpoints.Length > 0 && !Recognise.Group(Audio.Endpoints).Any(d => d.Key == key && d.Active)) Dismiss(); }
+    public override void Dispose() { Audio.Changed -= Gone; gone.Stop(); stage.Stop(); base.Dispose(); } protected override void Hidden() => stage.Stop();
+    public void Card(AudioDevice d)
+    {
+        if (Panel.Active is DevicesPanel) return; key = d.Key; if (stage.Parent is Panel_ p) p.Children.Remove(stage); var media = Store.Now.ClipReplay ? Devices.MediaOf(d) : null; var body = new StackPanel(); var text = Ui.Column(2, Ui.Text(d.Name, 14, 600), Ui.Text(d.Status + (Devices.BatteryOf(d) is { } pct ? $" · {pct}%" : ""), 11.5, 400, .85));
+        if (media != null) { stage.Margin = new(0, 0, 0, 12); body.Children.Add(stage); stage.Show(d.Kind, media); body.Children.Add(text); } else body.Children.Add(Ui.Row(12, new Border { Width = 42, Height = 42, CornerRadius = new(21), Background = Ui.B("#ffffff18"), Child = Ui.Icon(DevicesPanel.Glyph(d.Kind), 22) }, text));
+        if (d.Default) { var bar = Ui.Slider("Volume", Audio.Output.Value, volume.Set); bar.Margin = new(0, 0, 10, 0); body.Children.Add(Ui.Sides(bar, Ui.Pill("Sound ↗", () => { Dismiss(); Catalog.OpenSettings("sound"); }), new(0, 12, 0, 0))); }
+        double tall = Fill(body, 300); Place(Math.Round(screen.Bounds.L + (screen.Bounds.W - 300 * K) / 2), Math.Round(screen.Bounds.T + 37 * K), Math.Round(300 * K), Math.Round(tall * K), !Visible); Reveal(); gone.Interval = TimeSpan.FromSeconds(media != null ? 5 : 2.4); gone.Stop(); gone.Start();
+    }
+}

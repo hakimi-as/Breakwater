@@ -1,0 +1,222 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+namespace Breakwater;
+
+/// <summary>A single background thread that owns a family of COM objects.</summary>
+sealed class Worker : IDisposable
+{
+    readonly BlockingCollection<Action> jobs = [];
+    public Worker(string name, ApartmentState state = ApartmentState.MTA)
+    {
+        var t = new Thread(() => { foreach (var j in jobs.GetConsumingEnumerable()) try { j(); } catch (Exception e) { Log.Error(name, e); } }) { IsBackground = true, Name = name };
+        t.SetApartmentState(state); t.Start();
+    }
+    public void Post(Action a) { if (!jobs.IsAddingCompleted) jobs.Add(a); }
+    public Task<T> Run<T>(Func<T> f) { var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously); Post(() => { try { done.SetResult(f()); } catch (Exception e) { done.SetException(e); } }); return done.Task; }
+    public void Dispose() => jobs.CompleteAdding();
+}
+
+record AppInfo(string Name, string Id, string? Exe) { public string Target => "shell:AppsFolder\\" + Id; }
+
+/// <summary>Everything installed, as Windows itself lists it, and the original icons.</summary>
+static class Catalog
+{
+    static readonly Worker shell = new("shell", ApartmentState.STA);
+    public static AppInfo[] Apps { get; private set; } = [];
+    static HashSet<string> ids = new(StringComparer.OrdinalIgnoreCase);
+    public static bool Knows(string id) => ids.Contains(id);
+    public static async Task Load()
+    {
+        Apps = await shell.Run(() =>
+        {
+            var list = new List<AppInfo>();
+            dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!)!;
+            foreach (dynamic it in sh.NameSpace("shell:AppsFolder").Items())
+                try { list.Add(new((string)it.Name, (string)it.Path, it.ExtendedProperty("System.Link.TargetParsingPath") is string x && !x.StartsWith("::") ? x : null)); } catch (Exception e) when (e is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
+            return list.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        });
+        ids = new(Apps.Select(a => a.Id), StringComparer.OrdinalIgnoreCase);
+    }
+    public static AppInfo? ByExe(string exe) => Apps.FirstOrDefault(a => exe.Equals(a.Exe, StringComparison.OrdinalIgnoreCase));
+    public static AppInfo? Named(string name) => Apps.FirstOrDefault(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+    public const string Boat = "breakwater:", Bin = "shell:RecycleBinFolder", Settings = "shell:AppsFolder\\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel";
+    /// <summary>The reference row, limited to what is really installed.</summary>
+    public static Pin[] Defaults()
+    {
+        AppInfo? Find(string? id, params string[] exes) => Apps.FirstOrDefault(a => a.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) ?? Apps.FirstOrDefault(a => exes.Any(e => (a.Exe ?? a.Id).EndsWith("\\" + e, StringComparison.OrdinalIgnoreCase)));
+        var want = new (string name, AppInfo? app)[] {
+            ("File Explorer", Find("Microsoft.Windows.Explorer")), ("Microsoft Edge", Find("MSEdge", "msedge.exe")), ("Google Chrome", Find("Chrome", "chrome.exe")),
+            ("Visual Studio Code", Find("Microsoft.VisualStudioCode", "code.exe")), ("Spotify", Find("Spotify.Spotify", "spotify.exe") ?? Apps.FirstOrDefault(a => a.Id.StartsWith("SpotifyAB."))),
+            ("Discord", Find("com.squirrel.Discord.Discord", "discord.exe") ?? Named("Discord")), ("Notepad", Apps.FirstOrDefault(a => a.Id.StartsWith("Microsoft.WindowsNotepad")) ?? Find(null, "notepad.exe")),
+            ("PowerShell", Named("Windows PowerShell")) };
+        return [.. want.Where(w => w.app != null).Select(w => Of(w.app!) with { Name = w.name }), new("Breakwater", Boat), new("Settings", Settings, null, Settings[17..])];
+    }
+    /// <summary>The shell lists File Explorer without a program path, though its windows are plain explorer.exe.</summary>
+    public static Pin Of(AppInfo a) => new(a.Name, a.Target, a.Exe ?? (a.Id == "Microsoft.Windows.Explorer" ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe") : null), a.Id);
+
+    // ------------------------------------------------------------ icons
+    [ComImport, Guid("BCC18B79-BA16-442F-80C4-8A59C30C463B"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellItemImageFactory { [PreserveSig] int GetImage(Point32 size, int flags, out nint bmp); }
+    [DllImport("shell32", CharSet = CharSet.Unicode, PreserveSig = false)] static extern void SHCreateItemFromParsingName(string path, nint ctx, in Guid iid, [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory item);
+    [StructLayout(LayoutKind.Sequential)] struct BitmapInfo { public int Size, W, H; public short Planes, Bits; public int Compression, Image, X, Y, Used, Important; }
+    [DllImport("gdi32")] static extern int GetDIBits(nint dc, nint bmp, uint start, uint lines, byte[]? bits, ref BitmapInfo i, uint use);
+    [DllImport("user32")] static extern nint GetDC(nint h); [DllImport("user32")] static extern int ReleaseDC(nint h, nint dc);
+    static readonly ConcurrentDictionary<string, Task<BitmapSource?>> icons = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The app's own icon at 256 px, from the shell. Null when Windows has none.</summary>
+    public static Task<BitmapSource?> Icon(string target) => target == Boat ? Task.FromResult<BitmapSource?>(BoatIcon) : icons.GetOrAdd(target, t => shell.Run(() => Extract(t)));
+    public static void ForgetIcon(string target) => icons.TryRemove(target, out _);
+    public static readonly BitmapSource BoatIcon = LoadBoat();
+    static BitmapSource LoadBoat()
+    {
+        var b = new BitmapImage(); b.BeginInit(); b.UriSource = new("pack://application:,,,/assets/boat.png"); b.CacheOption = BitmapCacheOption.OnLoad; b.EndInit(); b.Freeze(); return b;
+    }
+    static BitmapSource? Extract(string target)
+    {
+        nint bmp = 0;
+        try
+        {
+            SHCreateItemFromParsingName(target, 0, typeof(IShellItemImageFactory).GUID, out var f);
+            if (f.GetImage(new(256, 256), 0x4, out bmp) < 0) return null;
+            var dc = GetDC(0);
+            try
+            {
+                var i = new BitmapInfo { Size = Marshal.SizeOf<BitmapInfo>() };
+                if (GetDIBits(dc, bmp, 0, 0, null, ref i, 0) == 0) return null;
+                int w = i.W, h = Math.Abs(i.H);
+                i = new() { Size = Marshal.SizeOf<BitmapInfo>(), W = w, H = -h, Planes = 1, Bits = 32 };
+                var px = new byte[w * h * 4];
+                if (GetDIBits(dc, bmp, 0, (uint)h, px, ref i, 0) == 0) return null;
+                bool alpha = false; for (int p = 3; p < px.Length && !alpha; p += 4) alpha = px[p] != 0;
+                var s = BitmapSource.Create(w, h, 96, 96, alpha ? PixelFormats.Pbgra32 : PixelFormats.Bgr32, null, px, w * 4); s.Freeze(); return s;
+            }
+            finally { ReleaseDC(0, dc); }
+        }
+        catch (Exception e) when (e is COMException or IOException or ArgumentException) { return null; }
+        finally { if (bmp != 0) Native.DeleteObject(bmp); }
+    }
+
+    /// <summary>Launches through the shell. Returns a reason when Windows refuses.</summary>
+    public static async Task<string?> Launch(string target)
+    {
+        try { await Task.Run(() => Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose()); return null; }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or InvalidOperationException) { return e.Message; }
+    }
+    public static async void OpenSettings(string page)
+    {
+        if (await Launch("ms-settings:" + page) != null && await Launch("ms-settings:") != null) App.Notice("Windows Settings did not open.");
+    }
+}
+
+record AppWindow(nint Hwnd, uint Pid, long Created, string? Exe, string? AppId, string Title, bool Minimized, bool Maximized, nint Monitor);
+
+/// <summary>Real top-level windows, kept current by Windows events rather than polling.</summary>
+static class Desktop
+{
+    static readonly Native.WinEvent hook = OnEvent; static readonly List<nint> hooks = [];
+    static readonly DispatcherTimer soon = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(70) };
+    static readonly Dictionary<uint, (string? path, long created)> procs = []; static readonly Dictionary<nint, (uint pid, string? id)> ids = [];
+    /// <summary>In z-order, frontmost first.</summary>
+    public static AppWindow[] Windows { get; private set; } = [];
+    public static nint Front { get; private set; }
+    /// <summary>The last window in front that was not ours: what a dock click should be measured against.</summary>
+    public static nint LastApp { get; private set; }
+    public static HashSet<nint> Fullscreen { get; private set; } = [];
+    public static HashSet<nint> Maximized { get; private set; } = [];
+    public static event Action? Changed;
+
+    public static void Start()
+    {
+        soon.Tick += (_, _) => { soon.Stop(); Scan(); };
+        foreach (var (a, b) in new (uint, uint)[] { (3, 3), (0x16, 0x17), (0x8000, 0x8003), (0x800B, 0x800C), (0x8017, 0x8018) })
+            hooks.Add(Native.SetWinEventHook(a, b, 0, hook, 0, 0, 2));       // out of context, skipping our own process
+        Scan();
+    }
+    public static void Stop() { hooks.ForEach(h => Native.UnhookWinEvent(h)); hooks.Clear(); soon.Stop(); }
+    static void OnEvent(nint _, uint ev, nint h, int obj, int child, uint t, uint time)
+    {
+        if (h == 0 || obj != 0 || child != 0) return;
+        if (ev == 0x800B && h != Front) return;                               // moves matter only for the window in front
+        if (ev is >= 0x8000 and <= 0x800C && Native.GetAncestor(h, 2) != h && ev != 0x8001) return;
+        if (!soon.IsEnabled) soon.Start();
+    }
+    static readonly HashSet<string> shellClasses = ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Windows.UI.Core.CoreWindow", "XamlExplorerHostIslandWindow", "TopLevelWindowForOverflowXamlIsland", "NotifyIconOverflowWindow"];
+
+    public static void Scan()
+    {
+        var list = new List<AppWindow>(); uint me = (uint)Environment.ProcessId;
+        Native.EnumWindows((h, _) => { if (Describe(h, me) is { } w) list.Add(w); return true; }, 0);
+        var front = Native.GetForegroundWindow();
+        Native.GetWindowThreadProcessId(front, out var fp);
+        if (front != 0 && fp != me) LastApp = front;
+        Front = front;
+        var full = new HashSet<nint>();
+        if (front != 0 && fp != me && !shellClasses.Contains(Native.Class(front)) && Native.ScreenOf(Native.MonitorFromWindow(front, 2)) is { } s && Native.GetWindowRect(front, out var r) && r.Covers(s.Bounds) && !(Native.IsZoomed(front) && !s.Work.Covers(s.Bounds))) full.Add(s.Handle);
+        Fullscreen = full;
+        Maximized = [.. list.Where(w => w.Maximized && !w.Minimized).Select(w => w.Monitor)];
+        Windows = [.. list];
+        foreach (var gone in ids.Keys.Where(k => !Native.IsWindow(k)).ToArray()) ids.Remove(gone);
+        foreach (var gone in procs.Keys.Except(list.Select(w => w.Pid)).ToArray()) procs.Remove(gone);
+        Changed?.Invoke();
+    }
+
+    static AppWindow? Describe(nint h, uint me)
+    {
+        if (!Native.IsWindowVisible(h)) return null;
+        long ex = Native.GetWindowLongPtrW(h, Native.ExStyle);
+        if ((ex & 0x80) != 0 || (ex & 0x08000000) != 0 && (ex & 0x40000) == 0 || Native.GetWindow(h, 4) != 0 && (ex & 0x40000) == 0) return null;
+        if (Native.DwmGetWindowAttribute(h, 14, out int cloaked, 4) == 0 && cloaked != 0) return null;
+        Native.GetWindowThreadProcessId(h, out var pid);
+        if (pid == me || shellClasses.Contains(Native.Class(h))) return null;
+        var title = Native.Title(h); if (title.Length == 0) return null;
+        if (!procs.TryGetValue(pid, out var p)) procs[pid] = p = Native.Process(pid);
+        if (!ids.TryGetValue(h, out var id) || id.pid != pid) ids[h] = id = (pid, AppIdOf(h));
+        return new(h, pid, p.created, p.path, id.id, title, Native.IsIconic(h), Native.IsZoomed(h), Native.MonitorFromWindow(h, 2));
+    }
+
+    [StructLayout(LayoutKind.Sequential)] public struct PropKey(Guid f, int id) { public Guid Format = f; public int Id = id; }
+    [StructLayout(LayoutKind.Sequential)] public struct PropVariant { public ushort Type; ushort a, b, c; public nint Value; nint d; }
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IPropertyStore { void GetCount(out uint n); void GetAt(uint i, out PropKey k); [PreserveSig] int GetValue(in PropKey k, out PropVariant v); void SetValue(in PropKey k, in PropVariant v); void Commit(); }
+    [DllImport("shell32")] static extern int SHGetPropertyStoreForWindow(nint h, in Guid iid, [MarshalAs(UnmanagedType.Interface)] out IPropertyStore s);
+    [DllImport("ole32")] public static extern int PropVariantClear(ref PropVariant v);
+    public static object? Read(IPropertyStore s, PropKey k)
+    {
+        if (s.GetValue(k, out var v) < 0) return null;
+        try { return v.Type switch { 31 => Marshal.PtrToStringUni(v.Value), 19 => (uint)v.Value, 72 => Marshal.PtrToStructure<Guid>(v.Value), _ => null }; } finally { PropVariantClear(ref v); }
+    }
+    static string? AppIdOf(nint h)
+    {
+        try { if (SHGetPropertyStoreForWindow(h, typeof(IPropertyStore).GUID, out var s) < 0) return null; try { return Read(s, new(new("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), 5)) as string; } finally { Marshal.ReleaseComObject(s); } }
+        catch (COMException) { return null; }
+    }
+
+    /// <summary>Does this window belong to this pin? A window with a registered identity is matched by it alone, so web apps are not mistaken for their browser.</summary>
+    public static bool Matches(AppWindow w, Pin p, Func<string, bool> known) =>
+        w.AppId != null && (known(w.AppId) || w.AppId.Equals(p.AppId, StringComparison.OrdinalIgnoreCase)) ? w.AppId.Equals(p.AppId, StringComparison.OrdinalIgnoreCase)
+        : w.Exe != null && w.Exe.Equals(p.Exe, StringComparison.OrdinalIgnoreCase);
+
+    // ------------------------------------------------------------ actions, each re-checked against the window it was meant for
+    public static bool Same(AppWindow w) { Native.GetWindowThreadProcessId(w.Hwnd, out var pid); return pid == w.Pid && Native.IsWindow(w.Hwnd) && Native.Process(pid).created == w.Created; }
+    /// <summary>False when Windows declined to give the window focus.</summary>
+    public static bool Activate(AppWindow w)
+    {
+        if (!Same(w)) return false;
+        if (Native.IsIconic(w.Hwnd)) Native.ShowWindowAsync(w.Hwnd, 9);
+        return Native.SetForegroundWindow(w.Hwnd);
+    }
+    public static void Minimize(AppWindow w) { if (Same(w)) Native.ShowWindowAsync(w.Hwnd, 6); }
+    /// <summary>Asks the window to close; a save prompt stays the app's own business.</summary>
+    public static void Close(AppWindow w) { if (Same(w)) Native.PostMessageW(w.Hwnd, 0x10, 0, 0); }
+    public static void MoveTo(AppWindow w, Screen32 to)
+    {
+        if (!Same(w) || Native.ScreenOf(w.Monitor) is not { } from) return;
+        var p = new Native.Placement { Length = Marshal.SizeOf<Native.Placement>() };
+        if (Native.GetWindowPlacement(w.Hwnd, ref p)) { p.Normal = Rewind.Fit(Rewind.Normalise(p.Normal, from.Work), to.Work); Native.SetWindowPlacement(w.Hwnd, p); }
+    }
+}

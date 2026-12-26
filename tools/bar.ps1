@@ -1,0 +1,2 @@
+# Prints the Windows taskbar's own state: 0 normal, 1 auto-hide.
+Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class B{[StructLayout(LayoutKind.Sequential)]public struct D{public int s;public IntPtr h;public uint m,e;public int l,t,r,b;public IntPtr p;}[DllImport("shell32")]public static extern IntPtr SHAppBarMessage(uint m,ref D d);public static int Get(){var d=new D();d.s=Marshal.SizeOf(d);return (int)SHAppBarMessage(4,ref d);}}'; [B]::Get()

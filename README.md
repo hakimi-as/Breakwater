@@ -105,7 +105,7 @@ The same page can hide the dock until needed, keep space for it, open Breakwater
 Breakwater can link to two companion apps on the same PC. Neither is required, and each works without it.
 
 - **[Volt](https://github.com/hakimi-as/volt-studio-pet)**, a desktop pet, can stand on the dock, moves away from the pointer and sleeps during focus.
-- **Pebblewick**, a small town wallpaper, shares its light and weather, and Breakwater can open its newspaper.
+- **[Pebblewick](https://github.com/hakimi-as/Pebblewick)**, a small town wallpaper, shares its light and weather, and Breakwater can open its newspaper.
 
 Both need a build that includes the link. For Volt that is the `breakwater-link` branch.
 
@@ -125,7 +125,7 @@ Settings and the error log are in `%LOCALAPPDATA%\Breakwater`. The log never hol
 
 - **Tested on one PC:** a single 1920×1080 display at 125%. More displays, other scaling and high contrast are untested.
 - **Smoothness:** 95% of frames while sweeping the dock arrive within 13.9 ms. That is enough for 60 Hz but short of the 144 Hz target of 6.9 ms.
-- **Also not tried live:** the Wi-Fi and Bluetooth switches, changing brightness, per-app volume, the file shelf, the keyboard shortcuts, headset arrival cards, and Volt standing on the dock.
+- **Also not tried live:** the Wi-Fi and Bluetooth switches, changing brightness, per-app volume, the file shelf, the keyboard shortcuts and headset arrival cards.
 - **Changing the default speaker** and **other apps' notifications** open Windows Settings.
 - **AirPods animation:** none is included. Only genuine footage you supply is played.
 - **Glass** blurs what is behind it but does not bend it, which would need constant screen capture.

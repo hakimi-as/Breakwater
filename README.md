@@ -1,16 +1,146 @@
 # Breakwater Tide
 
-A glass dock, top bar and Control Center for Windows 11. It runs beside Explorer and does not replace it.
+A glass dock, top bar and Control Center for Windows 11. It runs beside Explorer and does not replace it: close Breakwater and your desktop is as it was.
+
+![The dock over a harbour at night, with one icon enlarged and the glass rising around it](docs/pictures/dock.jpg)
+
+*Pictures show the real app. The background is art from Pebblewick, and the Wi-Fi name is painted out.*
+
+- [What it does](#what-it-does)
+- [Install](#install)
+- [Everyday use](#everyday-use)
+- [Volt and Pebblewick](#volt-and-pebblewick)
+- [If something goes wrong](#if-something-goes-wrong)
+- [Known limits](#known-limits)
+- [Build it yourself](#build-it-yourself)
+
+## What it does
+
+### Dock
+
+Icons grow under the pointer and the glass rises with them. Click to open, switch to or minimize an app. Windows fold into their icon, and apps with open windows show live previews. A small player appears at the end when something is playing.
+
+### Control Center
+
+<img src="docs/pictures/control.jpg" width="420" alt="Control Center with Bluetooth, Wi-Fi, microphone, brightness and volume">
+
+Bluetooth, Wi-Fi, microphone, brightness, volume and the current track. Each control shows what Windows reports, so a change made elsewhere shows up here too.
+
+### Start and search
+
+<img src="docs/pictures/start.jpg" width="360" alt="Start panel with pinned apps, file shelf and scenes">
+
+Pinned apps, a shelf for files you are working with, and scenes. Search covers apps, settings, devices and desktop actions.
+
+<img src="docs/pictures/search.jpg" width="640" alt="Search showing Paint and Paint 3D">
+
+### Workspaces and Rewind
+
+<img src="docs/pictures/spaces.jpg" width="420" alt="Workspaces panel with six scenes">
+
+Six scenes change the glass and how the dock behaves. Each lists what it will change before you use it, and none of them touch your volume, radios or apps. **Rewind** keeps the last six window layouts of the session and puts your windows back. It stores positions only, never pictures or documents.
+
+### Focus timer
+
+<img src="docs/pictures/focus.jpg" width="460" alt="Focus timer with the current track and buttons to pause or end">
+
+25 minutes, with the current track beside it.
+
+### Glass and settings
+
+<img src="docs/pictures/finish.jpg" width="420" alt="Eight glass finishes">
+
+Eight finishes. In Settings, every change shows at once but is kept only when you press Apply, and the last change can be undone.
+
+<img src="docs/pictures/settings.jpg" width="640" alt="Settings window on the Dock page">
+
+There is also a calendar, a list of your audio devices, and shortcuts into Windows Settings.
+
+## Install
+
+You need 64-bit Windows 11. The packaged app needs nothing else installed, and no administrator rights.
+
+1. Get `Breakwater-Tide-8.0.0-portable.zip`. It is not stored in this repository; [build it](#build-it-yourself) with `sh tools/package.sh`.
+2. Unzip it.
+3. Run `Breakwater.exe` to try it, or install it for your account:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File install.ps1
+   ```
+
+To remove it, run `uninstall.ps1` from the same folder. Your settings stay unless you add `-RemoveSettings`.
+
+## Everyday use
+
+| To | Do this |
+| --- | --- |
+| Open settings | Click **Breakwater** in the top bar |
+| Change the glass | Click **Finish** |
+| Start or stop the focus timer | Click **Focus** |
+| See the motion | Click **Play tour** |
+| Close a panel | Press Esc |
+| Quit | Tray icon, Exit Breakwater |
+
+Keyboard shortcuts are off until you turn them on in Settings, Desktop:
+
+| Keys | Action |
+| --- | --- |
+| Ctrl Alt K | Search |
+| Ctrl Alt W | Window switcher |
+| Ctrl Alt D | Move to the dock |
+
+The same page can hide the dock until needed, keep space for it, tuck the Windows taskbar away, or show Breakwater on every display.
+
+## Volt and Pebblewick
+
+Breakwater can link to two companion apps on the same PC. Neither is required, and each works without it.
+
+- **[Volt](https://github.com/hakimi-as/volt-studio-pet)**, a desktop pet, can stand on the dock, moves away from the pointer and sleeps during focus.
+- **Pebblewick**, a small town wallpaper, shares its light and weather, and Breakwater can open its newspaper.
+
+Both need a build that includes the link. For Volt that is the `breakwater-link` branch.
+
+The link is a pipe on this PC that only your account can open. It carries short status messages and cannot run programs or read files.
+
+## If something goes wrong
+
+| Problem | Run |
+| --- | --- |
+| The Windows taskbar stays hidden | `Breakwater.exe --restore` |
+| It misbehaves after a settings change | `Breakwater.exe --safe` |
+| You want it closed | `Breakwater.exe --exit` |
+
+Settings and the error log are in `%LOCALAPPDATA%\Breakwater`. The log never holds window titles, file names or device numbers. More in [RECOVERY.md](docs/RECOVERY.md).
+
+## Known limits
+
+- **Tested on one PC:** a single 1920×1080 display at 125%. More displays, other scaling and high contrast are untested.
+- **Smoothness:** 95% of frames while sweeping the dock arrive within 13.9 ms. That is enough for 60 Hz but short of the 144 Hz target of 6.9 ms.
+- **Also not tried live:** the Wi-Fi and Bluetooth switches, changing brightness, per-app volume, the file shelf, the keyboard shortcuts, headset arrival cards, and Volt standing on the dock.
+- **Changing the default speaker** and **other apps' notifications** open Windows Settings.
+- **AirPods animation:** none is included. Only genuine footage you supply is played.
+- **Glass** blurs what is behind it but does not bend it, which would need constant screen capture.
+
+Measurements are in [CAPABILITIES.md](docs/CAPABILITIES.md).
+
+## Build it yourself
+
+You need the .NET 10 SDK and a POSIX shell such as Git Bash. The scripts use an SDK at `D:\Caches\dotnet` and keep packages in `D:\Caches\nuget`. On another PC, set `DOTNET` to your `dotnet.exe` and change `NUGET_PACKAGES` in `tools/build.sh` and `tools/package.sh`.
 
 | To | Run |
 | --- | --- |
 | Build | `sh tools/build.sh` |
+| Make the portable zip in `dist/` | `sh tools/package.sh` |
 | Check the logic | `Breakwater.exe --selftest` |
-| Measure this PC | `Breakwater.exe --probe` (add `--stress` for 160 panel openings and 120 window lists) |
-| Make the portable zip | `sh tools/package.sh`, result in `dist/` |
-| Install for you only | unzip, then `powershell -ExecutionPolicy Bypass -File install.ps1` |
-| Remove | `powershell -ExecutionPolicy Bypass -File uninstall.ps1` in the same folder |
+| Measure this PC | `Breakwater.exe --probe`, adding `--stress` to open every panel 20 times |
 
-If something goes wrong: `docs/RECOVERY.md`. What was measured on the development PC: `docs/CAPABILITIES.md`.
+The live checks in `tools/` move the real pointer and press real controls, then put them back.
 
-The build uses the .NET 10 SDK at `D:\Caches\dotnet`; set `DOTNET` to use another. The live checks in `tools/` move the real pointer and press real controls, and put them back.
+| Folder | Holds |
+| --- | --- |
+| `src/Breakwater` | The app: C#, WPF and Windows composition |
+| `tools` | Build, packaging, install and live checks |
+| `docs` | Recovery, changes, measurements and pictures |
+| `design` | The original design package and specifications |
+
+Changes are listed in [CHANGELOG.md](docs/CHANGELOG.md).

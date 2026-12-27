@@ -57,7 +57,7 @@ Bluetooth, Wi-Fi, microphone, brightness, volume and the current track. Each con
 
 ### Start and search
 
-Click the Windows logo on the dock for the options Windows 11 keeps behind Win+X. Right-click it for Start.
+Click the Windows logo on the dock for Start. Right-click it for the options Windows 11 keeps behind Win+X.
 
 <img src="docs/pictures/start.jpg" width="360" alt="Start panel with pinned apps, file shelf and scenes">
 

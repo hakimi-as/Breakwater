@@ -4,7 +4,7 @@
 
 - Adaptive dock, now the default for a new install: the whole dock, top bar and notch on the desktop; a thin handle and a slim notch while an app is open. Move to the handle and the dock opens over the app, which never changes size. An existing choice is kept; pick Adaptive in Settings, Desktop.
 - Under a full-screen game, film or presentation all of it disappears on that screen, edges and messages included, and comes back afterwards.
-- Clicking the Windows logo on the dock opens the Windows 11 options, from Installed apps to Shut down or sign out. Right-clicking it, or pressing Up on it, opens Start.
+- Right-clicking the Windows logo on the dock, or pressing Up on it, opens the Windows 11 options, from Installed apps to Shut down or sign out. Clicking it still opens Start.
 - The notch opens on Home: music, two tiles you choose and a focus timer, in six workspaces.
 - 15 widgets can be pulled onto the desktop and dropped back.
 - Now playing as a cover, record, cassette or lyrics.

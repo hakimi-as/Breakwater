@@ -1,0 +1,13 @@
+{
+ "purpose":"Illustrative, local-only messages. Map to the checked-out protocol before use.",
+ "units":"Physical screen pixels. Rectangles are [x,y,width,height]. Negative origins are valid.",
+ "messages":[
+ {"v":1,"source":"pebblewick","seq":71,"at":"2026-12-27T07:00:00+08:00","id":"day-71","type":"world.changed","body":{"phase":"morning","weather":"rain","palette":"silver","display":"A","paused":false}},
+ {"v":1,"source":"pebblewick","seq":72,"at":"2026-12-27T07:00:01+08:00","id":"post-72","type":"post.ready","body":{"edition":"2026-12-27","title":"The morning Post"}},
+ {"v":1,"source":"breakwater","seq":11,"at":"2026-12-27T07:00:02+08:00","id":"layout-11","type":"dock.geometry","body":{"display":"B","revision":4,"dpi":120,"bounds":[-1430,970,950,88],"visible":true,"edge":"bottom","exclusions":[[-920,920,200,130]],"perches":[[-1500,971],[-410,971]]}},
+ {"v":1,"source":"volt","seq":9,"at":"2026-12-27T07:00:03+08:00","id":"pet-9","replyTo":"layout-11","type":"pet.state","body":{"state":"perched","display":"B","perch":0}},
+ {"v":1,"source":"breakwater","seq":12,"at":"2026-12-27T07:01:02+08:00","id":"file-12","type":"dock.event","body":{"event":"file.staged","count":1}},
+ {"v":1,"source":"breakwater","seq":13,"at":"2026-12-27T07:02:02+08:00","id":"scene-13","type":"scene.request","body":{"profile":"Focus","effects":["quiet","rest"]}}
+ ],
+ "reject":["message older than accepted sequence in session","unknown version or action","oversized payload","commands containing executable paths","stale geometry revision"]
+}

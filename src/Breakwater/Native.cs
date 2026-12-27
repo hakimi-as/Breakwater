@@ -43,7 +43,9 @@ static class Native
     [DllImport("user32")] public static extern bool EndDeferWindowPos(nint d);
     [DllImport("user32")] public static extern int SetWindowRgn(nint h, nint rgn, bool redraw);
     [DllImport("gdi32")] public static extern nint CreateRectRgn(int l, int t, int r, int b);
-    [DllImport("gdi32")] public static extern bool DeleteObject(nint o);
+    [DllImport("gdi32")] public static extern nint CreatePolygonRgn(Point32[] p, int n, int mode);
+    [DllImport("gdi32")] public static extern int CombineRgn(nint to, nint a, nint b, int mode);
+    [DllImport("gdi32")] public static extern bool DeleteObject(nint h);
     [DllImport("user32")] public static extern bool GetCursorPos(out Point32 p);
     [DllImport("user32")] public static extern short GetAsyncKeyState(int k);
     [DllImport("user32")] public static extern bool PostMessageW(nint h, uint m, nint w, nint l);

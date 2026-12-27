@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "defaultVisual": "systemGlyph",
+  "automaticMatch": "exactVerifiedModelAndVariantOnly",
+  "candidates": [
+    {
+      "name": "AirPods Pro",
+      "category": "AirPods",
+      "policy": "originalAppleSetupClipOnly",
+      "aliasIsProof": false,
+      "verifiedIds": [],
+      "variant": null,
+      "media": null,
+      "poster": null
+    },
+    {
+      "name": "soundcore A20i",
+      "category": "Earbuds",
+      "policy": "matchedMedia",
+      "aliasIsProof": false,
+      "verifiedIds": [],
+      "variant": null,
+      "media": null,
+      "poster": null
+    },
+    {
+      "name": "Zone True Wireless",
+      "category": "Earbuds",
+      "policy": "matchedMedia",
+      "aliasIsProof": false,
+      "verifiedIds": [],
+      "variant": null,
+      "media": null,
+      "poster": null
+    },
+    {
+      "name": "USB headset",
+      "category": "Headset",
+      "policy": "manualOnly",
+      "aliasIsProof": false,
+      "verifiedIds": [],
+      "variant": null,
+      "media": null,
+      "poster": null
+    }
+  ]
+}

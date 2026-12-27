@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 namespace Breakwater;
 
 /// <summary>--selftest: the arithmetic and the rules, with no desktop needed. Prints failures and returns how many there were.</summary>
-static class SelfTest
+static partial class SelfTest
 {
     [DllImport("kernel32")] static extern bool AttachConsole(int pid);
     static int bad, done;
@@ -13,7 +13,7 @@ static class SelfTest
     public static int Run()
     {
         AttachConsole(-1); Console.SetOut(new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true });
-        foreach (var t in new Action[] { Springs, Lens_, Fold, Settings_, Devices_, Pipe, Layouts, Words, Outlines, Models_ }) try { t(); } catch (Exception e) { bad++; Console.WriteLine($"FAIL  {t.Method.Name}: {e}"); }
+        foreach (var t in new Action[] { Springs, Lens_, Fold, Settings_, Devices_, Pipe, Layouts, Words, Outlines, Models_, Power_, Arriving, Notch_, Daily, Edges, Draft, Replays }) try { t(); } catch (Exception e) { bad++; Console.WriteLine($"FAIL  {t.Method.Name}: {e}"); }
         Console.WriteLine($"{done - bad}/{done} checks passed"); return bad;
     }
     static void Springs()
@@ -27,7 +27,7 @@ static class SelfTest
     {
         const int n = 11; Span<double> x = stackalloc double[n], s = stackalloc double[n], g = stackalloc double[n]; g.Fill(1); double u = 40.8, worst = 0, last = 0, jump = 0;
         for (double a = 200; a <= 700; a += .5) { var (p, total) = Lens.Solve(u, a, 450, 1, .69, n - 1, g, x, s); double off = 450 - total / 2; int i = Math.Min(n - 2, (int)p); if (p is > 0 and < n - 1) worst = Math.Max(worst, Math.Abs(off + x[i] + (x[i + 1] - x[i]) * (p - i) - a)); if (a > 200) jump = Math.Max(jump, Math.Abs(p - last)); last = p; for (int j = 1; j < n; j++) if (x[j] - x[j - 1] < u * (s[j] + s[j - 1]) / 2) { Is(false, "icons overlap"); return; } }
-        Is(worst < 1.5, $"the icon under the pointer stays under it ({worst:0.00})"); Is(jump < .05, "no jumps between icons"); Is(Math.Abs(Lens.Weight(3, 3) - 1) < 1e-12 && Lens.Weight(3, 5.3) == 0, "influence ends after 2.22 slots");
+        Is(worst < 1.5, $"the icon under the pointer stays under it ({worst:0.00})"); Is(jump < .05, "no jumps between icons"); Is(Math.Abs(Lens.Weight(3, 3) - 1) < 1e-12 && Lens.Weight(3, 5.3) == 0, "influence ends after 2.18 slots");
     }
     static void Fold()
     {
@@ -37,7 +37,7 @@ static class SelfTest
     }
     static void Settings_()
     {
-        var s = Store.Parse("""{"Finish":"nonsense","Size":99,"Gap":-4,"Pins":[{"Name":"A","Target":"a"},{"Name":"A2","Target":"A"},{"Name":"","Target":"x"}],"Old":1}""")!; Is(s is { Finish: "Silk", Size: 1.36, Gap: 0, Version: 8, Pins.Length: 1 }, "settings from disk are brought into range");
+        var s = Store.Parse("""{"Finish":"nonsense","Size":99,"Gap":-4,"Pins":[{"Name":"A","Target":"a"},{"Name":"A2","Target":"A"},{"Name":"","Target":"x"}],"Old":1}""")!; Is(s is { Finish: "Silk", Size: 1.36, Gap: 0, Version: 10, Pins.Length: 1 }, "settings from disk are brought into range");
         var keep = Store.Folder; Store.Folder = Path.Combine(Path.GetTempPath(), "bw-test-" + Guid.NewGuid().ToString("N"));
         try { Store.Load(); Store.Set(x => x with { Finish = "Rose" }); Store.Set(x => x with { Finish = "Ember" }); Store.Preview(x => x with { Gap = 20 }); Is(Store.Staged && Store.Saved.Gap == 7, "a preview is not saved"); Store.Cancel(); Is(Store.Now.Gap == 7 && Store.Now.Finish == "Ember", "Cancel returns the last kept values"); Store.Undo(); Is(Store.Now.Finish == "Rose", "Undo steps back once"); File.WriteAllText(Path.Combine(Store.Folder, "settings.json"), "{broken"); Store.Load(); Is(Store.Now.Finish == "Ember", "a damaged file falls back to the copy"); }
         finally { Directory.Delete(Store.Folder, true); Store.Folder = keep; }
@@ -47,7 +47,8 @@ static class SelfTest
         Endpoint E(string id, string name, bool render, Guid c, int state = 1, bool def = false) => new(id, name, render, state, 3, c, "BTHENUM", def, false); Guid a = Guid.NewGuid(), b = Guid.NewGuid(), pc = new("00000000-0000-0000-FFFF-FFFFFFFFFFFF");
         var g = Recognise.Group([E("1", "Headphones (AirPods Pro)", true, a, def: true), E("2", "Headset (AirPods Pro)", false, a), E("3", "Headphones (AirPods Pro)", true, b), E("4", "Speakers (Realtek(R) Audio)", true, pc), E("5", "Microphone (Realtek(R) Audio)", false, pc)]); Is(g.Length == 4 && g[0].Endpoints.Length == 2 && g[0].Name == "AirPods Pro", "one pair is one device, two pairs are two, the PC joins nothing");
         Is(Recognise.FromHardware([@"BTHENUM\{0000110b-0000-1000-8000-00805f9b34fb}_VID&0001004C_PID&2014"]) is ("004C:2014", "AirPods Pro (2nd generation)"), "Apple's own id names the model"); Is(Recognise.FromHardware([@"USB\VID_046D&PID_0A87&REV_0100"]) is ("046D:0A87", null), "an unknown id names nothing"); Is(Recognise.Kind("soundcore A20i", []) == "Earbuds", "a name only picks the symbol");
-        var r = new Arrivals(); Is(r.Feed(0, ["x"], "x").Length == 0, "start-up is an inventory, not news"); Is(r.Feed(1, ["x", "y"], "x") is ["y"], "a new output is announced"); r.Feed(2, ["x"], "x"); Is(r.Feed(2.8, ["x", "y"], "x").Length == 0, "a profile change is not a reconnection"); r.Feed(4, ["x"], "x"); r.Feed(5.5, ["x"], "x"); Is(r.Feed(6, ["x", "y"], "y") is ["y"], "a real return is announced once");
+        AudioDevice D(string bus, int form, bool strong, bool def = false) => new("k", "N", "Headphones", [new("1", "N", true, 1, form, Guid.Empty, bus, def, false)], strong); Is(D("BTHENUM", 3, true).Presence == "Connected" && D("HDAUDIO", 3, false).Presence == "Connected" && D("USB", 3, true).Presence == "Available" && D("HDAUDIO", 1, false).Presence == "Available", "D07 a receiver proves nothing about the headset");
+        Is(D("USB", 3, true).Route(D("USB", 1, true) with { Name = "Speakers" }) == "Output remains Speakers" && D("USB", 3, true).Route(null) == "No active output" && D("USB", 3, true, true).Route(null) == "Default output", "D03 the card says where sound really goes");
     }
     static void Pipe()
     {
@@ -66,6 +67,34 @@ static class SelfTest
 /// <summary>--probe: writes what this PC really offers, with measured frame times, then exits.</summary>
 static class Probe
 {
+    /// <summary>--drag: moves each settings slider back and forth the way a hand would, and writes what that cost.</summary>
+    public static async void Drag()
+    {
+        await Task.Delay(3500); Store.Set(s => s with { DockEdge = Edge.Keep, RailEdge = Edge.Keep, Size = 1, Gap = 7 }); await Task.Delay(1000); var o = new StringBuilder("| Slider | Seconds | Inputs | Counters | Dock window | Rail window | Focus | Work area | p50 / p95 / worst ms |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n");
+        var all = new (string name, double a, double b, double time, Func<Settings, double, Settings> set)[] { ("Magnification", .5, .9, 3, (s, v) => s with { Magnification = v }), ("Corner", .2, .45, 3, (s, v) => s with { Corner = v }), ("Tint", .5, 1.5, 3, (s, v) => s with { Tint = v }), ("Clarity", .4, 1.4, 3, (s, v) => s with { Clarity = v }), ("Gap", 2, 12, 3, (s, v) => s with { Gap = Math.Round(v) }), ("Size", 1, .79, 10, (s, v) => s with { Size = v }) };
+        foreach (var x in all)
+        {
+            var was = Tally.All; var dock = App.Shell!.Main; nint d = dock.Hwnd, r = App.Shell.RailHwnd, front = Native.GetForegroundWindow(); int moved = 0, dn = 0, rn = 0, fn = 0, inputs = 0, gone = 0; var work = dock.Screen.Handle; var area = Native.ScreenOf(work)!.Work; var gaps = new List<double>(); double start = -1; var end = new TaskCompletionSource();
+            Frame.Run(Step); await end.Task; Store.Cancel(); await Task.Delay(1400); for (int w = 0; w < 20 && !App.Shell!.Ready; w++) await Task.Delay(100); if (!App.Shell!.Ready) { File.AppendAllText(Path.Combine(Store.Folder, "drag.md"), $"\nThe shell did not come back after {x.name}.\n"); break; } gaps.Sort(); double P(double q) => gaps[(int)(q * (gaps.Count - 1))] * 1000;
+            var diff = Tally.All.Select(k => (k.Key, n: k.Value - was.GetValueOrDefault(k.Key))).Where(k => k.n != 0).OrderBy(k => k.Key).Select(k => $"{k.Key} {k.n}");
+            o.AppendLine($"| {x.name} | {x.time} | {inputs} | {string.Join(", ", diff)} | {dn} new{(gone > 0 ? $", missing for {gone} frames" : "")} | {rn} new | {fn} changes | {moved} changes | {P(.5):0.0} / {P(.95):0.0} / {gaps[^1] * 1000:0.0} |"); Directory.CreateDirectory(Store.Folder); File.WriteAllText(Path.Combine(Store.Folder, "drag.md"), o.ToString());
+            bool Step(double dt, double now)
+            {
+                if (start < 0) { start = now; return true; } double t = now - start; gaps.Add(dt); Store.Preview(s => x.set(s, M.Mix(x.a, x.b, .5 - .5 * Math.Cos(t * 2.4)))); inputs++;
+                if (!App.Shell!.Ready) { gone++; return t < x.time || Finish(); } var h = App.Shell.Main.Hwnd; if (h != d) { d = h; dn++; } h = App.Shell.RailHwnd; if (h != r) { r = h; rn++; } h = Native.GetForegroundWindow(); if (h != front) { front = h; fn++; } if (Native.ScreenOf(work) is { } now2 && now2.Work != area) { area = now2.Work; moved++; }
+                return t < x.time || Finish(); bool Finish() { end.SetResult(); return false; }
+            }
+        }
+        // Applied changes: what each one makes Windows lay out again
+        o.AppendLine("\n| Applied | Counters | New windows | Usable area |\n| --- | --- | --- | --- |"); double tall = Store.Saved.Size;
+        foreach (var (name, set) in new (string, Func<Settings, Settings>)[] { ("Size 100 to 79", s => s with { Size = .79 }), ("Size 79 to 79.01, same height", s => s with { Size = .7901 }), ("Magnification alone", s => s with { Magnification = .8 }), ("Float over windows", s => s with { DockEdge = Edge.Float }), ("Hide when maximized", s => s with { DockEdge = Edge.Maximized }), ("Always auto-hide", s => s with { DockEdge = Edge.Auto }), ("Keep space", s => s with { DockEdge = Edge.Keep }), ("Size back to 100", s => s with { Size = tall }) })
+        {
+            var was = Tally.All; nint d = App.Shell!.Main.Hwnd, r = App.Shell.RailHwnd, screen = App.Shell.Main.Screen.Handle; var a = Native.ScreenOf(screen)!.Work; Store.Preview(set); Store.Apply(); await Task.Delay(1100); var b = Native.ScreenOf(screen)!.Work;
+            var diff = Tally.All.Select(k => (k.Key, n: k.Value - was.GetValueOrDefault(k.Key))).Where(k => k.n != 0).OrderBy(k => k.Key).Select(k => $"{k.Key} {k.n}"); o.AppendLine($"| {name} | {string.Join(", ", diff)} | {(d == App.Shell.Main.Hwnd && r == App.Shell.RailHwnd ? "none" : "yes")} | top {a.T} to {b.T}, bottom {a.B} to {b.B} |");
+        }
+        Directory.CreateDirectory(Store.Folder); File.WriteAllText(Path.Combine(Store.Folder, "drag.md"), o.ToString()); App.Quit();
+    }
+
     public static async void Run()
     {
         await Task.Delay(3500); var o = new StringBuilder(); var dock = App.Shell!.Main; var s = dock.Screen; void L(string a, object? b) => o.AppendLine($"| {a} | {b} |"); o.AppendLine($"# Breakwater capability report\n\n{DateTime.Now:yyyy-MM-dd HH:mm}, {Environment.OSVersion.Version}\n\n| Item | Result |\n| --- | --- |");
@@ -78,6 +107,11 @@ static class Probe
             foreach (var p in all) for (int i = 0; i < 20; i++) { p.Launch(); if (Panel.Active != p) wrong++; await Task.Delay(i % 2 == 0 ? 40 : 110); Panel.CloseActive(); if (Panel.Active != null) wrong++; if (i % 2 == 0) await Task.Delay(25); }
             await Task.Delay(700); int stuck = all.Count(p => p.Visible); L("Panels opened and closed", $"{all.Length} × 20, {wrong} wrong owners, {stuck} left on screen");
             async Task<(long mb, int handles)> Weigh() { await Task.Delay(700); GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); self.Refresh(); return (self.PrivateMemorySize64 / 1048576, self.HandleCount); }
+            if (App.Shell.NotchOn(s) is { } notch)
+            {
+                string[] pages = ["music", "device", "today", "bin", "timer", "note", "clips", "tools", "more", "prefs"]; int open = 0; async Task Pages_(int n) { for (int i = 0; i < n; i++) { notch.Go(pages[i % pages.Length]); await Task.Delay(i % 3 == 0 ? 45 : 95); if (i % 2 == 0) { notch.Shut(); if (notch.Open) open++; await Task.Delay(i % 4 == 0 ? 30 : 60); } } notch.Shut(); }
+                await Pages_(30); await Task.Delay(500); var a = await Weigh(); var beat = new List<double>(); bool on = true; Frame.Run((dt, _) => { beat.Add(dt); return on; }); await Pages_(100); on = false; await Task.Delay(500); var b = await Weigh(); beat.Sort(); L("Notch, 100 pages, half turned round", $"{a.mb} to {b.mb} MB private, {a.handles} to {b.handles} handles, {open} stuck open; frames median {beat[beat.Count / 2] * 1000:0.0}, p95 {beat[(int)(beat.Count * .95)] * 1000:0.0}, worst {beat[^1] * 1000:0.0} ms");
+            }
             if (dock.Tiles.FirstOrDefault(t => t.Windows.Length > 0) is { } tile) { async Task Fans(int n) { for (int i = 0; i < n; i++) { Fan.Show(dock, tile, false); await Task.Delay(60); Panel.CloseActive(false); await Task.Delay(50); } } await Fans(20); var a = await Weigh(); await Fans(100); var b = await Weigh(); L("100 window lists", $"{a.mb} to {b.mb} MB private, {a.handles} to {b.handles} handles"); }
         }
         await Task.Delay(2500); long f = Frame.Count; var me = Process.GetCurrentProcess(); var cpu = me.TotalProcessorTime; await Task.Delay(10000); me.Refresh(); L("Idle for 10 s", $"{Frame.Count - f} frames drawn, {(me.TotalProcessorTime - cpu).TotalMilliseconds / 100 / Environment.ProcessorCount:0.00}% CPU, {me.PrivateMemorySize64 / 1048576} MB private"); Directory.CreateDirectory(Store.Folder); File.WriteAllText(Path.Combine(Store.Folder, "capabilities.md"), o.ToString()); App.Quit();

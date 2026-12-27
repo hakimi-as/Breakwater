@@ -44,7 +44,7 @@ static class Catalog
     public static AppInfo? ByExe(string exe) => Apps.FirstOrDefault(a => exe.Equals(a.Exe, StringComparison.OrdinalIgnoreCase));
     public static AppInfo? Named(string name) => Apps.FirstOrDefault(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
-    public const string Boat = "breakwater:", Bin = "shell:RecycleBinFolder", Settings = "shell:AppsFolder\\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel";
+    public const string Start = "breakwater:start", Boat = "breakwater:", Bin = "shell:RecycleBinFolder", Settings = "shell:AppsFolder\\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel";
     /// <summary>The reference row, limited to what is really installed.</summary>
     public static Pin[] Defaults()
     {
@@ -56,6 +56,14 @@ static class Catalog
             ("PowerShell", Named("Windows PowerShell")) };
         return [.. want.Where(w => w.app != null).Select(w => Of(w.app!) with { Name = w.name }), new("Breakwater", Boat), new("Settings", Settings, null, Settings[17..])];
     }
+    /// <summary>The dock entry for a window's app.</summary>
+    public static Pin? PinOf(AppWindow x)
+    {
+        var app = Apps.FirstOrDefault(a => a.Id.Equals(x.AppId, StringComparison.OrdinalIgnoreCase)) ?? (x.Exe != null ? ByExe(x.Exe) : null); if (app == null && x.Exe == null) return null;
+        return app != null ? Of(app) with { Exe = x.Exe ?? app.Exe, AppId = app.Id } : new Pin(Path.GetFileNameWithoutExtension(x.Exe)!, x.Exe!, x.Exe);
+    }
+    /// <summary>A pin whose app or file is gone. A network path gets the benefit of the doubt.</summary>
+    public static bool Missing(Pin p) => p.Target.StartsWith("shell:AppsFolder\\", StringComparison.OrdinalIgnoreCase) ? Apps.Length > 0 && !Knows(p.Target[17..]) : p.Target.Length > 2 && p.Target[1] == ':' && !File.Exists(p.Target) && !Directory.Exists(p.Target);
     /// <summary>The shell lists File Explorer without a program path, though its windows are plain explorer.exe.</summary>
     public static Pin Of(AppInfo a) => new(a.Name, a.Target, a.Exe ?? (a.Id == "Microsoft.Windows.Explorer" ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe") : null), a.Id);
 
@@ -69,20 +77,29 @@ static class Catalog
     static readonly ConcurrentDictionary<string, Task<BitmapSource?>> icons = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The app's own icon at 256 px, from the shell. Null when Windows has none.</summary>
-    public static Task<BitmapSource?> Icon(string target) => target == Boat ? Task.FromResult<BitmapSource?>(BoatIcon) : icons.GetOrAdd(target, t => shell.Run(() => Extract(t)));
+    public static Task<BitmapSource?> Icon(string target) => target == Boat ? Task.FromResult<BitmapSource?>(BoatIcon) : target == Start ? Task.FromResult<BitmapSource?>(WindowsIcon) : icons.GetOrAdd(target, t => shell.Run(() => Extract(t, 256)));
+    /// <summary>For long lists: a sixteenth of the memory.</summary>
+    public static Task<BitmapSource?> Small(string target) => target is Boat or Start ? Icon(target) : icons.GetOrAdd("64 " + target, _ => shell.Run(() => Extract(target, 64)));
+    /// <summary>Four panes, drawn here: Windows does not offer its own Start picture.</summary>
+    static readonly BitmapSource WindowsIcon = Panes();
+    static BitmapSource Panes()
+    {
+        var v = new DrawingVisual(); using (var d = v.RenderOpen()) { var b = new LinearGradientBrush(Color.FromRgb(0x6f, 0xd3, 0xff), Color.FromRgb(0x10, 0x72, 0xd8), new System.Windows.Point(0, 0), new System.Windows.Point(256, 256)) { MappingMode = BrushMappingMode.Absolute }; foreach (var (x, y) in new[] { (26, 26), (132, 26), (26, 132), (132, 132) }) d.DrawRoundedRectangle(b, null, new(x, y, 98, 98), 7, 7); }
+        var r = new RenderTargetBitmap(256, 256, 96, 96, PixelFormats.Pbgra32); r.Render(v); r.Freeze(); return r;
+    }
     public static void ForgetIcon(string target) => icons.TryRemove(target, out _);
     public static readonly BitmapSource BoatIcon = LoadBoat();
     static BitmapSource LoadBoat()
     {
         var b = new BitmapImage(); b.BeginInit(); b.UriSource = new("pack://application:,,,/assets/boat.png"); b.CacheOption = BitmapCacheOption.OnLoad; b.EndInit(); b.Freeze(); return b;
     }
-    static BitmapSource? Extract(string target)
+    static BitmapSource? Extract(string target, int size)
     {
         nint bmp = 0;
         try
         {
             SHCreateItemFromParsingName(target, 0, typeof(IShellItemImageFactory).GUID, out var f);
-            if (f.GetImage(new(256, 256), 0x4, out bmp) < 0) return null;
+            if (f.GetImage(new(size, size), 0x4, out bmp) < 0) return null;
             var dc = GetDC(0);
             try
             {
@@ -129,6 +146,14 @@ static class Desktop
     public static HashSet<nint> Fullscreen { get; private set; } = [];
     public static HashSet<nint> Maximized { get; private set; } = [];
     public static event Action? Changed;
+    /// <summary>Apps used since Breakwater started. Kept in memory only, and not at all when Windows is told not to track them.</summary>
+    public static readonly List<Pin> Recent = []; static nint noted;
+    public static bool RecentOff { get { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"); return k?.GetValue("Start_TrackProgs") is 0; } }
+    static void Note()
+    {
+        if (LastApp == noted) return; noted = LastApp; if (Windows.FirstOrDefault(w => w.Hwnd == noted) is not { } x || RecentOff || Catalog.PinOf(x) is not { } p) return;
+        Recent.RemoveAll(r => r.Target.Equals(p.Target, StringComparison.OrdinalIgnoreCase)); Recent.Insert(0, p); if (Recent.Count > 12) Recent.RemoveAt(12);
+    }
 
     public static void Start()
     {
@@ -155,15 +180,27 @@ static class Desktop
         Native.GetWindowThreadProcessId(front, out var fp);
         if (front != 0 && fp != me) LastApp = front;
         Front = front;
-        var full = new HashSet<nint>();
-        if (front != 0 && fp != me && !shellClasses.Contains(Native.Class(front)) && Native.ScreenOf(Native.MonitorFromWindow(front, 2)) is { } s && Native.GetWindowRect(front, out var r) && r.Covers(s.Bounds) && !(Native.IsZoomed(front) && !s.Work.Covers(s.Bounds))) full.Add(s.Handle);
-        Fullscreen = full;
-        Maximized = [.. list.Where(w => w.Maximized && !w.Minimized).Select(w => w.Monitor)];
-        Windows = [.. list];
+        var full = new HashSet<nint>(); var large = new HashSet<nint>();
+        foreach (var s in Native.Screens())
+        {
+            // The app in front on this screen. Ours are not in the list, so it stays the same app while a panel of ours has the keyboard. A small always-on-top window does not count.
+            var here = list.Where(w => w.Monitor == s.Handle && !w.Minimized).Select(w => w.Hwnd); if (front != 0 && fp != me && Native.MonitorFromWindow(front, 2) == s.Handle && !shellClasses.Contains(Native.Class(front))) here = here.Prepend(front);
+            foreach (var h in here)
+            {
+                if (!Native.GetWindowRect(h, out var r)) continue; bool zoomed = Native.IsZoomed(h);
+                if (Fills(r, s.Bounds, zoomed, (Native.GetWindowLongPtrW(h, -16) & 0xC40000) != 0)) full.Add(s.Handle); else if (zoomed) large.Add(s.Handle); else if ((Native.GetWindowLongPtrW(h, Native.ExStyle) & 8) != 0) continue;
+                break;
+            }
+        }
+        Fullscreen = full; Maximized = large;
+        Windows = [.. list]; Note();
         foreach (var gone in ids.Keys.Where(k => !Native.IsWindow(k)).ToArray()) ids.Remove(gone);
         foreach (var gone in procs.Keys.Except(list.Select(w => w.Pid)).ToArray()) procs.Remove(gone);
         Changed?.Invoke();
     }
+
+    /// <summary>Full screen, as opposed to maximized over a screen with nothing reserved: that one keeps its frame.</summary>
+    public static bool Fills(Rect32 r, Rect32 screen, bool zoomed, bool framed) => r.Covers(screen) && !(zoomed && framed);
 
     static AppWindow? Describe(nint h, uint me)
     {

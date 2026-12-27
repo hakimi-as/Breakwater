@@ -11,3 +11,5 @@ Breakwater takes the Windows taskbar off the screen while it runs, but never clo
 | The screen flickers and Breakwater closes | Windows' compositor restarted. Breakwater closes itself so it cannot repeat. The time is in `breakwater.log` |
 
 Settings, layouts and the log are in `%LOCALAPPDATA%\Breakwater`. The log holds no window titles, file names or device numbers.
+
+To go back to version 8: exit Breakwater, rename `settings.json.v8` to `settings.json` in that folder, and install the version 8 build.

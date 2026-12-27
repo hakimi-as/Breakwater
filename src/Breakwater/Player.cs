@@ -7,35 +7,6 @@ using System.Windows.Media;
 using Windows.UI.Composition;
 namespace Breakwater;
 
-/// <summary>The focus timer in the middle of the top edge. It opens into its controls on the same piece of glass.</summary>
-sealed class FocusCapsule : Sheet
-{
-    readonly Screen32 screen; bool wide; Spring open = new(0); readonly TextBlock name = Ui.Text("Focus", 12.5, 550), left = Ui.Text("25:00", 12, 600), song = Ui.Text("", 14, 600), who = Ui.Text("", 11, 400, .75); readonly Border cover = Ui.Cover(null, 48, 12), dot = new() { Width = 9, Height = 9, CornerRadius = new(5), Background = Ui.B("#bfdcff") }, bar = new() { Height = 3, CornerRadius = new(2), Background = Ui.B("#c2dcff"), HorizontalAlignment = HorizontalAlignment.Left }; readonly Button peek, play, next, hold; readonly StackPanel more; readonly DockPanel music; readonly TranslateTransform drop = new();
-    public FocusCapsule(Screen32 s) : base("Focus session", s.Scale, 27, false, new(0))
-    {
-        screen = s; Rise = -18; Body.SetShadow((float)(17 * K), true); var icon = new Border { Width = 23, Height = 23, CornerRadius = new(12), Background = Ui.B("#ffffff12"), Child = Ui.Icon("moon", 13) }; DockPanel.SetDock(icon, Dock.Left); DockPanel.SetDock(dot, Dock.Right); DockPanel.SetDock(left, Dock.Right); dot.Margin = new(10, 0, 0, 0); name.Margin = new(10, 0, 8, 0);
-        peek = Ui.Button(new DockPanel { Children = { icon, dot, left, name } }, "Focus controls", () => Expand(!wide), null, 18, new(7, 0, 12, 0)); peek.HorizontalContentAlignment = HorizontalAlignment.Stretch; peek.Height = 37;
-        play = Ui.Button(Ui.Icon("play", 19), "Play", () => _ = Media.Toggle(), null, 16, new(6)); next = Ui.Button(Ui.Icon("next", 19), "Next track", () => _ = Media.Next(), null, 16, new(6)); var text = Ui.Column(0, song, who); text.Margin = new(10, 0, 0, 0); text.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(next, Dock.Right); DockPanel.SetDock(play, Dock.Right); DockPanel.SetDock(cover, Dock.Left); music = new() { Height = 48, Children = { cover, next, play, text } };
-        hold = Ui.Button(Ui.Text("Pause timer", 12, 550), "Pause timer", () => Focus.Pause(!Focus.Paused), "#ffffff16", 17, new(0, 8, 0, 9)); var end = Ui.Button(new TextBlock { Text = "End focus", FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Ui.B("#1d2026") }, "End focus", Focus.Stop, "#eef3ff", 17, new(0, 8, 0, 9)); Ui.SetHover(end, Ui.B("#ffffff"));
-        more = new StackPanel { Margin = new(17, 13, 17, 0), Children = { music, new Grid { Height = 3, Margin = new(0, 12, 0, 13), Children = { new Border { Background = Ui.B("#ffffff25"), CornerRadius = new(2) }, bar } }, Ui.Grid(2, 10, hold, end) }, RenderTransform = drop }; Win.Deactivated += (_, _) => Expand(false); Win.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { Expand(false); e.Handled = true; } };
-    }
-    void Expand(bool on) { if (wide == on) return; wide = on; open.Target = on ? 1 : 0; if (on) { Panel.CloseActive(false); Native.SetForegroundWindow(Win.Handle()); } AutomationProperties.SetItemStatus(peek, on ? "Expanded" : "Collapsed"); Update(); Lay(); }
-    void Lay()
-    {
-        var all = Host.Child as StackPanel; if (all == null) { all = new() { Children = { peek, more } }; Host.Child = all; } bool song_ = Media.Now != null; music.Visibility = song_ ? Visibility.Visible : Visibility.Collapsed; double w = wide ? 323 : 205, h = wide ? song_ ? 178 : 126 : 37;
-        Place(Math.Round(screen.Bounds.L + (screen.Bounds.W - w * K) / 2), Math.Round(screen.Bounds.T + 37 * K), Math.Round(w * K), Math.Round(h * K)); more.IsEnabled = wide;
-    }
-    public void Update()
-    {
-        if (!Focus.On) { if (Open) { wide = false; open.Target = 0; Dismiss(); } return; } if (Desktop.Fullscreen.Contains(screen.Handle)) return;
-        left.Text = $"{(int)Math.Ceiling(Focus.Left.TotalSeconds) / 60:00}:{(int)Math.Ceiling(Focus.Left.TotalSeconds) % 60:00}"; name.Text = Focus.Paused ? "Paused" : "Focus"; dot.Opacity = Focus.Paused ? .4 : 1; ((TextBlock)hold.Content).Text = Focus.Paused ? "Resume timer" : "Pause timer"; AutomationProperties.SetName(hold, ((TextBlock)hold.Content).Text); AutomationProperties.SetName(peek, $"{name.Text}, {left.Text} left"); bar.Width = 289 * (Focus.Left / Focus.Length);
-        if (Media.Now is { } t) { song.Text = t.Title; who.Text = t.Artist; cover.Background = t.Art == null ? Ui.B("#ffffff18") : new ImageBrush(t.Art) { Stretch = Stretch.UniformToFill }; cover.Child = t.Art == null ? Ui.Icon("music", 22) : null; play.Content = Ui.Icon(t.Playing ? "pause" : "play", 19); AutomationProperties.SetName(play, t.Playing ? "Pause" : "Play"); play.IsEnabled = t.CanToggle; next.IsEnabled = t.CanNext; }
-        if (!Open) { open.Snap(0); wide = false; Lay(); Reveal(); Bridge.Event("focus.started"); }
-    }
-    public void Settle() { if (Desktop.Fullscreen.Contains(screen.Handle)) { if (Open) Dismiss(); } else Update(); }
-    protected override bool Extra(double dt, double now) { bool m = open.Step(dt, Comfort.Still ? 200 : 17); more.Opacity = M.Clamp(open.X * 1.7 - .7); drop.Y = -9 * (1 - open.X); return m; }
-}
-
 /// <summary>
 /// Now Playing. At rest it is part of the dock, drawn in the same frame as the icons. Pull it out and it becomes its own piece of glass;
 /// flick it back, or drop it on the dock, and it returns. There is only ever one.
@@ -55,7 +26,8 @@ sealed class Player : Sheet
         face.MouseLeftButtonDown += (_, e) => Hold(face, e); face.MouseMove += (_, _) => Drag(face); face.MouseLeftButtonUp += (_, _) => Let(face); dock.Moved += Follow; tick.Tick += (_, _) => Time(); Frame.Run(Fade);
     }
     public override void Dispose() { dock.Moved -= Follow; tick.Stop(); base.Dispose(); }
-    bool Here => Store.Now.MiniPlayer && Media.Now != null && !Focus.On;
+    bool Here => Store.Now.MiniPlayer && Media.Now != null;
+    public bool Floating => floating;
     bool Hidden_ => Desktop.Fullscreen.Contains(dock.Screen.Handle);
     public void Settle() => Update();
     public void Update()

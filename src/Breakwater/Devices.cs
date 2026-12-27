@@ -4,15 +4,20 @@ using Windows.Devices.Enumeration;
 namespace Breakwater;
 
 /// <summary>One physical device with all the endpoints Windows made for it.</summary>
-record AudioDevice(string Key, string Name, string Kind, Endpoint[] Endpoints, bool Strong)
+record AudioDevice(string Key, string Name, string Kind, Endpoint[] Endpoints, bool Strong, bool Demo = false)
 {
     public bool Active => Endpoints.Any(e => e.Active);
     public bool Output => Endpoints.Any(e => e.Render && e.Active);
     public bool Default => Endpoints.Any(e => e.Render && e.Default);
     public bool Calls => Endpoints.Any(e => e.Calls);
     public bool Bluetooth => Endpoints.Any(e => e.Bus.StartsWith("BTH", StringComparison.OrdinalIgnoreCase));
+    public bool Head => Kind is "Earbuds" or "Headphones" or "Headset";
+    /// <summary>A Bluetooth endpoint or a sensed jack is active only while something is there. A USB receiver or a screen is merely available.</summary>
+    public string Presence => !Active ? "Not connected" : Bluetooth || !Strong && Endpoints.Any(e => e.Form is 3 or 5) ? "Connected" : "Available";
     /// <summary>Only facts Windows has confirmed.</summary>
-    public string Status => string.Join(" · ", new[] { Active ? "Connected" : "Not connected", Default ? "Default output" : null, Calls ? "Calls" : null }.Where(s => s != null));
+    public string Status => string.Join(" · ", new[] { Presence, Default ? "Default output" : Endpoints.Any(e => e.Render && e.System) ? "System sounds" : null, Calls ? "Calls" : null }.Where(s => s != null));
+    /// <summary>Where sound goes, seen from this device.</summary>
+    public string Route(AudioDevice? output) => Default ? Calls ? "Default output · Calls" : "Default output" : (Calls ? "Calls · " : "") + (output == null ? "No active output" : $"Output {(Calls ? "is" : "remains")} {output.Name}");
 }
 
 static partial class Recognise
@@ -57,18 +62,31 @@ static partial class Recognise
     public static bool IsApple(string? model) => model?.StartsWith("AirPods", StringComparison.OrdinalIgnoreCase) == true;
 }
 
-/// <summary>Decides when a connection deserves a card. Time is passed in, so the churn rules can be tested.</summary>
+/// <summary>What happened to a device. Current, Connected and Output introduce it; Roles only updates the card that is there.</summary>
+enum What { Current, Connected, Output, Roles, Gone, Fallback, Silence }
+record News(What What, AudioDevice? Device) { public bool Introduces => What is What.Current or What.Connected or What.Output; }
+record Heard(string Key, bool Head, bool Default, bool Calls);
+
+/// <summary>Compares each confirmed snapshot of the active outputs with the last. Time is passed in, so the churn rules can be tested.</summary>
 sealed class Arrivals
 {
-    HashSet<string>? known; string? output; readonly Dictionary<string, double> leaving = [];
-    /// <summary>Returns keys to announce. The first snapshot is an inventory, not news. A profile change that drops a device for under 1.2 s is ignored.</summary>
-    public string[] Feed(double now, IReadOnlyCollection<string> active, string? defaultKey)
+    HashSet<string>? known; string? output, calls; readonly Dictionary<string, double> leaving = [], met = [], back = [];
+    /// <summary>A profile change that drops a device for under 1.2 s is ignored. A device met in the last 8 s is updated in place, never introduced again.</summary>
+    public (string? Key, What What)[] Feed(double now, IReadOnlyCollection<Heard> active)
     {
-        if (known == null) { known = [.. active]; output = defaultKey; return []; }
-        foreach (var k in known.Where(k => !active.Contains(k))) leaving.TryAdd(k, now);
-        foreach (var (k, at) in leaving.ToArray()) if (active.Contains(k)) leaving.Remove(k); else if (now - at >= 1.2) { leaving.Remove(k); known.Remove(k); }
-        var news = active.Where(k => known.Add(k)).ToList();
-        if (defaultKey != output && !(output != null && leaving.ContainsKey(output))) { output = defaultKey; if (defaultKey != null && !news.Contains(defaultKey)) news.Add(defaultKey); }
+        var def = active.FirstOrDefault(a => a.Default); var call = active.FirstOrDefault(a => a.Calls)?.Key;
+        if (known == null) { known = [.. active.Select(a => a.Key)]; output = def?.Key; calls = call; if (def is not { Head: true }) return []; met[def.Key] = now; return [(def.Key, What.Current)]; }      // the first look is an inventory; only a headset in use is worth a word
+        var news = new List<(string?, What)>(); bool lost = false;
+        foreach (var k in known.Where(k => active.All(a => a.Key != k))) leaving.TryAdd(k, now);
+        foreach (var (k, at) in leaving.ToArray()) if (active.Any(a => a.Key == k)) { leaving.Remove(k); back[k] = now; } else if (now - at >= 1.2) { leaving.Remove(k); known.Remove(k); met.Remove(k); news.Add((k, What.Gone)); lost |= k == output; }
+        var fresh = active.Where(a => known.Add(a.Key)).OrderBy(a => a.Default).Select(a => a.Key).ToArray(); foreach (var k in fresh) { met[k] = now; news.Add((k, What.Connected)); }
+        bool Met(string k) => met.TryGetValue(k, out var at) && now - at < 8;
+        if (def?.Key != output && !(output != null && leaving.ContainsKey(output)))
+        {
+            var was = output; output = def?.Key; if (was != null && known.Contains(was) && back.TryGetValue(was, out var came) && now - came < 3) news.Add((was, What.Roles));      // it only changed profile, for a call: Windows sent the music elsewhere
+            else if (output == null) news.Add((null, What.Silence)); else if (Met(output)) { if (!fresh.Contains(output)) news.Add((output, What.Roles)); } else if (lost) news.Add((output, What.Fallback)); else { met[output] = now; news.Add((output, What.Output)); }
+        }
+        if (call != calls && !(calls != null && leaving.ContainsKey(calls))) { calls = call; if (call != null && !news.Any(n => n.Item1 == call)) news.Add((call, What.Roles)); }
         return [.. news];
     }
     public bool Waiting => leaving.Count > 0;
@@ -77,31 +95,47 @@ sealed class Arrivals
 /// <summary>Live device inventory plus the local model registry.</summary>
 static class Devices
 {
-    static readonly System.Windows.Threading.DispatcherTimer settle = new() { Interval = TimeSpan.FromMilliseconds(350) };
-    static readonly Arrivals arrivals = new(); static readonly Dictionary<string, (string? evidence, string? model, int? battery)> facts = []; static int generation;
+    static readonly System.Windows.Threading.DispatcherTimer settle = new(); static double first;
+    static readonly Arrivals arrivals = new(); static readonly Dictionary<string, (string? evidence, string? model, int? battery)> facts = []; static int generation, labels;
     public static AudioDevice[] All { get; private set; } = [];
+    public static AudioDevice? Now => All.FirstOrDefault(d => d.Default);
     public static event Action? Changed;
-    public static event Action<AudioDevice>? Arrived;
-    static bool started;
+    public static event Action<News>? Heard;
+    static double Clock => Environment.TickCount64 / 1000.0;
     public static void Start()
     {
-        settle.Tick += (_, _) => { settle.Stop(); Update(); };
+        settle.Tick += (_, _) => { settle.Stop(); first = 0; Update(); };
         Endpoint[]? seen = null;
-        Audio.Changed += () => { if (ReferenceEquals(seen, Audio.Endpoints)) return; seen = Audio.Endpoints; settle.Stop(); settle.Start(); };
+        // A burst becomes one look 300 ms after it calms down, or 900 ms after it began, whichever is sooner.
+        Audio.Changed += () => { if (!Audio.Listed || ReferenceEquals(seen, Audio.Endpoints)) return; seen = Audio.Endpoints; if (first == 0) first = Clock; Again(Math.Clamp(first + .9 - Clock, .001, .3)); };
     }
-    static async void Update()
+    static void Again(double s) { settle.Stop(); settle.Interval = TimeSpan.FromSeconds(s); settle.Start(); }
+    static void Update()
     {
-        int mine = ++generation;
-        All = Recognise.Group(Audio.Endpoints);
-        if (All.Length == 0 && !started) return;
-        started = true;
-        Changed?.Invoke();
-        foreach (var d in All.Where(d => d.Strong && d.Active)) { var f = await Facts(d.Key); if (mine != generation) return; facts[d.Key] = f; Verify(d.Key, f.evidence); }
-        Changed?.Invoke();
-        foreach (var k in arrivals.Feed(Environment.TickCount64 / 1000.0, [.. All.Where(d => d.Output).Select(d => d.Key)], All.FirstOrDefault(d => d.Default)?.Key))
-            if (All.FirstOrDefault(d => d.Key == k) is { } d) Arrived?.Invoke(d);
-        if (arrivals.Waiting) settle.Start();
+        int mine = ++generation; All = Recognise.Group(Audio.Endpoints); Changed?.Invoke();
+        foreach (var (key, what) in arrivals.Feed(Clock, [.. All.Where(d => d.Output).Select(d => new Heard(d.Key, d.Head, d.Default, d.Calls))]))
+        {
+            var d = All.FirstOrDefault(d => d.Key == key); Trace($"{Tag(key)} {what}{(d == null ? "" : $", {d.Kind}, {d.Presence}{(d.Default ? ", default" : "")}{(d.Calls ? ", calls" : "")}")}, look {mine}"); Heard?.Invoke(new(what, d));      // never waits for artwork, battery or model
+        }
+        if (arrivals.Waiting) Again(.35);
+        if (All.Any(d => d.Active && d.Name == "Audio device") && labels++ < 4) Task.Delay(700 * labels).ContinueWith(_ => Audio.Refresh()); else if (All.All(d => d.Name != "Audio device")) labels = 0;      // Windows can be late with the name
+        Learn(mine);
     }
+    static async void Learn(int mine)
+    {
+        bool more = false; foreach (var d in All.Where(d => d.Strong && d.Active)) { var f = await Facts(d.Key); if (mine != generation) return; more |= !facts.TryGetValue(d.Key, out var had) || had != f; facts[d.Key] = f; Verify(d.Key, f.evidence); }
+        if (more) Changed?.Invoke();
+    }
+
+    // ---- a record of this run for the diagnostic page: no names, ids or serials
+    static readonly Queue<string> trace = new(); static readonly Dictionary<string, string> tags = []; static readonly long began = Environment.TickCount64;
+    public static string[] Traced { get { lock (trace) return [.. trace]; } }
+    public static string Tag(string? key) { if (key == null) return "none"; lock (trace) return tags.TryGetValue(key, out var t) ? t : tags[key] = "device " + (tags.Count + 1); }
+    public static void Trace(string line) { lock (trace) { trace.Enqueue($"{(Environment.TickCount64 - began) / 1000.0,8:0.000}  {line}"); while (trace.Count > 200) trace.Dequeue(); } }
+    /// <summary>Shows the real current output again. Only the rule against repeats is skipped.</summary>
+    public static void Replay() { Trace("replay"); Heard?.Invoke(Now is { } d ? new(What.Current, d) : new(What.Silence, null)); }
+    /// <summary>A made-up headset for checking the card. Marked as a demo and never part of the list or the route.</summary>
+    public static void Test() { Trace("test card"); Heard?.Invoke(new(What.Connected, new("demo", "Tide One", "Headphones", [new("demo", "Tide One", true, 1, 3, Guid.Empty, "BTH", false, false)], false, true))); }
     const string Battery = "{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2";
     static async Task<(string? evidence, string? model, int? battery)> Facts(string container)
     {

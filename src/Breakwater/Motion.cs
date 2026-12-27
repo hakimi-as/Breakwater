@@ -66,21 +66,21 @@ static class Frame
 /// <summary>The magnifying row. Pure arithmetic on resting slots, ported from the reference; everything is in DIPs.</summary>
 static class Lens
 {
-    public const double Pitch = 1.26, Influence = 2.22;
+    public const double Pitch = 1.30, Influence = 2.18;
     public static double Weight(double i, double pivot) => .5 + .5 * Math.Cos(Math.PI * Math.Min(1, Math.Abs(i - pivot) / Influence));
 
-    /// <summary>Lays the row out around pivot. x receives icon centres from the row's left edge, s the scales. gap: index with the divider before it, or -1.</summary>
+    /// <summary>Lays the row out around pivot. x receives icon centres from the row's left edge, s the scales. A divider stands before index 1, after the Windows tile, and before index gap, the bin.</summary>
     public static double Arrange(double u, double pivot, double spread, double mag, int gap, ReadOnlySpan<double> grow, Span<double> x, Span<double> s)
     {
-        double total = u * .36;
+        double total = u * .33;
         for (int i = 0; i < x.Length; i++)
         {
             s[i] = 1 + mag * Weight(i, pivot) * spread;
-            if (i == gap) total += u * .34;
+            if (i == 1 || i == gap) total += u * .26;
             x[i] = total + s[i] * u * grow[i] / 2;
-            total += u * (s[i] + .26) * grow[i];
+            total += u * (s[i] + .30) * grow[i];
         }
-        return total + u * .10;
+        return total + u * .03;
     }
 
     /// <summary>Finds the pivot that keeps the point under the cursor where it is while the row widens.</summary>
@@ -104,6 +104,15 @@ static class M
     public static double Clamp(double x, double a = 0, double b = 1) => Math.Max(a, Math.Min(x, b));
     public static double Mix(double a, double b, double t) => a + (b - a) * t;
     public static double Ease(double t) => t * t * (3 - 2 * t);
+}
+
+/// <summary>How often the expensive things happened. Numbers only, for --drag and the stress run.</summary>
+static class Tally
+{
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> n = new();
+    public static void Hit(string what) => n.AddOrUpdate(what, 1, (_, v) => v + 1);
+    public static int Of(string what) => n.GetValueOrDefault(what);
+    public static Dictionary<string, int> All => new(n);
 }
 
 static class Log

@@ -115,6 +115,8 @@ sealed class GlassBody
         if (inner != null && roll.IsVisible) ring.Path = Shapes.Path(true, pts, inner);
     }
 
+    /// <summary>Only the shadow, for a surface that WPF paints itself. Anything more would run a frame ahead of it.</summary>
+    public void Bare() { back.IsVisible = roll.IsVisible = art.IsVisible = false; back.Brush = roll.Brush = null; }
     /// <summary>Several pieces cut from one sheet.</summary>
     public void SetPaths(Vector2[][] pieces) => outline.Path = Shapes.Path(true, pieces);
 
@@ -148,7 +150,7 @@ sealed class GlassBody
     /// <summary>small: for surfaces too low to hold the full fall-off, whose corners would otherwise be squeezed past their edge.</summary>
     public void SetShadow(float radius, bool small = false)
     {
-        var layers = dock ? new[] { (5.0, 15.0, .333), (1.0, 3.0, .4) } : [(20.0, 58.0, .333), (4.0, 10.0, .2)];
+        Tally.Hit("shadow"); var layers = dock ? new[] { (5.0, 15.0, .333), (1.0, 3.0, .4) } : [(20.0, 58.0, .333), (4.0, 10.0, .2)];
         double reach = layers.Max(l => l.Item1 + l.Item2) * k; double r = radius;
         shadowPad = (int)Math.Ceiling(reach); int inset = shadowPad + (int)Math.Ceiling(r + (small ? 0 : layers.Max(l => l.Item2) * k)), n = inset * 2 + 3;
         var px = new byte[n * n * 4]; double a = shadowPad, b = n - shadowPad;

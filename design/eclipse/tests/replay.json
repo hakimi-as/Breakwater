@@ -1,0 +1,18 @@
+{
+ "format":"Eclipse 1.0, framework-neutral traces. Use a fake clock. All adapters, including power, are fakes.",
+ "events":"Each pair is [milliseconds from case start, input]. Keys identify independent fixture entities. A repeated event has the same identity.",
+ "cases":[
+  {"id":"S04","events":[[0,"search restart"],[80,"submit"],[90,"repeat enter"],[150,"release enter"]],"expect":{"panel":"Power","selected":"Restart","dispatches":[]}},
+  {"id":"S09","events":[[0,"open start"],[100,"open power"],[200,"choose shutdown"],[350,"escape"],[410,"escape"]],"expect":{"panel":"Start","focus":"Power","dispatches":[]}},
+  {"id":"S10","events":[[0,"open start"],[100,"open power"],[200,"choose restart"],[300,"release"],[710,"confirm restart"],[720,"confirm restart"]],"expect":{"dispatches":["mock.restart"],"force":false,"status":"pending"}},
+  {"id":"S14","events":[[0,"choose sign-out from account"],[150,"audio A active"],[700,"arrival ready"],[800,"cancel"]],"expect":{"dispatches":[],"panel":"Account","selection":"Sign out"}},
+  {"id":"F01","events":[[0,"reserved, size=100, gap=7, dpi=120"],[1,"draft size=97"],[4,"draft size=79"],[8,"draft size=79"],[16,"frame"],[17,"cancel"],[32,"frame"]],"expect":{"previewSizeAt16":79,"committedSize":100,"rebuilds":0,"appBarWrites":0,"taskbarChanges":0}},
+  {"id":"F03","events":[[0,"reserved, size=100, gap=7, dpi=120"],[1,"draft size=79"],[4,"apply"],[16,"late frame"],[25,"self ABN_POSCHANGED"],[30,"apply same"]],"expect":{"committedSize":79,"effectiveBottomChanges":1,"topChanges":0,"rebuilds":0}},
+  {"id":"D03","events":[[0,"speakers default"],[100,"A active"],[151,"A repeated active"],[512,"A default"],[713,"A default repeated"]],"expect":{"introductions":1,"visibleDevice":"A","role":"default","automaticRouteChanges":0}},
+  {"id":"D04","events":[[0,"A and B named Headphones, containers X and Y"],[390,"user binds clip to X"],[700,"B becomes default"]],"expect":{"physicalCount":2,"visibleDevice":"B","visual":"glyph"}},
+  {"id":"D05","events":[[0,"A stereo active"],[600,"A stereo inactive"],[880,"A hands-free active, same verified physical identity"],[1000,"A default communications"]],"expect":{"introductions":1,"disconnects":0,"role":"communications"}},
+  {"id":"D06","events":[[0,"A available"],[500,"decode A pending"],[600,"A removed"],[700,"B active"],[1100,"B default"],[1500,"decode A completes"],[5100,"stale A timer"]],"expect":{"visibleDevice":"B","staleUpdates":0,"clipAVisible":false}},
+  {"id":"N03","events":[[0,"music S playing"],[100,"focus start 1500s"],[800,"split"],[1400,"call begins"],[1700,"B connects"],[2100,"call ends"],[8000,"transients expire"]],"expect":{"focusDeadlineMs":1500100,"focusStarts":1,"maxCompactSurfaces":2,"missingActivities":[]}},
+  {"id":"N04","events":[[0,"S playing, opt-in pause"],[100,"call begins"],[700,"user selects new session T"],[1300,"call ends"]],"expect":{"playRequests":0,"newSession":"T"}}
+ ]
+}

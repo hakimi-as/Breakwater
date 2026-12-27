@@ -1,0 +1,80 @@
+[
+  [
+    "Studio",
+    "Code & research",
+    0,
+    0,
+    true,
+    [
+      3,
+      2,
+      7
+    ]
+  ],
+  [
+    "Cinema",
+    "Low light",
+    0,
+    2,
+    false,
+    [
+      1,
+      4
+    ]
+  ],
+  [
+    "Gaming",
+    "Quiet desktop",
+    0,
+    2,
+    false,
+    [
+      5,
+      4
+    ]
+  ],
+  [
+    "Focus",
+    "25 minutes",
+    2,
+    4,
+    true,
+    [
+      6,
+      3
+    ]
+  ],
+  [
+    "After Hours",
+    "Lanterns & music",
+    2,
+    7,
+    true,
+    [
+      4,
+      5
+    ]
+  ],
+  [
+    "Morning",
+    "The 7 am Post",
+    1,
+    1,
+    true,
+    [
+      0,
+      8
+    ]
+  ],
+  [
+    "Presentation",
+    "Hide distractions",
+    0,
+    0,
+    false,
+    [
+      2,
+      6
+    ]
+  ]
+]

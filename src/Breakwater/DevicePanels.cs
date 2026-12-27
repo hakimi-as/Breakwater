@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Buffers.Binary;
 using System.Text.Json;
 using System.Windows;
@@ -29,6 +30,8 @@ sealed class Stage : Border
         }
         catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException or JsonException or KeyNotFoundException or ArgumentException or InvalidOperationException) { Fail(kind, e.Message); }
     }
+    /// <summary>The fictional headphones of the design package. Only the card marked as a demo shows them.</summary>
+    public void Demo() { Stop(); inside.Children.Clear(); try { Photos([.. Enumerable.Range(0, 72).Select(i => $"pack://application:,,,/Breakwater;component/assets/demo/{i:00}.webp")]); } catch (Exception e) when (e is IOException or NotSupportedException or COMException or ArgumentException) { Fail("Headphones", e.Message); } }
     void Fail(string kind, string why) { Stop(); inside.Children.Clear(); Symbol(kind); Failed?.Invoke(why); }
     void Symbol(string kind) => inside.Children.Add(new Border { Width = 52, Height = 52, CornerRadius = new(26), Background = Ui.B("#ffffff14"), Child = Ui.Icon(DevicesPanel.Glyph(kind), 26) });
     static bool Quiet => Comfort.Still || Comfort.Saver;
@@ -45,7 +48,7 @@ sealed class Stage : Border
     void Photos(string[] files)
     {
         if (files.Length < 24) throw new InvalidDataException("A turntable needs at least 24 photos."); var img = new Image { Stretch = Stretch.Uniform, Margin = new(6) }; RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality); inside.Children.Add(img); var cache = new Dictionary<int, BitmapImage>();
-        turn = a => { int i = (int)Math.Round(a / 360 * files.Length); i = (i % files.Length + files.Length) % files.Length; if (!cache.TryGetValue(i, out var b)) { b = new(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelHeight = (int)(tall * 2); b.UriSource = new(files[i]); b.EndInit(); b.Freeze(); cache[i] = b; } img.Source = b; }; Entrance();
+        turn = a => { int i = (int)Math.Round(a / 360 * files.Length); i = (i % files.Length + files.Length) % files.Length; if (!cache.TryGetValue(i, out var b)) { b = new(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelHeight = (int)(tall * 2); b.UriSource = new(files[i]); b.EndInit(); b.Freeze(); cache[i] = b; } img.Source = b; }; Entrance(360, 2.2);
     }
     void Model(Model3DGroup m)
     {
@@ -55,7 +58,7 @@ sealed class Stage : Border
         inside.Children.Add(new Viewport3D { Camera = new PerspectiveCamera(eye, mid - eye, new(0, 1, 0), 32) { NearPlaneDistance = far / 100, FarPlaneDistance = far * 10 }, Children = { new ModelVisual3D { Content = scene } }, IsHitTestVisible = false }); turn = a => spin.Angle = a; Entrance();
     }
     /// <summary>28 degrees of travel, coming to rest at three-quarters.</summary>
-    void Entrance() { Cursor = Cursors.SizeWE; Background = Ui.B("#06091332"); var go = turn!; if (Quiet) { angle = 35; go(angle); return; } double start = -1; angle = 7; go(angle); Frame.Run(Step); bool Step(double dt, double now) { if (turn != go || IsMouseCaptured) return false; if (start < 0) start = now; double q = M.Clamp((now - start) / 1.1); angle = 7 + 28 * (1 - Math.Pow(1 - q, 3)); go(angle); return q < 1; } }
+    void Entrance(double sweep = 28, double seconds = 1.1) { Cursor = Cursors.SizeWE; Background = Ui.B("#06091332"); var go = turn!; if (Quiet) { angle = 35; go(angle); return; } double start = -1; angle = 35 - sweep; go(angle); Frame.Run(Step); bool Step(double dt, double now) { if (turn != go || IsMouseCaptured) return false; if (start < 0) start = now; double q = M.Clamp((now - start) / seconds); angle = 35 - sweep + sweep * (1 - Math.Pow(1 - q, 3)); go(angle); return q < 1; } }
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { if (turn == null) { if (clip != null) Replay(); return; } grab = e.GetPosition(this); CaptureMouse(); e.Handled = true; }
     protected override void OnMouseMove(MouseEventArgs e) { if (!IsMouseCaptured) return; var p = e.GetPosition(this); angle += (p.X - grab.X) * .6; grab = p; turn?.Invoke(angle); }
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) => ReleaseMouseCapture();
@@ -151,21 +154,5 @@ sealed class DevicesPanel : Panel
         bool pods = d.Name.Contains("airpods", StringComparison.OrdinalIgnoreCase) || Devices.EvidenceOf(d).StartsWith("004C"); if (pods) { var list = new StackPanel(); foreach (var m in Recognise.AppleModels) { var b = Ui.Button(Ui.Text(m, 12), m, () => Take(m), "#ffffff0c", 10, new(10, 7, 10, 7)); b.HorizontalContentAlignment = HorizontalAlignment.Left; b.Margin = new(0, 0, 0, 4); list.Children.Add(b); } body.Children.Add(Scroll(list, 110)); }
         else { var box = new TextBox { FontSize = 13, MaxLength = 80, Text = d.Name, Padding = new(8) }; AutomationProperties.SetName(box, "Exact model and variant"); body.Children.Add(Ui.Card(box, "#09091247", 12, new(2))); var ok = Ui.Pill("This is the exact model", () => { if (box.Text.Trim() != "") Take(box.Text.Trim()); }); ok.Margin = new(0, 7, 0, 0); body.Children.Add(ok); }
         var back = Ui.Pill("Back", () => { choosing = false; Rebuild(); }); back.Margin = new(0, 7, 0, 0); body.Children.Add(back); void Take(string m) { choosing = false; Devices.Bind(d, m, null); Rebuild(); }
-    }
-}
-
-/// <summary>A device came up: a card for 2.4 seconds, held while the pointer or keyboard is on it.</summary>
-sealed class Arrival : Sheet
-{
-    readonly Screen32 screen; readonly Stage stage = new(122); readonly DispatcherTimer gone = new() { Interval = TimeSpan.FromSeconds(2.4) }; readonly Live volume = new(() => Audio.Output, (t, v) => Audio.SetVolume(false, t, v), App.Notice);
-    public Arrival(Screen32 s) : base("Audio device", s.Scale, 25, false, new(16)) { screen = s; gone.Tick += (_, _) => { if (Win.IsMouseOver || Win.IsKeyboardFocusWithin) return; gone.Stop(); Dismiss(); }; Win.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) Dismiss(); }; Audio.Changed += Gone; }
-    string? key; void Gone() { if (Open && key != null && Devices.All.Length > 0 && Audio.Endpoints.Length > 0 && !Recognise.Group(Audio.Endpoints).Any(d => d.Key == key && d.Active)) Dismiss(); }
-    public override void Dispose() { Audio.Changed -= Gone; gone.Stop(); stage.Stop(); base.Dispose(); } protected override void Hidden() => stage.Stop();
-    public void Card(AudioDevice d)
-    {
-        if (Panel.Active is DevicesPanel) return; key = d.Key; if (stage.Parent is Panel_ p) p.Children.Remove(stage); var media = Store.Now.ClipReplay ? Devices.MediaOf(d) : null; var body = new StackPanel(); var text = Ui.Column(2, Ui.Text(d.Name, 14, 600), Ui.Text(d.Status + (Devices.BatteryOf(d) is { } pct ? $" · {pct}%" : ""), 11.5, 400, .85));
-        if (media != null) { stage.Margin = new(0, 0, 0, 12); body.Children.Add(stage); stage.Show(d.Kind, media); body.Children.Add(text); } else body.Children.Add(Ui.Row(12, new Border { Width = 42, Height = 42, CornerRadius = new(21), Background = Ui.B("#ffffff18"), Child = Ui.Icon(DevicesPanel.Glyph(d.Kind), 22) }, text));
-        if (d.Default) { var bar = Ui.Slider("Volume", Audio.Output.Value, volume.Set); bar.Margin = new(0, 0, 10, 0); body.Children.Add(Ui.Sides(bar, Ui.Pill("Sound ↗", () => { Dismiss(); Catalog.OpenSettings("sound"); }), new(0, 12, 0, 0))); }
-        double tall = Fill(body, 300); Place(Math.Round(screen.Bounds.L + (screen.Bounds.W - 300 * K) / 2), Math.Round(screen.Bounds.T + 37 * K), Math.Round(300 * K), Math.Round(tall * K), !Visible); Reveal(); gone.Interval = TimeSpan.FromSeconds(media != null ? 5 : 2.4); gone.Stop(); gone.Start();
     }
 }

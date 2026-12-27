@@ -1,10 +1,10 @@
-# Breakwater Tide
+# Breakwater Eclipse
 
-A replacement for the Windows 11 taskbar: a glass dock, a top bar and a Control Center. Your windows stop at the dock and bar as they would at the taskbar. Close Breakwater and the Windows taskbar comes back, even after a crash.
+A replacement for the Windows 11 taskbar: a glass dock, a top bar with a live notch, and a Control Center. Your windows stop at the dock and bar as they would at the taskbar. Close Breakwater and the Windows taskbar comes back, even after a crash.
 
 ![The dock over a harbour at night, with one icon enlarged and the glass rising around it](docs/pictures/dock.jpg)
 
-*Pictures show the real app. The background is art from Pebblewick, and the Wi-Fi name is painted out.*
+*Pictures show the real app; those below the notch section are from version 8. The background is art from Pebblewick, and the Wi-Fi name is painted out.*
 
 - [What it does](#what-it-does)
 - [Install](#install)
@@ -28,6 +28,14 @@ Other apps' tray icons exist only in the Windows bar. The tray button at the rig
 
 To run Breakwater beside the taskbar instead, turn off **Replace the Windows taskbar** in Settings, Desktop.
 
+### The notch
+
+<img src="docs/pictures/notch-music.png" width="420" alt="The notch open on the music page"> <img src="docs/pictures/notch-today.png" width="420" alt="The notch open on Today, with weather, prayer times and tasks">
+
+A black shape in the middle of the top bar shows what is going on: music, a running timer, a device that just connected, volume. Click it for pages: music, today, files, audio device, focus timer, notes, clips, tools and more. Choose and order the pages under **More**. It can also be an island, open only when needed, or stay out of sight.
+
+Weather, prayer times and exchange rates are off until you choose a place or press the button. Each shows its source.
+
 ### Control Center
 
 <img src="docs/pictures/control.jpg" width="420" alt="Control Center with Bluetooth, Wi-Fi, microphone, brightness and volume">
@@ -38,15 +46,15 @@ Bluetooth, Wi-Fi, microphone, brightness, volume and the current track. Each con
 
 <img src="docs/pictures/start.jpg" width="360" alt="Start panel with pinned apps, file shelf and scenes">
 
-Pinned apps, a shelf for files you are working with, and scenes. Search covers apps, settings, devices and desktop actions.
+Pinned apps, all apps, recent files, a shelf for files you are working with, and your account. The power button offers lock, sleep, sign out, restart and shut down. Search never runs a power action, and the ones that close your work ask first. Search covers apps, settings, devices and desktop actions.
 
 <img src="docs/pictures/search.jpg" width="640" alt="Search showing Paint and Paint 3D">
 
 ### Workspaces and Rewind
 
-<img src="docs/pictures/spaces.jpg" width="420" alt="Workspaces panel with six scenes">
+<img src="docs/pictures/spaces.jpg" width="420" alt="Workspaces panel with scenes">
 
-Six scenes change the glass and how the dock behaves. Each lists what it will change before you use it, and none of them touch your volume, radios or apps. **Rewind** keeps the last six window layouts of the session and puts your windows back. It stores positions only, never pictures or documents.
+Seven scenes change the glass and how the dock behaves. Each lists what it will change before you use it, and none of them touch your volume, radios or apps. Presentation hides tasks, notes, clips and messages in the notch. **Rewind** keeps the last six window layouts of the session and puts your windows back. It stores positions only, never pictures or documents.
 
 ### Focus timer
 
@@ -68,7 +76,7 @@ There is also a calendar, a list of your audio devices, and shortcuts into Windo
 
 You need 64-bit Windows 11. The packaged app needs nothing else installed, and no administrator rights.
 
-1. Get `Breakwater-Tide-8.0.0-portable.zip`. It is not stored in this repository; [build it](#build-it-yourself) with `sh tools/package.sh`.
+1. Get `Breakwater-Eclipse-10.0.0-portable.zip`. It is not stored in this repository; [build it](#build-it-yourself) with `sh tools/package.sh`.
 2. Unzip it.
 3. Run `Breakwater.exe` to try it, or install it for your account:
 
@@ -82,11 +90,11 @@ To remove it, run `uninstall.ps1` from the same folder. Your settings stay unles
 
 | To | Do this |
 | --- | --- |
-| Open settings | Click **Breakwater** in the top bar |
-| Change the glass | Click **Finish** |
-| Start or stop the focus timer | Click **Focus** |
+| Open settings | **Help**, Breakwater settings |
+| Change the glass | **View**, Glass finish |
+| Start or stop the focus timer | Click the notch, then the timer tab |
 | Reach tray icons and notifications | Click the tray button in the top bar |
-| See the motion | Click **Play tour** |
+| See the motion | **Help**, Play motion tour |
 | Close a panel | Press Esc |
 | Quit | Tray icon, Exit Breakwater |
 
@@ -97,6 +105,7 @@ Keyboard shortcuts are off until you turn them on in Settings, Desktop:
 | Ctrl Alt K | Search |
 | Ctrl Alt W | Window switcher |
 | Ctrl Alt D | Move to the dock |
+| Ctrl Alt N | Open the notch |
 
 The same page can hide the dock until needed, keep space for it, open Breakwater at sign-in, or show it on every display.
 
@@ -123,14 +132,16 @@ Settings and the error log are in `%LOCALAPPDATA%\Breakwater`. The log never hol
 
 ## Known limits
 
-- **Tested on one PC:** a single 1920×1080 display at 125%. More displays, other scaling and high contrast are untested.
+- **Tested on one PC:** a single 1920×1080 display at 125%, 144 Hz. More displays, other scaling and high contrast are untested.
+- **Headsets:** arrival cards were tested with simulated events, not with a real headset.
+- **Not tried live:** switching Wi-Fi and Bluetooth, brightness, per-app volume, and the real sleep, restart, shut down and sign out.
 - **Smoothness:** 95% of frames while sweeping the dock arrive within 13.9 ms. That is enough for 60 Hz but short of the 144 Hz target of 6.9 ms.
-- **Also not tried live:** the Wi-Fi and Bluetooth switches, changing brightness, per-app volume, the file shelf, the keyboard shortcuts and headset arrival cards.
-- **Changing the default speaker** and **other apps' notifications** open Windows Settings.
+- **Not available:** phone calls, download progress, other apps' notifications and translation. Nothing on this PC supplies them to Breakwater, so it does not pretend to have them.
+- **Changing the default speaker** opens Windows Settings.
 - **AirPods animation:** none is included. Only genuine footage you supply is played.
 - **Glass** blurs what is behind it but does not bend it, which would need constant screen capture.
 
-Measurements are in [CAPABILITIES.md](docs/CAPABILITIES.md).
+What was and was not checked is listed row by row in [acceptance.csv](docs/evidence/acceptance.csv). Measurements are in [CAPABILITIES.md](docs/CAPABILITIES.md).
 
 ## Build it yourself
 

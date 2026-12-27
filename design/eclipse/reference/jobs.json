@@ -1,0 +1,74 @@
+{
+  "download": [
+    "get9",
+    "Downloading",
+    "Eclipse collection",
+    "426 MB"
+  ],
+  "copy": [
+    "copy9",
+    "Copied to clipboard",
+    "Link copied",
+    ""
+  ],
+  "screen": [
+    "shot9",
+    "Screenshot saved",
+    "Desktop",
+    ""
+  ],
+  "usb": [
+    "usb9",
+    "External drive",
+    "Photo library",
+    "Ready"
+  ],
+  "mouse": [
+    "mouse9",
+    "Mouse connected",
+    "Wireless mouse",
+    ""
+  ],
+  "keys": [
+    "key9",
+    "Keyboard connected",
+    "Wireless keyboard",
+    ""
+  ],
+  "pad": [
+    "game9",
+    "Controller connected",
+    "Wireless gamepad",
+    ""
+  ],
+  "post": [
+    "file",
+    "The Morning Post",
+    "Pebblewick",
+    "Fresh from the harbour"
+  ],
+  "low": [
+    "battery",
+    "Battery low",
+    "Power saver",
+    "20% remaining"
+  ],
+  "mic": [
+    "mic",
+    "Microphone",
+    "Microphone muted",
+    ""
+  ],
+  "volume": [
+    "speaker",
+    "Volume",
+    "Speakers",
+    ""
+  ],
+  "light": [
+    "sun9",
+    "Brightness",
+    "Display",
+    ""
+  ]
+}

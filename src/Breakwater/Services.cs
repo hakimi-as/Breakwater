@@ -22,6 +22,10 @@ static class Media
     public static Track? Now { get; private set; }
     public static string? Reason { get; private set; } = "Looking for something playing…";
     public static event Action? Changed;
+    /// <summary>Every app that shares its playback. The one the user picks stays until it closes; until then it is the one playing.</summary>
+    public static string[] Players { get; private set; } = []; static string? chosen;
+    public static void Choose(string id) { chosen = id; Read(); }
+    public static string Name(string id) => Catalog.Apps.FirstOrDefault(a => a.Id.Equals(id, StringComparison.OrdinalIgnoreCase))?.Name ?? Path.GetFileNameWithoutExtension(id.Split('!')[0].Split('\\')[^1]);
     static void Kick() => App.Ui.BeginInvoke(Read);
     public static async Task Start()
     {
@@ -49,7 +53,8 @@ static class Media
     }
     static async Task ReadOnce()
     {
-        var next = manager!.GetSessions().FirstOrDefault(s => Playing(s)) is { } p && !(manager.GetCurrentSession() is { } c && Playing(c)) ? p : manager.GetCurrentSession();
+        var all = manager!.GetSessions(); Players = [.. all.Select(s => s.SourceAppUserModelId).Distinct()]; if (chosen != null && !Players.Contains(chosen)) chosen = null;
+        var next = chosen != null ? all.First(s => s.SourceAppUserModelId == chosen) : all.FirstOrDefault(s => Playing(s)) is { } p && !(manager.GetCurrentSession() is { } c && Playing(c)) ? p : manager.GetCurrentSession();
         if (next?.SourceAppUserModelId != session?.SourceAppUserModelId || next == null || session == null)
         {
             if (session != null) { session.MediaPropertiesChanged -= OnMedia; session.PlaybackInfoChanged -= OnPlay; session.TimelinePropertiesChanged -= OnTime; }
@@ -77,7 +82,7 @@ static class Media
         try
         {
             using var src = await r.OpenReadAsync(); using var s = src.AsStreamForRead(); var m = new MemoryStream(); await s.CopyToAsync(m); m.Position = 0;
-            var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 240; b.StreamSource = m; b.EndInit(); b.Freeze(); return b;
+            var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 320; b.StreamSource = m; b.EndInit(); b.Freeze(); return b;
         }
         catch (Exception e) when (e is COMException or IOException or NotSupportedException or FileFormatException) { return null; }
     }
@@ -107,7 +112,8 @@ static class Media
         var s = session; if (s == null) return;
         try { if (!await f(s)) App.Notice("The player did not accept that."); } catch (Exception e) when (e is COMException or InvalidOperationException) { App.Notice("The player is not responding."); }
     }
-    public static Task Toggle() => Do(s => s.GetPlaybackInfo().Controls.IsPlayPauseToggleEnabled ? s.TryTogglePlayPauseAsync() : Playing(s) ? s.TryPauseAsync() : s.TryPlayAsync());
+    /// <summary>byUser: a press, which ends any claim of ours to resume the music later.</summary>
+    public static Task Toggle(bool byUser = true) { if (byUser) Activity.Touched(); return Do(s => s.GetPlaybackInfo().Controls.IsPlayPauseToggleEnabled ? s.TryTogglePlayPauseAsync() : Playing(s) ? s.TryPauseAsync() : s.TryPlayAsync()); }
     public static Task Next() => Do(s => s.TrySkipNextAsync());
     public static Task Previous() => Do(s => s.TrySkipPreviousAsync());
     public static Task Seek(TimeSpan t) => Do(s => s.TryChangePlaybackPositionAsync(t.Ticks));
@@ -251,7 +257,7 @@ sealed class Live(Func<Reading> read, Func<string, double, Task<bool>> write, Ac
     public bool Pending => want != null;
     public void Set(double v)
     {
-        var r = read(); if (!r.Ok) return;
+        var r = read(); if (!r.Ok) return; Activity.Ours();
         if (target != null && target != r.Target) { Drop(); return; }                          // another device took over mid-drag
         target = r.Target; want = v; until = DateTime.Now.AddSeconds(1.2);
         if (!sending) _ = Send();
@@ -274,18 +280,21 @@ sealed class Live(Func<Reading> read, Func<string, double, Task<bool>> write, Ac
     }
 }
 
-/// <summary>A local 25-minute timer. It never claims to have changed Windows' own Do Not Disturb.</summary>
+/// <summary>A local timer. It never claims to have changed Windows' own Do Not Disturb. It runs on the time since the PC started, so sleep counts and changing the clock does not.</summary>
 static class Focus
 {
-    static DateTime end; static TimeSpan left = TimeSpan.FromMinutes(25); static readonly System.Windows.Threading.DispatcherTimer tick = new() { Interval = TimeSpan.FromMilliseconds(250) };
-    public static readonly TimeSpan Length = TimeSpan.FromMinutes(25);
+    static long end, left; static readonly System.Windows.Threading.DispatcherTimer tick = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    public static Func<long> Clock = () => Environment.TickCount64;
+    public static TimeSpan Length { get; private set; } = TimeSpan.FromMinutes(25);
+    public static long Deadline => end;
     public static bool On { get; private set; }
     public static bool Paused { get; private set; }
-    public static TimeSpan Left => !On ? Length : Paused ? left : end - DateTime.UtcNow is { Ticks: > 0 } t ? t : TimeSpan.Zero;
+    public static TimeSpan Left => !On ? TimeSpan.FromMinutes(Store.Now.FocusMinutes) : TimeSpan.FromMilliseconds(Paused ? left : Math.Max(0, end - Clock()));
     public static event Action? Changed;
     public static event Action? Finished;
-    static Focus() => tick.Tick += (_, _) => { if (On && !Paused && Left == TimeSpan.Zero) { Stop(); Finished?.Invoke(); } else Changed?.Invoke(); };
-    public static void Start() { On = true; Paused = false; end = DateTime.UtcNow + Length; tick.Start(); Changed?.Invoke(); }
+    static Focus() => tick.Tick += (_, _) => Check();
+    public static void Check() { if (On && !Paused && Left == TimeSpan.Zero) { Stop(); Finished?.Invoke(); } else Changed?.Invoke(); }
+    public static void Start(int? minutes = null) { Length = TimeSpan.FromMinutes(minutes ?? Store.Now.FocusMinutes); On = true; Paused = false; end = Clock() + (long)Length.TotalMilliseconds; tick.Start(); Bridge.Event("focus.started"); Changed?.Invoke(); }
     public static void Stop() { On = Paused = false; tick.Stop(); Changed?.Invoke(); }
-    public static void Pause(bool on) { if (!On || on == Paused) return; if (on) left = Left; else end = DateTime.UtcNow + left; Paused = on; Changed?.Invoke(); }
+    public static void Pause(bool on) { if (!On || on == Paused) return; if (on) left = Math.Max(0, end - Clock()); else end = Clock() + left; Paused = on; Changed?.Invoke(); }
 }

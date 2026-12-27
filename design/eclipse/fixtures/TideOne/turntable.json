@@ -1,0 +1,12 @@
+{
+  "name": "Tide One",
+  "demoOnly": true,
+  "frames": 72,
+  "startIndex": 0,
+  "pattern": "%02d.webp",
+  "degreesPerFrame": 5,
+  "poster": "00.webp",
+  "durationMs": 2160,
+  "width": 304,
+  "height": 304
+}

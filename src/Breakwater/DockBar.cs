@@ -18,9 +18,11 @@ sealed class Tile(Pin pin, bool pinned)
     public AppWindow[] Windows = [];
     public Spring Grow = new(0) { Target = 1 }, Shift = new(0), Press = new(1); public double Bounce = -1, Pending = -1;
     public readonly SpriteVisual Icon = Compose.C.CreateSpriteVisual(), Dot = Compose.C.CreateSpriteVisual();
-    public CompositionSurfaceBrush? Large, Rest; public bool Crisp;
+    public CompositionSurfaceBrush? Large, Rest; public double LargePx, RestPx; public bool Crisp;
     public Button Key = null!; public double X, S = 1; public bool Attention;
     public bool Running => Windows.Length > 0 || Pin.Target == Catalog.Boat;
+    /// <summary>The Windows tile and the bin stand at the ends and are nobody's pins.</summary>
+    public bool Fixed => Pin.Target is Catalog.Start or Catalog.Bin;
 }
 
 /// <summary>
@@ -31,9 +33,9 @@ sealed class DockBar : IDisposable
 {
     readonly Screen32 screen; readonly double k; readonly Overlay glassWin; readonly Window input; readonly Canvas keys = new() { Background = Brushes.Transparent };
     readonly ContainerVisual root = Compose.C.CreateContainerVisual(), row = Compose.C.CreateContainerVisual(), dots = Compose.C.CreateContainerVisual();
-    readonly GlassBody bed, tag; readonly SpriteVisual split = Compose.C.CreateSpriteVisual(), tagText = Compose.C.CreateSpriteVisual(), meter = Compose.C.CreateSpriteVisual(), meterBack = Compose.C.CreateSpriteVisual();
+    readonly GlassBody bed, tag; readonly SpriteVisual split = Compose.C.CreateSpriteVisual(), split0 = Compose.C.CreateSpriteVisual(), tagText = Compose.C.CreateSpriteVisual(), meter = Compose.C.CreateSpriteVisual(), meterBack = Compose.C.CreateSpriteVisual();
     readonly List<Tile> tiles = []; readonly DispatcherTimer dwell = new() { Interval = TimeSpan.FromMilliseconds(320) }, leave = new() { Interval = TimeSpan.FromMilliseconds(420) }, raise = new() { Interval = TimeSpan.FromMilliseconds(550) };
-    readonly double w, h; double u, dh, gap; double px = -999, axis; bool inside, engaged; Spring spread = new(0), slide = new(1), extra = new(0), tagFade = new(0);
+    readonly DispatcherTimer refine = new() { Interval = TimeSpan.FromMilliseconds(160) }; readonly double h; double w, shade; double u, dh, gap; double px = -999, axis; bool inside, engaged; Spring spread = new(0), slide = new(1), extra = new(0), tagFade = new(0);
     double pivot, barLeft, barWidth, glintAt = -9; int hot = -1; double hotSince; Tile? shown; double hudUntil = -1, meterValue; Tile? held; Point downAt; bool dragging; double dragX, dragY; bool tucked; Rect32 region; bool dirty = true, disposed;
     int geometryRevision; double lastGeometry = -9; Tile? focus;
     static Compositor C => Compose.C;
@@ -46,9 +48,9 @@ sealed class DockBar : IDisposable
         glassWin = new("Breakwater dock glass", r);
         bed = new(true, k, 20); tag = new(false, k, (float)(9 * k));
         root.RelativeSizeAdjustment = Vector2.One;
-        foreach (var v in new Visual[] { bed.Visual, split, dots, row, tag.Visual }) { if (v is ContainerVisual and not SpriteVisual) v.RelativeSizeAdjustment = Vector2.One; root.Children.InsertAtTop(v); }
+        foreach (var v in new Visual[] { bed.Visual, split0, split, dots, row, tag.Visual }) { if (v is ContainerVisual and not SpriteVisual) v.RelativeSizeAdjustment = Vector2.One; root.Children.InsertAtTop(v); }
         foreach (var v in new[] { tagText, meterBack, meter }) tag.Visual.Children.InsertAtTop(v);
-        split.Brush = C.CreateColorBrush(GlassBody.Ui("#ffffff45")); meter.Brush = C.CreateColorBrush(GlassBody.Ui("#ffffff")); meterBack.Brush = C.CreateColorBrush(GlassBody.Ui("#ffffff38"));
+        split.Brush = split0.Brush = C.CreateColorBrush(GlassBody.Ui("#ffffff45")); meter.Brush = C.CreateColorBrush(GlassBody.Ui("#ffffff")); meterBack.Brush = C.CreateColorBrush(GlassBody.Ui("#ffffff38"));
         glassWin.Root.Children.InsertAtTop(root);
         input = Ui.Clear("Breakwater dock", glassWin.Hwnd, false); input.Content = keys; input.Place(r); input.AllowDrop = true; AutomationProperties.SetName(input, "Breakwater dock");
         KeyboardNavigation.SetDirectionalNavigation(keys, KeyboardNavigationMode.Cycle);
@@ -58,12 +60,24 @@ sealed class DockBar : IDisposable
         input.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { FocusLeave(); e.Handled = true; } };
         dwell.Tick += (_, _) => { dwell.Stop(); if (inside && hot >= 0 && !dragging && held == null && tiles[hot].Windows.Length > 0 && Panel.Active is null or Fan { Hovering: true }) OpenFan(tiles[hot], false); };
         leave.Tick += (_, _) => { leave.Stop(); leave.Interval = TimeSpan.FromMilliseconds(420); Settle(); };
-        raise.Tick += (_, _) => { raise.Stop(); if (hot >= 0 && tiles[hot].Windows.FirstOrDefault() is { } win) Desktop.Activate(win); };
-        Restyle(); Sync(); slide.Snap(1.25); Settle();
-        glassWin.Show(true); input.Show(); input.Place(r); Wake();
+        refine.Tick += (_, _) => Refine(); raise.Tick += (_, _) => { raise.Stop(); if (hot >= 0 && tiles[hot].Windows.FirstOrDefault() is { } win) Desktop.Activate(win); };
+        Space = new(input.Handle(), s, false); Restyle(); Refine(); Sync(); slide.Snap(1.25); Settle();
+        Panel.Switched += OnPanel; glassWin.Show(true); input.Show(); input.Place(r); Wake();
     }
-    public void Dispose() { disposed = true; dwell.Stop(); leave.Stop(); raise.Stop(); input.Close(); glassWin.Dispose(); }
+    public void Dispose() { disposed = true; Panel.Switched -= OnPanel; dwell.Stop(); leave.Stop(); raise.Stop(); refine.Stop(); Space.Dispose(); input.Close(); glassWin.Dispose(); }
 
+    /// <summary>The strip of screen kept for this dock, if any.</summary>
+    public readonly Reserve Space;
+    public static double Side(Settings s, double w, double full, double k, int n) => Math.Round(Math.Min(55 * s.Size, Math.Min(w / (n * Lens.Pitch + 1) * .93 * Math.Max(1, s.Size), Math.Max(36, Math.Min(w * .035, full * .061)) * s.Size)) * k) / k;
+    public static double BedOf(double side) => Math.Round(side + 22);
+    /// <summary>How much the kept strip needs. It goes by what was applied and by an ordinary row, so opening one more app never moves anybody's windows.</summary>
+    public double Needs(Settings s) => BedOf(Side(s, w, screen.Bounds.H / k, k, 11)) + s.Gap + 4;
+    /// <summary>The usable area moved: the same dock goes along.</summary>
+    public void Stand()
+    {
+        if (Native.ScreenOf(screen.Handle) is not { } now) return; var a = Shell.DockArea(now); var r = new Rect32(a.L, a.B - (int)Math.Round(h * k), a.R, a.B); if (r == glassWin.Bounds) return;
+        w = a.W / k; glassWin.Move(r); input.Place(r); region = default; Restyle(Touch.Size);
+    }
     public Canvas Keys => keys;
     /// <summary>For things drawn on the shelf in the same frame as the icons.</summary>
     public ContainerVisual Top => row;
@@ -76,32 +90,41 @@ sealed class DockBar : IDisposable
     public double Extra { get => extra.Target; set { if (extra.Target == value) return; extra.Target = value; Wake(); } }
     public (double left, double width, double top, double height) BedNow => (barLeft, barWidth, h - gap - dh + slide.X * (dh + gap + 26), dh);
     public (double x, double top) Anchor(Tile t) => (t.X, h - Foot - u * t.S);
+    /// <summary>Centre of the Windows tile at rest, from the monitor's left edge, whatever the lens is doing.</summary>
+    public double StartX { get { int n = Math.Max(2, tiles.Count); double wide = u * (.36 + 1.30 * n + .52) + extra.Target; return (glassWin.Bounds.L - screen.Bounds.L) / k + (w - wide) / 2 + .83 * u; } }
+    /// <summary>From the bottom of the monitor to a small gap above the shelf.</summary>
+    public double Clear => (screen.Bounds.B - glassWin.Bounds.B) / k + gap + dh + 15;
+    /// <summary>Start, or something opened from it, is up over this dock.</summary>
+    bool Hosting => Panel.Active is { } p && p.On(screen) && (p is StartPanel || p.Behind is StartPanel);
+    void OnPanel() { if (tiles.FirstOrDefault()?.Key is Opener o) o.Expanded = Hosting; if (Hosting) { leave.Stop(); Tuck(false); } else if (!leave.IsEnabled) Settle(); }
     public Rect32 Bounds => glassWin.Bounds;
     double Foot => gap + 11;
     public event Action? Moved;
 
     // ------------------------------------------------------------ contents
-    public void Restyle()
+    public void Restyle(Touch what = Touch.All)
     {
-        var s = Store.Now; int n = Math.Max(11, tiles.Count);
-        double full = (screen.Bounds.H / k), size = Math.Min(54 * s.Size, Math.Min(w / (n * 1.26 + 1.1) * .93 * Math.Max(1, s.Size), Math.Max(36, Math.Min(w * .033, full * .056)) * s.Size));
-        size = Math.Round(size * k) / k; gap = s.Gap;
-        double nextDh = Math.Round(size + 21); bool resized = size != u; (u, dh) = (size, nextDh);
-        bed.SetShadow((float)(dh * s.Corner * k)); bed.SetFinish(Shell.Glass, Shell.GlassFade); tag.SetFinish(Shell.Glass);
-        if (resized) foreach (var t in tiles) _ = Draw(t);
-        dirty = true; shown = null; Wake();
+        var s = Store.Now;
+        if ((what & Touch.Size) != 0) { u = Side(s, w, screen.Bounds.H / k, k, Math.Max(11, tiles.Count)); dh = BedOf(u); gap = s.Gap; if (tagKey != "") shown = null; }
+        if ((what & (Touch.Size | Touch.Lens)) != 0) { refine.Stop(); refine.Start(); }
+        if ((what & Touch.Glass) != 0) { bed.SetFinish(Shell.Glass, Shell.GlassFade); tag.SetFinish(Shell.Glass); }
+        dirty = true; Wake();
     }
+    /// <summary>Once a size has come to rest: new pixels for the icons and the shadow, only where they differ. Until then the large pictures are scaled.</summary>
+    void Refine()
+    {
+        refine.Stop(); double r = Math.Round(dh * Store.Now.Corner * k); if (r != shade) { shade = r; bed.SetShadow((float)r); }
+        foreach (var t in tiles) if (t.Large == null || t.RestPx != RestPx || t.LargePx != LargePx) _ = Draw(t); dirty = true; Wake();
+    }
+    double RestPx => Math.Round(u * k); double LargePx => Math.Ceiling(u * (1 + Math.Max(.2, Store.Now.Magnification)) * k);
     /// <summary>Pinned apps first, then whatever else is running, then the bin.</summary>
     public void Sync()
     {
-        var pins = Store.Now.Pins ?? Catalog.Defaults(); var wins = Desktop.Windows; var rest = wins.ToList(); var want = new List<(Pin, bool, AppWindow[])>();
+        var pins = Store.Now.Pins ?? Catalog.Defaults(); var wins = Desktop.Windows; var rest = wins.ToList(); var want = new List<(Pin, bool, AppWindow[])> { (new("Start", Catalog.Start), true, []) };
         foreach (var p in pins) { var mine = wins.Where(x => Desktop.Matches(x, p, Catalog.Knows)).ToArray(); rest.RemoveAll(mine.Contains); want.Add((p, true, mine)); }
         foreach (var g in rest.GroupBy(x => x.AppId != null && Catalog.Knows(x.AppId) ? x.AppId : x.Exe ?? x.AppId ?? x.Hwnd.ToString()))
         {
-            var x = g.First(); var app = Catalog.Apps.FirstOrDefault(a => a.Id.Equals(x.AppId, StringComparison.OrdinalIgnoreCase)) ?? (x.Exe != null ? Catalog.ByExe(x.Exe) : null);
-            if (app == null && x.Exe == null) continue;
-            var p = app != null ? Catalog.Of(app) with { Exe = x.Exe ?? app.Exe, AppId = app.Id } : new Pin(Path.GetFileNameWithoutExtension(x.Exe)!, x.Exe!, x.Exe);
-            want.Add((p, false, [.. g]));
+            if (Catalog.PinOf(g.First()) is { } p) want.Add((p, false, [.. g]));
         }
         want.Add((new("Recycle Bin", Catalog.Bin), true, []));
         var old = tiles.ToList(); bool count = false; bool first = tiles.Count == 0; tiles.Clear();
@@ -113,7 +136,7 @@ sealed class DockBar : IDisposable
             AutomationProperties.SetName(t.Key, p.Name + (mine.Length == 0 ? t.Running ? ", running" : "" : mine.Length == 1 ? ", running" : $", {mine.Length} windows"));
         }
         foreach (var t in old) { row.Children.Remove(t.Icon); dots.Children.Remove(t.Dot); keys.Children.Remove(t.Key); count = true; if (shown == t) shown = null; if (held == t) { held = null; dragging = false; } }
-        if (count) Restyle();
+        if (count) Restyle(Touch.Size);
         dirty = true; Wake();
     }
     Tile Make(Pin p, bool pinned)
@@ -122,22 +145,23 @@ sealed class DockBar : IDisposable
         row.Children.InsertAtTop(t.Icon); dots.Children.InsertAtTop(t.Dot);
         var d = new System.Windows.Shapes.Ellipse { Width = 4, Height = 4, Fill = Brushes.White, Opacity = .87 };
         t.Dot.Brush = Compose.Brush(Ui.Render(d, k)); t.Dot.Size = new((float)(4 * k)); t.Dot.Opacity = 0;
-        t.Key = Ui.Button("", p.Name, () => Click(t)); t.Key.IsHitTestVisible = false; t.Key.Tag = t;
+        if (p.Target == Catalog.Start) { t.Key = new Opener("", p.Name); t.Key.Click += (_, _) => Click(t); } else t.Key = Ui.Button("", p.Name, () => Click(t)); t.Key.IsHitTestVisible = false; t.Key.Tag = t;
         t.Key.GotKeyboardFocus += (_, _) => { focus = t; dirty = true; Wake(); }; t.Key.LostKeyboardFocus += (_, _) => { if (focus == t) focus = null; dirty = true; Wake(); };
         t.Key.KeyDown += (_, e) => { if (e.Key is Key.Apps or Key.Up || e.Key == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift) { OpenFan(t, true); e.Handled = true; } };
-        keys.Children.Add(t.Key); _ = Draw(t); return t;
+        keys.Children.Add(t.Key); return t;
     }
     /// <summary>Two copies of each icon: one at the largest size it reaches, one exactly at resting size so it sits on the pixel grid.</summary>
     async Task Draw(Tile t)
     {
-        double size = u; var src = await Catalog.Icon(t.Pin.Target); if (disposed || size != u || size <= 0) return;
+        double large = LargePx, rest = RestPx; var src = await Catalog.Icon(t.Pin.Target); if (disposed || large != LargePx || rest != RestPx || rest <= 0 || !tiles.Contains(t)) return;       // resized or unpinned meanwhile
         CompositionSurfaceBrush At(double px)
         {
+            Tally.Hit("raster");
             double pad = px * .1; FrameworkElement e = src != null ? Ui.Picture(src, px) : new Border { Width = px, Height = px, CornerRadius = new(px * .25), Background = Ui.B("#ffffff24"), Child = Ui.Icon("file", px * .55) };
             e.Effect = new DropShadowEffect { Direction = 270, ShadowDepth = px * .045, BlurRadius = px * .07, Opacity = .33, RenderingBias = RenderingBias.Quality };
             return Compose.Brush(Ui.Render(new Border { Padding = new(pad), Child = e }, 1, px + 2 * pad, px + 2 * pad));
         }
-        t.Large = At(Math.Ceiling(size * (1 + Math.Max(.2, Store.Now.Magnification)) * k)); t.Rest = At(Math.Round(size * k)); t.Crisp = false; t.Icon.Brush = t.Large; dirty = true; Wake();
+        t.Large = At(large); t.Rest = At(rest); (t.LargePx, t.RestPx) = (large, rest); t.Crisp = false; t.Icon.Brush = t.Large; dirty = true; Wake();
     }
 
     // ------------------------------------------------------------ frame
@@ -185,7 +209,7 @@ sealed class DockBar : IDisposable
             if (t.Bounce >= 0) { double q = (now - t.Bounce) / .485; lift = q < .4 ? 15 * Math.Sin(q / .4 * Math.PI / 2) : q < .76 ? 15 * Math.Cos((q - .4) / .36 * Math.PI / 2) : 2 * Math.Sin((q - .76) / .24 * Math.PI); }
             double ix = cx + t.Shift.X, iy = foot - size - lift;
             if (dragging && t == held) { ix = dragX; iy = Math.Min(iy, dragY - size / 2); }
-            bool crisp = spread.X == 0 && t.Press.Settled && t.Press.X == 1 && t.Grow.X == 1 && !dragging && t.Bounce < 0 && t.Shift.Settled;
+            bool crisp = spread.X == 0 && t.Press.Settled && t.Press.X == 1 && t.Grow.X == 1 && !dragging && t.Bounce < 0 && t.Shift.Settled && t.RestPx == Math.Round(u * k);
             if (crisp != t.Crisp && t.Rest != null) { t.Crisp = crisp; t.Icon.Brush = crisp ? t.Rest : t.Large; }
             double pad = crisp ? Math.Round(u * k) * .1 : size * k * .1, side = (crisp ? Math.Ceiling(Math.Round(u * k) * 1.2) : size * k * 1.2);
             t.Icon.Size = new((float)side); var top = iy * k - pad; t.Icon.AnchorPoint = Vector2.Zero;
@@ -195,7 +219,8 @@ sealed class DockBar : IDisposable
             Canvas.SetLeft(t.Key, cx - u * t.S / 2); Canvas.SetTop(t.Key, foot - u * t.S); t.Key.Width = t.Key.Height = Math.Max(1, u * t.S);
         }
         hot = engaged && inside && near >= 0 && !dragging ? near : -1;
-        split.Size = new(Math.Max(1, (float)Math.Floor(k)), (float)(u * k)); split.Offset = new((float)Math.Round((tiles[n - 1].X - tiles[n - 1].S * u / 2 - .30 * u) * k), (float)((h - Foot - u + drop) * k), 0);
+        split.Size = new(Math.Max(1, (float)Math.Floor(k)), (float)(u * k)); split.Offset = new((float)Math.Round((tiles[n - 1].X - tiles[n - 1].S * u / 2 - .28 * u) * k), (float)((h - Foot - u + drop) * k), 0);
+        split0.Size = split.Size; split0.Offset = new((float)Math.Round((tiles[0].X + tiles[0].S * u / 2 + .28 * u) * k), split.Offset.Y, 0);
         Outline(drop); Rim(now); Region(); Moved?.Invoke();
     }
 
@@ -275,7 +300,7 @@ sealed class DockBar : IDisposable
     {
         double drop = slide.X * (dh + gap + 26); Rect32 r;
         if (Hidden || tucked) r = default;                                                                  // Edge watches for the pointer instead, so the last pixels stay clickable
-        else { double top = h - gap - dh - (engaged ? 9 + 1.04 * u * Math.Max(spread.X, spread.Target) : 0) + drop; r = new((int)(barLeft * k), (int)(top * k), (int)Math.Ceiling((barLeft + barWidth) * k), (int)Math.Ceiling(h * k)); }
+        else { double top = h - gap - dh - (engaged || focus != null ? 9 + 1.04 * u * Math.Max(spread.X, spread.Target) : 0) + drop; r = new((int)(barLeft * k), (int)(top * k), (int)Math.Ceiling((barLeft + barWidth) * k), (int)Math.Ceiling(h * k)); }
         if (r == region) return; region = r; Native.SetWindowRgn(input.Handle(), Native.CreateRectRgn(r.L, r.T, r.R, r.B), false);
     }
     Tile? At(double x) => tiles.Count == 0 || x > barLeft + barWidth - extra.X ? null : tiles.MinBy(t => Math.Abs(t.X - x));
@@ -285,7 +310,7 @@ sealed class DockBar : IDisposable
         var p = e.GetPosition(keys); if (p == last && inside) return; bool jump = (p - last).Length > 3; last = p; inside = true; leave.Stop(); px = p.X;
         engaged = p.X >= barLeft && p.X <= barLeft + barWidth - extra.X;
         if (Panel.Active is Fan { Hovering: true } fan) fan.Linger(At(p.X) == fan.Tile);
-        if (held != null && !dragging && (p - downAt).Length > 6 && held.Pin.Target != Catalog.Bin) { dragging = true; held.Press.Target = 1; Panel.CloseActive(); }
+        if (held != null && !dragging && (p - downAt).Length > 6 && !held.Fixed) { dragging = true; held.Press.Target = 1; Panel.CloseActive(); }
         if (dragging) Drag(p); else if (jump || !dwell.IsEnabled) { dwell.Stop(); if (Panel.Active is null or Fan { Hovering: true }) dwell.Start(); }
         dirty = true; Wake();
     }
@@ -295,7 +320,7 @@ sealed class DockBar : IDisposable
     void Drag(Point p)
     {
         dragX = p.X; dragY = p.Y; int from = tiles.IndexOf(held!), to = from;
-        for (int i = 0; i < tiles.Count - 1; i++) if (i != from && (i < from ? p.X < tiles[i].X : p.X > tiles[i].X)) { to = i < from ? Math.Min(to, i) : i; }
+        for (int i = 1; i < tiles.Count - 1; i++) if (i != from && (i < from ? p.X < tiles[i].X : p.X > tiles[i].X)) { to = i < from ? Math.Min(to, i) : i; }
         if (to != from && p.Y > h - gap - dh - u) { var t = held!; tiles.RemoveAt(from); tiles.Insert(to, t); int dir = to > from ? 1 : -1; for (int i = Math.Min(from, to); i <= Math.Max(from, to); i++) if (tiles[i] != t) tiles[i].Shift.X += dir * u * Lens.Pitch; }
         Hud(held!, p.Y < h - gap - dh - 1.6 * u && held!.Pinned ? "Unpin " + held.Pin.Name : held!.Pin.Name, -1);
     }
@@ -306,12 +331,12 @@ sealed class DockBar : IDisposable
         if (was)
         {
             t.Shift.X = dragX - t.X; bool away = dragY < h - gap - dh - 1.6 * u;
-            if (commit) { var pins = tiles.Where(x => x.Pinned && x.Pin.Target != Catalog.Bin && !(away && x == t) || x == t && !away).Select(x => x.Pin).ToArray(); Store.Set(s => s with { Pins = pins }); }   // dragging a running app into the row pins it; nothing is ever uninstalled
+            if (commit) { var pins = tiles.Where(x => x.Pinned && !x.Fixed && !(away && x == t) || x == t && !away).Select(x => x.Pin).ToArray(); Store.Set(s => s with { Pins = pins }); }   // dragging a running app into the row pins it; nothing is ever uninstalled
             Sync();
         }
         Wake();
     }
-    void OnWheel(object s, MouseWheelEventArgs e) { if (At(e.GetPosition(keys).X) is { } t) { e.Handled = true; Nudge(t, Math.Sign(e.Delta)); } }
+    void OnWheel(object s, MouseWheelEventArgs e) { if (At(e.GetPosition(keys).X) is { Fixed: false } t) { e.Handled = true; Nudge(t, Math.Sign(e.Delta)); } }
     /// <summary>Turns one app's own volume by a step, never the master.</summary>
     public void Nudge(Tile t, int by)
     {
@@ -327,6 +352,7 @@ sealed class DockBar : IDisposable
     public async void Click(Tile t)
     {
         var front = Desktop.LastApp; bool another = Keyboard.Modifiers == ModifierKeys.Shift; if (Panel.Active is Fan) Panel.CloseActive();
+        if (t.Pin.Target == Catalog.Start) { StartPanel.For(screen).Toggle(); return; }
         if (t.Pin.Target == Catalog.Boat) { Bounce(t); SettingsWindow.Open(); return; }
         if (t.Windows.Length == 0 || another)
         {
@@ -347,7 +373,7 @@ sealed class DockBar : IDisposable
     public void Bounce(Tile t) { if (!Store.Now.Bounce || Comfort.Still) return; Frame.Run(Go); Wake(); bool Go(double d, double now) { t.Bounce = now; return false; } }
     public Tile? Find(string target) => tiles.FirstOrDefault(t => t.Pin.Target == target);
     public IReadOnlyList<Tile> Tiles => tiles;
-    void OpenFan(Tile t, bool keep) { if (t.Pin.Target == Catalog.Bin) { if (keep) _ = Catalog.Launch(Catalog.Bin); return; } dwell.Stop(); Fan.Show(this, t, keep); }
+    void OpenFan(Tile t, bool keep) { if (t.Pin.Target == Catalog.Start) { if (keep) Click(t); return; } if (t.Pin.Target == Catalog.Bin) { if (keep) _ = Catalog.Launch(Catalog.Bin); return; } dwell.Stop(); Fan.Show(this, t, keep); }
     public void TakeFocus() { Tuck(false); Native.SetForegroundWindow(input.Handle()); tiles.FirstOrDefault()?.Key.Focus(); Keyboard.Focus(tiles.FirstOrDefault()?.Key); }
     void FocusLeave() { focus = null; Keyboard.ClearFocus(); if (Desktop.LastApp != 0) Native.SetForegroundWindow(Desktop.LastApp); dirty = true; Wake(); }
     /// <summary>Lets the tour move the lens without touching the real pointer.</summary>
@@ -360,27 +386,30 @@ sealed class DockBar : IDisposable
         if (tucked) Tuck(false); var p = e.GetPosition(keys); inside = engaged = true; px = p.X; var before = hot; dirty = true; Wake(); App.Shell?.Hint(true);
         if (At(p.X) is { } t && tiles.IndexOf(t) != before) { raise.Stop(); if (t.Windows.Length > 0) raise.Start(); }
     }
-    void OnDrop(object s, DragEventArgs e) { raise.Stop(); App.Shell?.Hint(false); if (e.Data.GetData(DataFormats.FileDrop) is string[] files) { e.Effects = DragDropEffects.Link; e.Handled = true; Shelf.Add(files); StartPanel.OpenShelf(); } Leave(); }
+    void OnDrop(object s, DragEventArgs e) { raise.Stop(); App.Shell?.Hint(false); if (e.Data.GetData(DataFormats.FileDrop) is string[] files) { e.Effects = DragDropEffects.Link; e.Handled = true; Shelf.Add(files); StartPanel.OpenShelf(screen); } Leave(); }
 
     // ------------------------------------------------------------ getting out of the way
     bool Hidden => Desktop.Fullscreen.Contains(screen.Handle);
-    bool ShouldTuck => Store.Now.AutoHide || Desktop.Maximized.Contains(screen.Handle) && !Store.Now.ReserveSpace;
-    public void Settle() { if (inside || held != null || Panel.Active is Fan f && f.Dock == this) { if (!Hidden) { if (!ShouldTuck) Tuck(false); return; } } Tuck(Hidden || ShouldTuck); }
+    bool ShouldTuck => Store.Saved.DockEdge switch { Edge.Auto => true, Edge.Maximized => Desktop.Maximized.Contains(screen.Handle), _ => false };
+    public void Settle() { if (inside || held != null || focus != null || Hosting || Panel.Active is Fan f && f.Dock == this) { if (!Hidden) { if (!ShouldTuck) Tuck(false); return; } } Tuck(Hidden || ShouldTuck); }
     public bool Tucked => tucked && !Hidden;
     /// <summary>The pointer came to the edge and stayed.</summary>
     public void Arrive() { Tuck(false); leave.Stop(); leave.Interval = TimeSpan.FromMilliseconds(900); leave.Start(); }
     void Tuck(bool on) { if (Hidden) on = true; tucked = on; double to = on ? 1.25 : 0; if (slide.Target != to) slide.Target = to; if (!on) region = default; dirty = true; Wake(); }
 
     /// <summary>Tells Volt where the shoulders are, once things have come to rest.</summary>
+    Point32? visit;
+    /// <summary>A place beside the open Today page, offered instead of the right shoulder for as long as the page is there.</summary>
+    public Point32? Visit { set { if (visit == value) return; visit = value; dirty = true; Wake(); } }
     void Announce(double now)
     {
-         var key = $"{barLeft:0},{barWidth:0},{tucked},{gap},{dh}"; if (key == lastKey) return; lastKey = key; lastGeometry = now;
-        int X(double v) => (int)Math.Round(glassWin.Bounds.L + v * k); int top = (int)Math.Round(glassWin.Bounds.T + (h - gap - dh) * k); bool ok = !tucked && !Scenes.Quiet;
+         var key = $"{barLeft:0},{barWidth:0},{tucked},{gap},{dh},{Hosting},{visit}"; if (key == lastKey) return; lastKey = key; lastGeometry = now;
+        int X(double v) => (int)Math.Round(glassWin.Bounds.L + v * k); int top = (int)Math.Round(glassWin.Bounds.T + (h - gap - dh) * k); bool ok = !tucked && !Hosting && !Scenes.Quiet;
         Bridge.Geometry(new()
         {
             ["monitor"] = screen.Name, ["revision"] = ++geometryRevision, ["scale"] = k, ["visible"] = ok, ["edge"] = "bottom", ["bounds"] = new JsonArray(X(barLeft), top, X(barLeft + barWidth), glassWin.Bounds.B),
             ["exclusions"] = new JsonArray(new JsonArray(X(tiles[0].X + u), top, X(barLeft + barWidth - extra.X - u), glassWin.Bounds.B)),
-            ["perches"] = new JsonArray(new JsonArray(X(barLeft + 14), top), new JsonArray(X(barLeft + barWidth - 14), top)),
+            ["perches"] = new JsonArray(new JsonArray(X(barLeft + 14), top), visit is { } v ? new JsonArray(v.X, v.Y) : new JsonArray(X(barLeft + barWidth - 14), top)),
         });
     }
     string lastKey = "";

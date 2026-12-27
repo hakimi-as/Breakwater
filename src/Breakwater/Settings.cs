@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using System.Windows.Media;
 namespace Breakwater;
 
@@ -23,9 +25,15 @@ record Pin(string Name, string Target, string? Exe = null, string? AppId = null)
 
 record ModelMatch(string Model, string? Variant, string Evidence, string? Media, bool Confirmed);
 
+enum NotchMode { Notch, Island, Adaptive, Invisible }
+/// <summary>What one edge of the screen does about the windows on it.</summary>
+enum Edge { Float, Maximized, Keep, Auto }
+/// <summary>Which surfaces a change of settings can reach.</summary>
+[Flags] enum Touch { None = 0, Glass = 1, Size = 2, Lens = 4, Pins = 8, Player = 16, Layout = 32, Notch = 64, Other = 128, All = 255 }
+
 record Settings
 {
-    public const int Current = 8;
+    public const int Current = 10;
     public int Version { get; init; } = Current;
     public string Finish { get; init; } = "Silk";
     public bool AutoGlass { get; init; }
@@ -41,9 +49,32 @@ record Settings
     public bool Indicators { get; init; } = true;
     public bool AlbumColour { get; init; } = true;
     public bool Waves { get; init; } = true;
-    public bool MiniPlayer { get; init; } = true;
-    public bool AutoHide { get; init; }
-    public bool ReserveSpace { get; init; } = true;
+    /// <summary>The player on the dock instead of in the notch. There is only ever one.</summary>
+    public bool MiniPlayer { get; init; }
+    public NotchMode NotchMode { get; init; } = NotchMode.Notch;
+    public bool NotchHover { get; init; } = true;
+    public bool NotchVisits { get; init; } = true;
+    public string[] NotchPages { get; init; } = Pages.First;
+    public string[] NotchWidgets { get; init; } = ["weather", "prayer"];
+    /// <summary>Volume, brightness, power and plugged-in things show for a moment.</summary>
+    public bool NotchLevels { get; init; } = true;
+    public bool DeviceCards { get; init; } = true;
+    public bool PauseOnMic { get; init; }
+    public int FocusMinutes { get; init; } = 25;
+    /// <summary>Both are places the user picked. Without them nothing is asked for.</summary>
+    public Place? City { get; init; }
+    public string? Zone { get; init; }
+    public bool PrayerRemind { get; init; }
+    public bool? Fahrenheit { get; init; }
+    public bool RatesOn { get; init; }
+    /// <summary>The bar: Keep holds its strip, Maximized and Auto let it slide away.</summary>
+    public Edge RailEdge { get; init; } = Edge.Keep;
+    public Edge DockEdge { get; init; } = Edge.Float;
+    /// <summary>What the dock goes back to when hiding is switched off again.</summary>
+    public Edge DockRest { get; init; } = Edge.Float;
+    /// <summary>Read from version 8 files, then never written again.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? AutoHide { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? ReserveSpace { get; init; }
     public bool HideTaskbar { get; init; } = true;
     public bool ReduceMotion { get; init; }
     public bool BatterySaver { get; init; } = true;
@@ -54,10 +85,40 @@ record Settings
     public Pin[]? Pins { get; init; }
     public Dictionary<string, ModelMatch> Models { get; init; } = [];
 
-    /// <summary>Anything read from disk is brought into range, whatever wrote it.</summary>
-    public Settings Clean() => this with
+    public bool Hides => DockEdge == Edge.Auto;
+    public Settings Hiding(bool on) => on == Hides ? this : on ? this with { DockEdge = Edge.Auto, DockRest = DockEdge } : this with { DockEdge = DockRest };
+    /// <summary>Version 8 had one switch for both edges and one for hiding both.</summary>
+    Settings Moved()
     {
-        Version = Current, Finish = Breakwater.Finish.Named(Finish).Name,
+        if (AutoHide == null && ReserveSpace == null) return this; bool keep = ReserveSpace ?? true, hide = AutoHide ?? false; var rest = keep ? Edge.Keep : Edge.Maximized;
+        return this with { RailEdge = hide ? Edge.Auto : rest, DockEdge = hide ? Edge.Auto : rest, DockRest = rest, AutoHide = null, ReserveSpace = null, MiniPlayer = false };      // the player moved into the notch
+    }
+    static readonly System.Reflection.PropertyInfo[] props = [.. typeof(Settings).GetProperties().Where(p => p.CanWrite)];
+    static bool Alike(object? a, object? b) => Equals(a, b) || (a is Array or System.Collections.IDictionary) && JsonSerializer.Serialize(a) == JsonSerializer.Serialize(b);
+    public static bool Same(Settings a, Settings b) => ReferenceEquals(a, b) || props.All(p => Alike(p.GetValue(a), p.GetValue(b)));
+    public static Touch Diff(Settings a, Settings b)
+    {
+        var t = Touch.None; if (ReferenceEquals(a, b)) return t;
+        foreach (var p in props) if (!Alike(p.GetValue(a), p.GetValue(b))) t |= p.Name switch
+        {
+            nameof(Finish) or nameof(AutoGlass) or nameof(Tint) or nameof(Clarity) => Touch.Glass, nameof(Size) or nameof(Gap) or nameof(Corner) => Touch.Size,
+            nameof(Magnification) or nameof(Contour) or nameof(Indicators) or nameof(Waves) or nameof(AlbumColour) => Touch.Lens, nameof(Pins) => Touch.Pins, nameof(MiniPlayer) => Touch.Player,
+            nameof(RailEdge) or nameof(DockEdge) or nameof(HideTaskbar) or nameof(AllMonitors) => Touch.Layout, _ => p.Name.StartsWith("Notch") ? Touch.Notch : Touch.Other
+        };
+        return t;
+    }
+    /// <summary>A change from elsewhere while a draft is open: it lands on what the draft has not touched.</summary>
+    public static Settings Merge(Settings was, Settings next, Settings draft)
+    {
+        var r = next with { }; foreach (var p in props) if (!Alike(p.GetValue(was), p.GetValue(draft))) p.SetValue(r, p.GetValue(draft)); return r;
+    }
+
+    /// <summary>Anything read from disk is brought into range, whatever wrote it.</summary>
+    public Settings Clean() => Moved().Ranged();
+    static Edge Known(Edge e, Edge d) => Enum.IsDefined(e) ? e : d;
+    Settings Ranged() => this with
+    {
+        Version = Current, NotchMode = Enum.IsDefined(NotchMode) ? NotchMode : NotchMode.Notch, NotchPages = Pages.Known(NotchPages), NotchWidgets = Pages.Widgets(NotchWidgets), FocusMinutes = Math.Clamp(FocusMinutes, 1, 180), City = City is { Name: not null, Lat: >= -90 and <= 90, Lon: >= -180 and <= 180 } ? City : null, RailEdge = Known(RailEdge, Edge.Keep) is Edge.Float ? Edge.Keep : Known(RailEdge, Edge.Keep), DockEdge = Known(DockEdge, Edge.Float), DockRest = Known(DockRest, Edge.Float) is Edge.Auto ? Edge.Float : Known(DockRest, Edge.Float), Finish = Breakwater.Finish.Named(Finish).Name,
         Size = Fix(Size, .64, 1.36, 1), Magnification = Fix(Magnification, 0, 1, .69), Gap = Fix(Gap, 0, 24, 7), Corner = Fix(Corner, .1, .5, .32),
         Tint = Fix(Tint, 0, 2, 1), Clarity = Fix(Clarity, 0, 1.6, 1), Models = Models ?? [],
         Pins = Pins?.Where(p => p != null && !string.IsNullOrWhiteSpace(p.Name) && !string.IsNullOrWhiteSpace(p.Target)).DistinctBy(p => p.Target.ToLowerInvariant()).Take(40).ToArray(),
@@ -65,54 +126,71 @@ record Settings
     static double Fix(double v, double lo, double hi, double d) => double.IsFinite(v) ? Math.Clamp(v, lo, hi) : d;
 }
 
-/// <summary>Settings on disk. Edits are previewed live, then applied or dropped; the last applied set can be undone.</summary>
+/// <summary>
+/// Settings on disk. Edits are previewed live, then applied or dropped; the last applied set can be undone.
+/// Changed tells surfaces what to redraw, at most once a frame. Committed is for what Windows itself lays out, and comes only when something was kept.
+/// </summary>
 static class Store
 {
     public static string Folder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Breakwater");
     static string FilePath => Path.Combine(Folder, "settings.json");
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
-    static Settings? saved, undo;
+    static Settings? saved, undo; static Settings told = new();
     public static Settings Now { get; private set; } = new();
     public static Settings Saved => saved ?? Now;
-    public static bool Staged => saved != null && !Same(saved, Now);
+    public static bool Staged => saved != null && !Settings.Same(saved, Now);
     public static bool CanUndo => undo != null;
-    public static event Action? Changed;
-    static bool Same(Settings a, Settings b) => JsonSerializer.Serialize(a) == JsonSerializer.Serialize(b);
+    /// <summary>No settings were found: this is someone's first run.</summary>
+    public static bool Fresh { get; private set; }
+    public static event Action? Changed, Committed;
+    /// <summary>What the change being announced can reach.</summary>
+    public static Touch Touched { get; private set; }
 
     public static void Load()
     {
-        saved = Read(FilePath) ?? Read(FilePath + ".bak") ?? new Settings();
-        Now = saved; undo = null;
+        saved = Read(FilePath) ?? Read(FilePath + ".bak"); Fresh = saved == null; saved ??= new Settings();
+        Now = told = saved; undo = null;
     }
     public static Settings? Read(string path)
     {
-        try { return File.Exists(path) ? Parse(File.ReadAllText(path)) : null; }
-        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { Log.Error("settings", e); return null; }
+        try
+        {
+            if (!File.Exists(path)) return null; var text = File.ReadAllText(path); var s = Parse(text);
+            int from = (JsonNode.Parse(text) as JsonObject)?["Version"]?.GetValue<int>() ?? 0; if (s != null && from is > 0 and < Settings.Current && !File.Exists(FilePath + ".v" + from)) File.Copy(path, FilePath + ".v" + from);     // the way back to an older Breakwater
+            return s;
+        }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException or InvalidOperationException) { Log.Error("settings", e); return null; }
     }
     public static Settings? Parse(string text) => JsonSerializer.Deserialize<Settings>(text, Json)?.Clean();
 
-    /// <summary>Shows a change without keeping it.</summary>
-    public static void Preview(Func<Settings, Settings> edit) { Now = edit(Now).Clean(); Changed?.Invoke(); }
-    public static void Apply() { if (!Staged) return; undo = saved; Write(Now); }
-    public static void Cancel() { if (!Staged) return; Now = saved!; Changed?.Invoke(); }
-    public static void Undo() { if (undo == null) return; Now = undo; undo = null; Write(Now); Changed?.Invoke(); }
-    /// <summary>A direct change (a dock drag, a finish swatch). Staged edits in the settings window stay staged.</summary>
+    /// <summary>Shows a change without keeping it. The newest values are drawn on the next frame, however many came in between.</summary>
+    public static void Preview(Func<Settings, Settings> edit)
+    {
+        var next = edit(Now).Clean(); if (Settings.Same(next, Now)) return; Now = next; Tally.Hit("preview"); Frame.Run(Later);
+    }
+    static bool Later(double dt, double now) { Tell(); return false; }
+    /// <summary>Announces whatever has not been announced. It always speaks of the values as they are now, so a late frame cannot bring old ones back.</summary>
+    public static void Tell() { Touched = Settings.Diff(told, Now); if (Touched == Touch.None) return; told = Now; Changed?.Invoke(); }
+    /// <summary>False when the disk refused: the draft stays a draft and can be applied again.</summary>
+    public static bool Apply() { if (!Staged) return true; var was = saved; if (!Write(Now)) { App.Notice("Settings could not be saved. Press Apply to try again."); return false; } undo = was; saved = Now; Tell(); Committed?.Invoke(); return true; }
+    public static void Cancel() { if (!Staged) return; Now = saved!; Tell(); }
+    public static void Undo() { if (undo == null) return; Now = saved = undo; undo = null; Keep(); }
+    /// <summary>A direct change (a dock drag, a finish swatch). What is staged in the settings window stays staged.</summary>
     public static void Set(Func<Settings, Settings> edit)
     {
-        var before = Saved; var next = edit(before).Clean();
-        if (Same(before, next)) return;
-        undo = before; Now = edit(Now).Clean(); Write(next); Changed?.Invoke();
+        var before = Saved; var next = edit(before).Clean(); if (Settings.Same(before, next)) return;
+        undo = before; Now = Staged ? Settings.Merge(before, next, Now) : next; saved = next; Keep();
     }
-    static void Write(Settings s)
+    static void Keep() { if (!Write(saved!)) App.Notice("Settings could not be saved. They last until Breakwater closes."); Tell(); Committed?.Invoke(); }
+    static bool Write(Settings s)
     {
-        saved = s;
         try
         {
             Directory.CreateDirectory(Folder);
             var tmp = FilePath + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(s, Json));
-            if (File.Exists(FilePath)) File.Replace(tmp, FilePath, FilePath + ".bak"); else File.Move(tmp, FilePath);
+            if (File.Exists(FilePath)) File.Replace(tmp, FilePath, FilePath + ".bak"); else File.Move(tmp, FilePath); return true;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error("settings", e); App.Notice("Settings could not be saved. They last until Breakwater closes."); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error("settings", e); return false; }
     }
 }

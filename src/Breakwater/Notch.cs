@@ -1,0 +1,192 @@
+using System.Numerics;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using Panel_ = System.Windows.Controls.Panel;
+using Outline_ = System.Windows.Shapes.Path;
+namespace Breakwater;
+
+/// <summary>
+/// The one surface for what is going on: a cap on the top edge that grows into a page. The window never resizes; one outline cuts the picture,
+/// the shadow and the part that takes the pointer, and springs carry it from wherever it is, so it can be turned round halfway.
+/// </summary>
+sealed class Notch : IDisposable
+{
+    public const double Wide = 422, Window = 560, Strip = 125; const string Surface = "#030304";
+    public readonly Screen32 Screen; public readonly NotchState State = new(); public readonly Window Win; readonly double K; readonly Overlay glass; readonly GlassBody body; readonly Rect32 at;
+    readonly Canvas root = new(); readonly Grid ink = new(); readonly Outline_ fill = new() { Fill = Ui.B(Surface) }, light = new() { Opacity = 0, IsHitTestVisible = false };
+    readonly Border cover = new() { Width = 66, Height = 66, IsHitTestVisible = false, RenderTransformOrigin = new(0, 0) }, face = new() { IsHitTestVisible = false }, page = new() { RenderTransformOrigin = new(.5, 0) }; readonly TransformGroup flight = new(); readonly ScaleTransform size = new(); readonly TranslateTransform place = new(), slip = new(), drop = new(); readonly ScaleTransform grow = new();
+    readonly Button cap, bubble; readonly StackPanel card = new() { Width = Wide }; readonly StackPanel tabs = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Height = 40, Margin = new(0, 7, 0, 5) }; readonly Border line = new() { Height = 1, Margin = new(18, 0, 18, 0), Background = Ui.B("#ffffff1f") };
+    Spring w = new(88), h = new(28), x = new(0), float_ = new(0), open = new(0), second = new(0), fly = new(0), hue = new(0), turn = new(1); bool shown, disposed, moving, dead, painted; PageView? view; string built = "", capKey = "", bubbleKey = "", tabKey = ""; Act? first, other; Act[] rest = [];
+    readonly DispatcherTimer pulse = new() { Interval = TimeSpan.FromMilliseconds(70) }, beat = new() { Interval = TimeSpan.FromMilliseconds(250) }; nint before; Point? from; bool dragged; int lastWheel; string track = "";
+    /// <summary>A file dialog or a drag of ours is going on, which is not a reason to close.</summary>
+    public bool Busy;
+    static double T => Activity.Clock;
+    public bool Open => State.Open;
+
+    public Notch(Screen32 s, nint bar)
+    {
+        Screen = s; K = s.Scale; int cx = (s.Bounds.L + s.Bounds.R) / 2, half = (int)Math.Round(Window / 2 * K); at = new(cx - half, s.Bounds.T, cx + half, s.Bounds.T + (int)Math.Round(Math.Min(700, s.Bounds.H / K - 60) * K));
+        glass = new("Breakwater notch shadow", at with { B = at.B + (int)(60 * K) }); Native.SetWindowLongPtrW(glass.Hwnd, -8, bar);       // owned by the top bar, which Windows then always keeps below
+        body = new(false, K, (float)(33 * K)); body.Visual.RelativeSizeAdjustment = Vector2.One; glass.Root.Children.InsertAtTop(body.Visual);
+        Win = Ui.Clear("Breakwater notch", glass.Hwnd, false); AutomationProperties.SetName(Win, "Notch");
+        flight.Children.Add(size); flight.Children.Add(place); cover.RenderTransform = flight; face.RenderTransform = drop; page.RenderTransform = new TransformGroup { Children = { grow, slip } };
+        cap = Ui.Button(new Border(), "Notch", Press, null, 0, new(0)); bubble = Ui.Button(new Border(), "", Swap, null, 15, new(0)); bubble.Width = bubble.Height = NotchShape.Bubble; Ui.SetHover(cap, Brushes.Transparent); Ui.SetHover(bubble, Ui.B("#ffffff18"));
+        var grip = Ui.Button(new Border { Width = 44, Height = 4, CornerRadius = new(2), Background = Ui.B("#ffffff4d") }, "Close the notch", () => Shut(), null, 6, new(12, 5, 12, 7)); grip.HorizontalAlignment = HorizontalAlignment.Center; Ui.SetHover(grip, Brushes.Transparent);
+        KeyboardNavigation.SetDirectionalNavigation(tabs, KeyboardNavigationMode.Cycle); KeyboardNavigation.SetTabNavigation(tabs, KeyboardNavigationMode.Once); foreach (UIElement e in new UIElement[] { page, line, tabs, grip }) card.Children.Add(e); page.Margin = new(20, 21, 20, 10);
+        ink.Children.Add(fill); ink.Children.Add(light); root.Children.Add(ink); root.Children.Add(cap); root.Children.Add(face); root.Children.Add(card); root.Children.Add(cover); root.Children.Add(bubble); Canvas.SetLeft(card, (Window - Wide) / 2); Win.Content = root;
+        Win.MouseEnter += (_, _) => { State.Hover(T, true); pulse.Start(); }; Win.MouseLeave += (_, _) => { State.Hover(T, false); pulse.Start(); };
+        Win.PreviewMouseLeftButtonDown += (_, e) => { from = Inside(e.OriginalSource) ? null : e.GetPosition(root); dragged = false; }; Win.PreviewMouseMove += (_, e) => { if (from is { } f && e.LeftButton == MouseButtonState.Pressed && !dragged) Drag(e.GetPosition(root) - f); }; Win.PreviewMouseLeftButtonUp += (_, e) => { bool was = dragged; from = null; dragged = false; if (was) { e.Handled = true; cap.ReleaseMouseCapture(); } };
+        card.MouseLeftButtonUp += (_, _) => { if (!State.Pinned && Open) Go(State.Page); }; Win.MouseWheel += (_, e) => { if (Environment.TickCount - lastWheel < 260) return; lastWheel = Environment.TickCount; e.Handled = true; Cycle(-Math.Sign(e.Delta)); };
+        Win.Deactivated += (_, _) => { if (State.Pinned && !Busy) Shut(false); }; Win.PreviewKeyDown += Keys; Win.AllowDrop = true; Win.DragEnter += (_, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop) && !State.Pinned) { State.Show("bin", T, 6); Lay(); } }; Shelf.Accept(root);
+        card.SizeChanged += (_, _) => { if (Open) Win.Dispatcher.BeginInvoke(Lay); };       // a page that grew by itself
+        pulse.Tick += (_, _) => Pulse(); beat.Tick += (_, _) => { if (Open) view?.Tick?.Invoke(); else beat.Stop(); };
+        Win.Place(at); Restyle(); Activity.Changed += Heard; Desk.Changed += Refresh; Clips.Changed += Refresh; Shelf.Changed += Refresh; Weather.Changed += Refresh; Prayer.Changed += Refresh; Devices.Changed += Refresh; Panel.Switched += Yield; Store.Changed += Stored; Settle(); Heard();
+    }
+    public void Dispose()
+    {
+        if (disposed) return; disposed = true; Activity.Changed -= Heard; Desk.Changed -= Refresh; Clips.Changed -= Refresh; Shelf.Changed -= Refresh; Weather.Changed -= Refresh; Prayer.Changed -= Refresh; Devices.Changed -= Refresh; Panel.Switched -= Yield; Store.Changed -= Stored; pulse.Stop(); beat.Stop(); view?.Gone?.Invoke(); Win.Close(); glass.Dispose();
+    }
+    void Stored() { if ((Store.Touched & (Touch.Notch | Touch.Lens | Touch.Other | Touch.Player)) != 0) { Refresh(); Lay(); } }
+    public void Restyle() { body.Bare(); fill.Stroke = Comfort.HighContrast ? Brushes.White : null; fill.Fill = Ui.B(Comfort.HighContrast ? "#000000" : Surface); Lay(); }
+
+    // ------------------------------------------------------------ what it shows
+    NotchMode Mode => Store.Now.NotchMode;
+    bool Split => other != null && !State.Open && first != null;
+    void Heard() { (first, other, rest) = Activity.Acts.See(T, Scenes.Private); if (Activity.Acts.Next < double.PositiveInfinity) pulse.Start(); Refresh(); Lay(); }
+    void Pulse()
+    {
+        bool hold = Busy || Mouse.Captured is Thumb or Slider or TextBox || Win.IsKeyboardFocusWithin && Keyboard.FocusedElement is TextBox || view?.Holds?.Invoke() == true;
+        if (State.Tick(T, Store.Now.NotchHover && !dead && Panel.Active == null, hold, Front)) { if (State.Peek) Build(); Lay(); }
+        if (Activity.Acts.Next <= T) Heard(); if (!State.Moving && Activity.Acts.Next == double.PositiveInfinity) pulse.Stop();
+    }
+    /// <summary>The page behind what is in front now.</summary>
+    string Front => first?.Page is { } p && Pages.Has(p) ? p : Store.Now.NotchPages[0];
+    void Press() { if (dragged) return; Go(Front); }
+    public void Go(string id, string? behind = null) { if (id == "spaces") { Shut(false); SpacesPanel.For(Screen).Launch(); return; } bool was = State.Pinned; if (!was) { before = Native.GetForegroundWindow(); Panel.CloseActive(false); } State.Click(id, behind); if (!was) { Native.SetForegroundWindow(Win.Handle()); Win.Activate(); } Build(); Lay(); if (!was) Win.Dispatcher.BeginInvoke(() => (tabs.Children.OfType<Button>().FirstOrDefault(b => (string)b.Tag == Pages.Tab(State.Page)) ?? tabs.Children.OfType<Button>().LastOrDefault())?.Focus(), DispatcherPriority.Loaded); }
+    public void Toggle() { if (Open) Shut(); else Go(Front); }
+    public void Shut(bool giveBack = true) { if (!Open) return; bool ours = Native.GetForegroundWindow() == Win.Handle(); State.Close(); Lay(); if (giveBack && ours && before != 0 && Native.IsWindow(before) && !Native.IsIconic(before)) Native.SetForegroundWindow(before); }
+    /// <summary>A panel took over: one thing at a time.</summary>
+    void Yield() { if (Panel.Active is { } p && p.On(Screen)) Shut(false); }
+    /// <summary>An event asks to be shown. Returns why it was not.</summary>
+    public string? Arrive(string id) { if (!shown) return "full screen or locked"; if (Mode == NotchMode.Invisible) return "the notch is set to invisible"; if (Panel.Active is StartPanel or SearchPanel) return "Start or search is in use"; if (Tour.Running) return "the tour is running"; if (!State.Show(id, T, 4.8)) return "the notch is in use"; Build(); Lay(); pulse.Start(); return null; }
+    void Swap() { if (other?.Rank is Rank.Focus or Rank.Music && first?.Rank is Rank.Focus or Rank.Music) { Activity.Acts.Chosen = other.Id; Heard(); } else if (other != null) Go(other.Page); }
+    void Cycle(int by)
+    {
+        if (!Open) { if (other != null) Swap(); return; } var all = Store.Now.NotchPages; int i = Array.IndexOf(all, Pages.Tab(State.Page)); var to = all[((i < 0 ? 0 : i + by) % all.Length + all.Length) % all.Length]; Go(to);
+    }
+    bool Inside(object source) { for (var o = source as DependencyObject; o != null && o != root; o = o is System.Windows.Media.Visual ? VisualTreeHelper.GetParent(o) : LogicalTreeHelper.GetParent(o)) if (o != cap && o is ButtonBase or Slider or TextBoxBase or ComboBox or ScrollBar or Stage) return true; return false; }
+    void Drag(System.Windows.Vector d) { if (Math.Abs(d.X) >= 32 && Math.Abs(d.X) > Math.Abs(d.Y)) { dragged = true; Cycle(-Math.Sign(d.X)); } else if (d.Y >= 24 && !State.Pinned) { dragged = true; Go(Open ? State.Page : Front); } else if (d.Y <= -24 && Open) { dragged = true; Shut(); } }
+    void Keys(object s, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape) { e.Handled = true; if (State.Behind != null) { State.Back(); Build(); Lay(); } else Shut(); }
+        else if (e.Key == Key.System && e.SystemKey == Key.Down) { e.Handled = true; Toggle(); }
+    }
+
+    /// <summary>Something the page may show has changed. It is rebuilt only when its shape is different, and never while someone types in it.</summary>
+    public void Refresh() { if (disposed || !Open) return; if (view?.Key?.Invoke() is { } k && k != built || built == "") { if (!(Win.IsKeyboardFocusWithin && Keyboard.FocusedElement is TextBox)) Build(true); } else view?.Tick?.Invoke(); }
+    public void Rebuild() => Build(true);
+    void Build(bool same = false)
+    {
+        var had = same && Win.IsKeyboardFocusWithin && Keyboard.FocusedElement is DependencyObject o ? AutomationProperties.GetName(o) : null; view?.Gone?.Invoke(); view = Pages.Make(State.Page, this); built = view.Key?.Invoke() ?? "-"; page.Child = view.View; if (!same) { turn.Snap(0); turn.Target = 1; } view.Tick?.Invoke(); Tabs(); beat.Start();
+        if (!string.IsNullOrEmpty(had)) Win.Dispatcher.BeginInvoke(() => Named(page, had)?.Focus(), DispatcherPriority.Loaded);
+    }
+    static UIElement? Named(DependencyObject o, string name) { if (o is UIElement { Focusable: true, IsVisible: true } u && AutomationProperties.GetName(u) == name) return u; for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) if (Named(VisualTreeHelper.GetChild(o, i), name) is { } f) return f; return null; }
+    void Tabs()
+    {
+        var on = Pages.Tab(State.Page); var all = Store.Now.NotchPages; if (!all.Contains(on)) on = "more"; var key = string.Join(",", all) + on; if (key == tabKey) return; tabKey = key; bool had = tabs.IsKeyboardFocusWithin; tabs.Children.Clear();
+        foreach (var id in all.Append("more")) { var i = Ui.Icon(Pages.Icon(id), 19); i.Opacity = id == on ? 1 : .72; var b = Ui.Button(i, Pages.Name(id) + (id == on ? ", selected" : ""), () => Go(id), id == on ? "#ffffff1c" : null, 19, new(0)); b.Tag = id; b.Width = 56; b.Height = 40; b.Margin = new(all.Length == 5 ? 5 : 9, 0, all.Length == 5 ? 5 : 9, 0); b.ToolTip = new ToolTip { Content = Pages.Name(id), Background = Ui.B("#202024"), Foreground = Brushes.White, BorderBrush = Ui.B("#ffffff30") }; tabs.Children.Add(b); if (had && id == on) b.Focus(); }
+    }
+
+    // ------------------------------------------------------------ the compact face
+    static readonly string[] bars = [".4", ".75", "1", ".55", ".85", ".35", ".7", ".5"];
+    static UIElement Wave(Color tone, bool playing)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Height = 16, VerticalAlignment = VerticalAlignment.Center }; int i = 0; foreach (var b in bars) { double v = double.Parse(b, System.Globalization.CultureInfo.InvariantCulture); var s = new ScaleTransform(1, playing ? v : .2); var bar = new Border { Width = 2.4, Height = 15, CornerRadius = new(1.2), Background = new SolidColorBrush(tone), Margin = new(1.3, 0, 1.3, 0), RenderTransform = s, RenderTransformOrigin = new(.5, .5) }; row.Children.Add(bar); if (playing && !Comfort.Still && !Comfort.Saver) { var a = new DoubleAnimation(v, .22 + (v * 7 % 1) * .35, TimeSpan.FromMilliseconds(420 + i * 67)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() }; Timeline.SetDesiredFrameRate(a, 24); s.BeginAnimation(ScaleTransform.ScaleYProperty, a); } i++; }
+        return row;
+    }
+    public static UIElement Waves(Track t) => Wave(t.Pale, t.Playing);
+    /// <summary>What the cap says, how wide that is, and the words for someone who cannot see it.</summary>
+    (UIElement? view, double width, string key, string say) Cap()
+    {
+        UIElement Ends(FrameworkElement l, UIElement r) { l.HorizontalAlignment = HorizontalAlignment.Left; return Ui.Sides(l, r, new(11, 0, 13, 0)); } TextBlock Word(string s, double size = 12.5) => Ui.Text(s, size, 600);
+        switch (first?.Rank)
+        {
+            case Rank.Music when Media.Now is { } t: return (Ends(new Border { Width = 22 }, Wave(t.Pale, t.Playing)), 166, $"m{t.Playing}{t.Pale}", $"{(t.Playing ? "Playing" : "Paused")}: {t.Title}, {t.Artist}");
+            case Rank.Focus: return (Ends(Ui.Icon("timer", 17, Ui.B("#ffbe6b")), Time()), 166, "f", "Focus, " + ControlPanel.Clock(Focus.Left) + " left");
+            case Rank.Device when Activity.Card is { } d: return (Ends(Ui.Icon(DevicesPanel.Glyph(d.Kind), 18), Trim(Word(d.Name), 190)), Math.Clamp(74 + Measure(d.Name), 166, 270), "d" + d.Key + d.Name, d.Name + ", " + d.Presence);
+            case Rank.Level when Activity.Level is { } v: { var bar = new Border { Width = 92, Height = 4, CornerRadius = new(2), Background = Ui.B("#ffffff2e"), Child = new Border { HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new(2), Background = Brushes.White, Width = 92 * (v.Value ?? 0) } }; return (Ends(Ui.Icon(v.Icon, 17), v.Value == null ? Word(v.Text) : bar), v.Value == null ? 200 : 166, $"l{v.Icon}{v.Value:0.000}{v.Text}", v.Value is { } n ? $"{v.Text} {n:P0}" : v.Text); }
+            case Rank.Mic: return (Ends(Ui.Icon("mic", 17, Ui.B("#ff9f5a")), Trim(Word(Activity.MicApp ?? ""), 120)), 176, "c" + Activity.MicApp, Activity.MicApp + " is using the microphone");
+            case { } when Activity.Message is { } m: { var s = m.Text; return (Ends(Ui.Icon(m.Icon, 17), Trim(Word(s), 230)), Math.Clamp(72 + Measure(s), 166, 310), "n" + s, s + ". " + m.Detail); }
+            default: return (null, Mode == NotchMode.Invisible ? 2 : 88, "", "Notch");
+        }
+        static double Measure(string s) { var t = Ui.Text(s, 12.5, 600); t.Measure(new(1000, 50)); return t.DesiredSize.Width; } static TextBlock Trim(TextBlock t, double w) { t.MaxWidth = w; return t; }
+        static TextBlock Time() { var t = Ui.Text(ControlPanel.Clock(Focus.Left), 13, 600); t.Foreground = Ui.B("#ffbe6b"); System.Windows.Documents.Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular); t.Tag = "time"; return t; }
+    }
+    void Lay()
+    {
+        if (disposed || !shown) return; var (v, width, key, say) = Cap(); bool on = State.Open, dual = Split, busy = first?.Rank is >= Rank.Transfer; double floats = Mode == NotchMode.Island || Mode == NotchMode.Adaptive && !on && (dual || busy) ? 1 : 0;
+        if (key != capKey) { capKey = key; face.Child = v; if (v != null) { face.BeginAnimation(UIElement.OpacityProperty, null); } } else if (key == "f" && Find(face.Child) is { } time) time.Text = ControlPanel.Clock(Focus.Left);
+        AutomationProperties.SetName(cap, say); AutomationProperties.SetItemStatus(cap, on ? "Expanded" : "Collapsed"); if (Media.Now is { } t) { if (track != t.Title + t.Art?.GetHashCode()) { track = t.Title + t.Art?.GetHashCode(); cover.Background = t.Art == null ? Ui.B("#ffffff18") : new ImageBrush(t.Art) { Stretch = Stretch.UniformToFill }; cover.Child = t.Art == null ? Ui.Icon("song", 30) : null; light.Fill = new RadialGradientBrush(Color.FromArgb(120, t.Tone.R, t.Tone.G, t.Tone.B), Color.FromArgb(0, t.Tone.R, t.Tone.G, t.Tone.B)) { Center = new(.3, .1), GradientOrigin = new(.3, .1), RadiusX = .75, RadiusY = .8 }; } }
+        if (on) { card.InvalidateMeasure(); card.Measure(new(Wide, double.PositiveInfinity)); w.Target = Math.Min(Wide, Screen.Bounds.W / K - 24); h.Target = Math.Min(Math.Ceiling(card.DesiredSize.Height), (at.H) / K - 14); } else { w.Target = width; h.Target = v != null || Mode != NotchMode.Notch && Mode != NotchMode.Invisible ? 32 : Mode == NotchMode.Invisible ? 2 : 28; }
+        x.Target = dual ? NotchShape.Shift : 0; second.Target = dual ? 1 : 0; float_.Target = floats; open.Target = on ? 1 : 0; fly.Target = on && State.Page == "music" && Media.Now != null && !Scenes.Private ? 1 : 0; hue.Target = fly.Target == 1 && Store.Now.AlbumColour ? 1 : 0;
+        if (dual) { var icon = other!.Rank switch { Rank.Focus => "timer", Rank.Music => "song", Rank.Mic => "mic", Rank.Device => "phones", Rank.Level => "sound", _ => "bell" }; if (bubbleKey != icon + other.Id) { bubbleKey = icon + other.Id; bubble.Content = Ui.Icon(icon, 16, other.Rank == Rank.Focus ? Ui.B("#ffbe6b") : null); AutomationProperties.SetName(bubble, other.Rank switch { Rank.Focus => "Show the focus timer", Rank.Music => "Show the music", _ => "Show what else is going on" }); } }
+        if (App.Shell?.DockOn(Screen) is { } dock) dock.Visit = State.Pinned && State.Page == "today" && Store.Now.NotchVisits && !Scenes.Quiet && !Comfort.Still ? new(at.L + (int)((Window / 2 + w.Target / 2 + 40) * K), at.T + (int)(h.Target * K)) : null;
+        bubble.IsEnabled = dual; cap.IsEnabled = !on; card.IsHitTestVisible = on; card.IsEnabled = on; if (new[] { w, h, x, float_, open, second, fly, hue, turn }.All(p => p.Settled) && !moving && painted) return; painted = moving = true; Region(true); Frame.Run(Step);
+    }
+    static TextBlock? Find(object? o) => o is DockPanel d ? d.Children.OfType<TextBlock>().FirstOrDefault(t => (string?)t.Tag == "time") : null;
+
+    bool Step(double dt, double now)
+    {
+        if (disposed || !shown) return false; bool still = Comfort.Still; double q = still ? 200 : 1; bool m = w.Step(dt, 16.5 * q, still ? 1 : .86, .05) | h.Step(dt, 15.8 * q, still ? 1 : .88, .05) | x.Step(dt, 15 * q, 1, .02) | float_.Step(dt, 15 * q, 1, .002) | open.Step(dt, (open.Target > 0 ? 13 : 26) * (still ? 4 : 1), 1, .002) | second.Step(dt, 13.5 * q, still ? 1 : .8, .002) | fly.Step(dt, 17 * q, still ? 1 : .92, .001) | hue.Step(dt, 6 * q, 1, .003) | turn.Step(dt, 17 * q, 1, .002);
+        Paint(); if (m) return true; if (moving) { moving = false; Region(false); } if (!Open && view != null && open.Settled) { view.Gone?.Invoke(); view = null; built = ""; page.Child = null; beat.Stop(); } return false;
+    }
+    void Paint()
+    {
+        double c = Window / 2 + x.X, f = M.Clamp(float_.X), o = M.Clamp(open.X), top = f * M.Mix(4, 7, o), W = Math.Max(2, w.X), H = Math.Max(2, h.X), rad = M.Mix(M.Mix(18, 32, o), M.Mix(22, 32, o), f), sh = Mode == NotchMode.Invisible && W < 60 ? 0 : Math.Min(14, H / 2); double snap(double v) => moving ? v : Math.Round(v * K) / K; W = snap(W / 2) * 2; H = snap(H); top = snap(top); c = snap(c);
+        var pieces = new List<Vector2[]> { NotchShape.Outline(c, top, W, H, sh, rad, 1 - f) }; double b = M.Clamp(second.X, 0, 1.2);
+        if (b > .02)
+        {
+            double bx = Window / 2 + M.Mix(x.X + W / 2 - NotchShape.Bubble / 2, NotchShape.BubbleAt(W), b), d = NotchShape.Bubble * M.Mix(.7, 1, M.Clamp(b)), by = Math.Max(NotchShape.BubbleTop, top) + (NotchShape.Bubble - d) / 2; pieces.Add(Shapes.RoundRect((float)(bx - d / 2), (float)by, (float)d, (float)d, (float)d / 2));
+            double neck = 18 * M.Clamp(1 - b * 1.25), a = c + W / 2 - 6, e = bx; if (neck > .6 && e > a + 1) pieces.Add(Shapes.RoundRect((float)a, (float)(by + d / 2 - neck / 2), (float)(e - a), (float)neck, (float)Math.Min(neck / 2, (e - a) / 2)));
+            Canvas.SetLeft(bubble, bx - NotchShape.Bubble / 2); Canvas.SetTop(bubble, by); bubble.Opacity = M.Clamp(b * 1.6 - .6);
+        }
+        bubble.Visibility = b > .02 ? Visibility.Visible : Visibility.Collapsed;
+        var g = new StreamGeometry { FillRule = FillRule.Nonzero }; using (var to = g.Open()) foreach (var p in pieces) { to.BeginFigure(new(p[0].X, p[0].Y), true, true); to.PolyLineTo([.. p.Skip(1).Select(v => new Point(v.X, v.Y))], false, false); } g.Freeze(); fill.Data = g; light.Data = g; light.Opacity = hue.X * .85;
+        body.SetPaths([.. pieces.Select(p => p.Select(v => v * (float)K).ToArray())]); double l = c - W / 2; body.Shadow(l * K, (top - (1 - f) * 20) * K, W * K, (H + (1 - f) * 20) * K, M.Clamp(o * .9 + f * .35));
+        var cut = new RectangleGeometry(new(l - (Window - Wide) / 2, 0, W, H), Math.Min(rad, H / 2), Math.Min(rad, H / 2)); cut.Freeze(); Canvas.SetTop(card, top); card.Clip = cut; card.Opacity = M.Clamp((o - .28) / .6); card.Visibility = o > .01 ? Visibility.Visible : Visibility.Hidden;
+        double t = turn.X; page.Opacity = M.Mix(.12, 1, t); grow.ScaleX = grow.ScaleY = Comfort.Still ? 1 : M.Mix(.975, 1, t); slip.Y = Comfort.Still ? 0 : -6 * (1 - t);
+        cap.Width = W; cap.Height = Math.Min(H, 34); Canvas.SetLeft(cap, l); Canvas.SetTop(cap, top); cap.Visibility = o < .5 ? Visibility.Visible : Visibility.Hidden; face.Width = w.Target > 400 ? Math.Min(W, 200) : w.Target; face.Height = 32; Canvas.SetLeft(face, c - face.Width / 2); Canvas.SetTop(face, top); face.Opacity = M.Clamp(1 - o * 3.4); drop.Y = Comfort.Still ? 0 : o * 5;
+        double z = M.Clamp(fly.X, 0, 1.05), px = l + M.Mix(11, 20, z), py = M.Mix(top + 5, top + 21, z), s = M.Mix(22, 66, z) / 66; bool song = first?.Rank == Rank.Music; size.ScaleX = size.ScaleY = s; place.X = px; place.Y = py; cover.CornerRadius = new(M.Mix(6.5, 15, z) / Math.Max(s, .1)); cover.Opacity = song ? Math.Max(z, 1 - o * 3.4) : M.Clamp(z * 1.4 - .3); cover.Visibility = cover.Opacity > .01 ? Visibility.Visible : Visibility.Hidden;
+    }
+    /// <summary>The part of the window that is there for the pointer. While it moves that is the larger of both ends, at rest exactly the outline.</summary>
+    void Region(bool wide)
+    {
+        nint r;
+        if (wide) { double W = Math.Max(w.X, w.Target) + 90, H = Math.Max(h.X, h.Target) + 14; r = Native.CreateRectRgn((int)((Window - W) / 2 * K), 0, (int)((Window + W) / 2 * K), (int)(H * K)); }
+        else
+        {
+            nint Of(IEnumerable<Vector2> p) { var a = p.Select(v => new Point32((int)Math.Round(v.X * K), (int)Math.Round(v.Y * K))).ToArray(); return Native.CreatePolygonRgn(a, a.Length, 2); }
+            double top = float_.X * (Open ? 7 : 4), sh = Mode == NotchMode.Invisible && w.X < 60 ? 0 : Math.Min(14, h.X / 2); r = w.X < 4 ? Native.CreateRectRgn(0, 0, 0, 0) : Of(NotchShape.Outline(Window / 2 + x.X, top, w.X + 1, h.X + 1, sh, Open ? 32 : 18, 1 - float_.X)); if (second.X > .5) { var b = Of(Shapes.RoundRect((float)(Window / 2 + NotchShape.BubbleAt(w.X) - 15), (float)Math.Max(NotchShape.BubbleTop, top) - .5f, 30, 30, 15)); Native.CombineRgn(r, r, b, 2); Native.DeleteObject(b); }
+        }
+        Native.SetWindowRgn(Win.Handle(), r, true);       // Windows owns the region from here
+    }
+    /// <summary>Off a screen that is given over to a full-screen app, and off all of them while the PC is locked.</summary>
+    public void Settle()
+    {
+        dead = Desktop.Fullscreen.Contains(Screen.Handle) || App.Locked; if (dead == !shown && !disposed) return; shown = !dead; if (dead) { State.Close(); open.Snap(0); fly.Snap(0); second.Snap(0); view?.Gone?.Invoke(); view = null; page.Child = null; built = ""; pulse.Stop(); beat.Stop(); Win.Hide(); glass.Show(false); return; }
+        glass.Show(true); Win.Show(); Win.Place(at); Native.SetWindowPos(Win.Handle(), -1, 0, 0, 0, 0, Native.NoActivate | Native.NoMove | Native.NoSize); w.Snap(88); h.Snap(2); Heard();
+    }
+    /// <summary>The pointer rests on the edge where an invisible notch would be.</summary>
+    public bool Waits(Point32 p) => shown && !Open && Mode == NotchMode.Invisible && Math.Abs(p.X - (Screen.Bounds.L + Screen.Bounds.R) / 2) < Strip / 2 * K && p.Y >= Screen.Bounds.T && p.Y <= Screen.Bounds.T + 1;
+    public void Peek() { State.Show(Front, T, 2.5); Build(); Lay(); pulse.Start(); }
+    public Rect32 Area => new((int)(at.L + (Window / 2 - w.Target / 2) * K), at.T, (int)(at.L + (Window / 2 + w.Target / 2) * K), (int)(at.T + h.Target * K));
+}
+
+/// <summary>One page: what is on it, what to bring up to date in place, and what makes it a different page.</summary>
+record PageView(UIElement View, Action? Tick = null, Func<string>? Key = null, Action? Gone = null, Func<bool>? Holds = null);

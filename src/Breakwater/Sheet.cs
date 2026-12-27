@@ -105,19 +105,32 @@ abstract class Panel(string title, Screen32 screen, double width, double radius,
     protected readonly Screen32 Screen = screen; protected double Width = width;
     /// <summary>True while a system dialog of ours is in front, which is not a reason to close.</summary>
     protected bool Busy; bool wired;
+    /// <summary>The panel this one was opened from, which Escape returns to as it was.</summary>
+    public Panel? Behind { get; private set; }
+    string? spot;
+    public bool On(Screen32 s) => s.Handle == Screen.Handle;
     protected abstract UIElement Build();
     /// <summary>Left edge in DIPs inside the monitor.</summary>
     protected virtual double Left(double w) => w - Width - 12;
-    protected virtual double Top(double h) => 37;
+    protected virtual double Top(double h) => 46;
     protected virtual double Bottom => 12;
 
     public static T Get<T>(Screen32 s, Func<Screen32, T> make) where T : Panel { if (!made.TryGetValue((typeof(T), s.Handle), out var p)) made[(typeof(T), s.Handle)] = p = make(s); return (T)p; }
     public static void DropAll() { CloseActive(false); foreach (var p in made.Values) p.Dispose(); made.Clear(); }
     public static void RestyleAll() { foreach (var p in made.Values) p.Restyle(); }
     public void Toggle() { if (Active == this) CloseActive(); else Launch(); }
-    public void Launch(bool focus = true)
+    public void Launch(bool focus = true, Panel? behind = null)
     {
-        if (!wired) { wired = true; Win.Deactivated += (_, _) => { if (Active == this && !Busy) CloseActive(false); }; Win.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; if (!Escape()) CloseActive(); } }; }
+        if (behind != null && Active == behind) behind.spot = Keyboard.FocusedElement is DependencyObject o ? AutomationProperties.GetName(o) : null; Behind = behind; Fresh(); Go(focus);
+    }
+    /// <summary>One step back, if this panel came from another.</summary>
+    protected bool Back() { if (Behind is not { } p) return false; Behind = null; p.Go(true); p.Win.Dispatcher.BeginInvoke(() => { if (p.spot != null && Active == p && Named(p.Win, p.spot) is { } e) { e.Focus(); Keyboard.Focus(e); } }, DispatcherPriority.Loaded); return true; }
+    static UIElement? Named(DependencyObject o, string name) { if (o is UIElement { Focusable: true, IsVisible: true } u && AutomationProperties.GetName(u) == name) return u; for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) if (Named(VisualTreeHelper.GetChild(o, i), name) is { } f) return f; return null; }
+    /// <summary>Opened anew, not returned to.</summary>
+    protected virtual void Fresh() { }
+    void Go(bool focus)
+    {
+        if (!wired) { wired = true; Win.Deactivated += (_, _) => { if (Active == this && !Busy) CloseActive(false); }; Win.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; if (!Escape() && !Back()) CloseActive(); } }; }
         var old = Active; if (old == null || before == 0) before = Desktop.LastApp;
         if (old != this) { Active = this; old?.Dismiss(); old?.Closed(); }
         Rebuild(); Reveal(focus); if (focus) FocusFirst(); Switched?.Invoke();
@@ -127,7 +140,7 @@ abstract class Panel(string title, Screen32 screen, double width, double radius,
     protected virtual void Closed() { }
     public void Rebuild()
     {
-        double W = Screen.Bounds.W / K, H = Screen.Bounds.H / K, top = Top(H), most = H - top - Bottom; var had = Win.IsKeyboardFocusWithin;
+        double W = Screen.Bounds.W / K, H = Screen.Bounds.H / K, top = Top(H), most = top < 0 ? H + top - 44 : H - top - Bottom; var had = Win.IsKeyboardFocusWithin;
         double tall = Fill(Build(), Math.Min(Width, W * .96), most), wide = Math.Min(Width, W * .96), left = M.Clamp(Left(W), 6, Math.Max(6, W - wide - 6));
         Place(Math.Round(Screen.Bounds.L + left * K), Math.Round(Screen.Bounds.T + (top < 0 ? H + top - tall : top) * K), Math.Round(wide * K), Math.Round(tall * K)); if (had) Win.Focus();
     }

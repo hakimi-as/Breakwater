@@ -193,7 +193,7 @@ static unsafe class Compose
         }
     }
     /// <summary>After sleep or a driver reset, forget the device so the next upload opens a new one.</summary>
-    public static void DropDevice() => graphics = null;
+    public static void DropDevice() { Tally.Hit("dropdevice"); graphics = null; }
 
     static CompositionEffectFactory? saturate;
     public static CompositionBrush LiveBackdrop()

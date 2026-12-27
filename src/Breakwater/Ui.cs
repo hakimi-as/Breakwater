@@ -39,6 +39,15 @@ static class Ui
         ["settings"] = "M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2",
         ["tray"] = "M3 8l3-5h12l3 5v12H3zM3 12h5l2 3h4l2-3h5", ["file"] = "M5 3h10l4 4v14H5zM14 3v6h5m-10 4h6m-6 4h4", ["close"] = "M6 6l12 12m0-12L6 18", ["dock"] = "M5 19h14M12 3v12m-5-5 5 5 5-5",
         ["phones"] = "M3 15v-3a9 9 0 0 1 18 0v3M3 13h4v8H5q-2 0-2-2zM21 13h-4v8h2q2 0 2-2z", ["bell"] = "M3 17h18l-2-3V9a7 7 0 0 0-14 0v5zm7 3q2 3 4 0", ["power"] = "M12 2v10M6 5a9 9 0 1 0 12 0", ["mic"] = "M9 5a3 3 0 1 1 6 0v7a3 3 0 1 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v4",
+        ["sleep"] = "M20.7 14A9.1 9.1 0 0 1 10 3.3a9 9 0 1 0 10.7 10.7Z", ["hibernate"] = "M3 8h5l-5 7h5M10 4h5l-5 7h5M11 15v3h10V9h-3M9 21h10", ["restart"] = "M4 10a8.25 8.25 0 1 1 2.15 8.1M4 4v6h6", ["lock"] = "M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14v3",
+        ["out"] = "M10 3H5q-2 0-2 2v14q0 2 2 2h5M9 12h12M16 7l5 5-5 5", ["switch"] = "M4 20c0-3 2-5 6-5s6 2 6 5M14 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 6h5m-2-2 2 2-2 2M22 12h-5l2-2m-2 2 2 2", ["up"] = "m6 15 6-6 6 6", ["right"] = "m9 6 6 6-6 6",
+        ["down"] = "m6 9 6 6 6-6", ["desk"] = "M3 5h18v14H3zM10 5v14M3 10h7", ["stack"] = "M3 7h7l2 2h9v11H3zM5 4h6l2 2h6", ["stop"] = "M6 6h12v12H6z",
+        ["cast"] = "M8 15H3V4h18v11h-5M7 21l5-6 5 6z", ["call"] = "M4 4l4-1 3 5-2 3c1 2 2 3 4 4l3-2 5 3-1 4c-6 4-20-10-16-16Z", ["timer"] = "M9 2h6M12 2v3M19 7l2-2M12 9v5l3 1M20 13.5A8 8 0 1 1 4 13.5a8 8 0 1 1 16 0Z", ["get"] = "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
+        ["shot"] = "M3 8V4h5m8 0h5v4m0 8v4h-5M8 20H3v-4M7 9h10v6H7z", ["cloud"] = "M7 18h11a4 4 0 1 0-.5-8A6 6 0 0 0 6 10a4 4 0 0 0 1 8", ["usb"] = "M9 3h6v6H9zM7 9h10v12H7zM12 15v3", ["copy"] = "M8 8h12v13H8zM5 16H3V3h12v2",
+        ["dots"] = "M4 12h.1m7.8 0h.1m7.8 0h.1", ["game"] = "M7 6h10c5 0 7 14 3 13l-5-4H9l-5 4C0 19 2 6 7 6ZM7 9v4m-2-2h4m6-1h.1m2.9 2h.1", ["mouse"] = "M5 9a7 7 0 1 1 14 0v6a7 7 0 0 1-14 0ZM12 6v4", ["key"] = "M2 5h20v14H2zM6 9h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M7 14h10",
+        ["tune"] = "M3 7h3m6 0h9M9 4a3 3 0 1 0 .1 0M3 17h9m6 0h3m-6-3a3 3 0 1 0 .1 0", ["date"] = "M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2Zm2-3v5m10-5v5M3 10h18M8 15h.1m4 0h.1m4 0h.1", ["lyrics"] = "M5 4h14q2 0 2 2v10q0 2-2 2h-8l-5 4v-4H5q-2 0-2-2V6q0-2 2-2ZM7 9h10M7 13h6", ["note"] = "M5 3h14q2 0 2 2v10l-6 6H5q-2 0-2-2V5q0-2 2-2ZM14 21v-7h7M7 8h10M7 12h4",
+        ["song"] = "M9 18V6l11-3v13M9 18a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0m11-2a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0", ["box"] = "M3 8h18v11q0 2-2 2H5q-2 0-2-2ZM3 8l3-5h12l3 5M9 12h6", ["scan"] = "M3 8V4h5m8 0h5v4M3 16v4h5m8 0h5v-4M6 12h12M7 9h8M7 15h6", ["calc"] = "M4 3h16v18H4zM8 7h8M8 12h.1m3.9 0h.1m4 0h.1M8 16h.1m3.9 0h.1m4 0h.1",
+        ["back"] = "M19 12H5m6-6-6 6 6 6", ["pin"] = "M9 3h6v6l4 5H5l4-5zM12 14v7", ["ring"] = "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0",
         ["check"] = "M5 13l4 4L19 7", ["plus"] = "M12 5v14M5 12h14",
     };
     public static FrameworkElement Icon(string name, double size = 17, Brush? brush = null)
@@ -110,7 +119,7 @@ static class Ui
     public static Border Line(Thickness? m = null) => new() { Height = 1, Background = B("#ffffff1c"), Margin = m ?? new(0, 12, 0, 10) };
     public static TextBlock Note(string s) { var t = Text(s, 11, 400, .72); t.TextWrapping = TextWrapping.Wrap; t.Margin = new(3, 12, 3, 0); t.LineHeight = 16; return t; }
     public static Image Picture(ImageSource? src, double size) { var i = new Image { Source = src, Width = size, Height = size, IsHitTestVisible = false }; RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); return i; }
-    public static Image AppIcon(string target, double size) { var i = Picture(null, size); _ = Fill(); return i; async Task Fill() => i.Source = await Catalog.Icon(target); }
+    public static Image AppIcon(string target, double size, bool small = false) { var i = Picture(null, size); _ = Fill(); return i; async Task Fill() => i.Source = small ? await Catalog.Small(target) : await Catalog.Icon(target); }
     public static Border Cover(ImageSource? src, double size, double round) => new() { Width = size, Height = size, CornerRadius = new(round), Background = src == null ? B("#ffffff18") : new ImageBrush(src) { Stretch = Stretch.UniformToFill }, Child = src == null ? Icon("music", size * .45) : null };
 
     /// <summary>Draws an element to pixels for the compositor.</summary>

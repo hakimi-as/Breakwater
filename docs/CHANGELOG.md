@@ -1,5 +1,19 @@
 # Changes
 
+## 10.0.0 Eclipse
+
+- Start has pinned, all and recent apps, your account and a power menu.
+- The top bar has menus, status icons and a notch with music, tasks, weather, prayer times, files, devices, a timer, notes, clips and tools.
+- The dock can float, keep its own space, hide when a window is maximized, or always hide.
+- Devices are matched by their Windows identity, and Settings, Devices shows why a card did or did not appear.
+- Presentation scene.
+
+Fixed:
+- Dragging a settings slider no longer rebuilds the dock and bar or moves your windows.
+- Maximized windows keep the right space after the dock's size or hiding changes.
+
+Settings from version 8 are read as they are. The first start keeps a copy as `settings.json.v8`.
+
 ## 8.0.0 Tide
 
 First native Windows version: glass dock, top bar, Start, search, Control Center, audio devices, workspaces with Rewind, calendar, focus timer, mini player, file shelf and settings. Links to Pebblewick and Volt when builds with the link are running.

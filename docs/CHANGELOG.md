@@ -1,5 +1,12 @@
 # Changes
 
+## 10.0.1
+
+- Notepad and other packaged apps no longer appear twice in the dock. Their windows join the pinned icon.
+- A settings or notes file that cannot be read is kept as a `.damaged` file, and Breakwater says so. Before, the second save erased it.
+- Low cards and notices no longer show a faint box below them.
+- System.Management updated to 10.0.16.
+
 ## 10.0.0 Eclipse
 
 - Start has pinned, all and recent apps, your account and a power menu.

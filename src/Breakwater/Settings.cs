@@ -159,8 +159,12 @@ static class Store
             int from = (JsonNode.Parse(text) as JsonObject)?["Version"]?.GetValue<int>() ?? 0; if (s != null && from is > 0 and < Settings.Current && !File.Exists(FilePath + ".v" + from)) File.Copy(path, FilePath + ".v" + from);     // the way back to an older Breakwater
             return s;
         }
-        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException or InvalidOperationException) { Log.Error("settings", e); return null; }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException or InvalidOperationException) { Log.Error("settings", e); if (e is JsonException or InvalidOperationException) Spare(path); return null; }
     }
+    /// <summary>Something could not be read at this start, and was put aside.</summary>
+    public static bool Damaged { get; private set; }
+    /// <summary>Keeps an unreadable file, before the next save writes over it.</summary>
+    public static void Spare(string path) { Damaged = true; try { File.Copy(path, path + ".damaged", true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error("spare", e); } }
     public static Settings? Parse(string text) => JsonSerializer.Deserialize<Settings>(text, Json)?.Clean();
 
     /// <summary>Shows a change without keeping it. The newest values are drawn on the next frame, however many came in between.</summary>

@@ -46,7 +46,7 @@ Bluetooth, Wi-Fi, microphone, brightness, volume and the current track. Each con
 
 <img src="docs/pictures/start.jpg" width="360" alt="Start panel with pinned apps, file shelf and scenes">
 
-Pinned apps, all apps, recent files, a shelf for files you are working with, and your account. The power button offers lock, sleep, sign out, restart and shut down. Search never runs a power action, and the ones that close your work ask first. Search covers apps, settings, devices and desktop actions.
+Pinned apps, all apps, recent apps, a shelf for files you are working with, and your account. The power button offers lock, sleep, sign out, restart and shut down. Search never runs a power action, and the ones that close your work ask first. Search covers apps, settings, devices and desktop actions.
 
 <img src="docs/pictures/search.jpg" width="640" alt="Search showing Paint and Paint 3D">
 
@@ -76,7 +76,7 @@ There is also a calendar, a list of your audio devices, and shortcuts into Windo
 
 You need 64-bit Windows 11. The packaged app needs nothing else installed, and no administrator rights.
 
-1. Get `Breakwater-Eclipse-10.0.0-portable.zip`. It is not stored in this repository; [build it](#build-it-yourself) with `sh tools/package.sh`.
+1. Get `Breakwater-Eclipse-10.0.1-portable.zip`. It is not stored in this repository; [build it](#build-it-yourself) with `sh tools/package.sh`.
 2. Unzip it.
 3. Run `Breakwater.exe` to try it, or install it for your account:
 
@@ -135,7 +135,7 @@ Settings and the error log are in `%LOCALAPPDATA%\Breakwater`. The log never hol
 - **Tested on one PC:** a single 1920×1080 display at 125%, 144 Hz. More displays, other scaling and high contrast are untested.
 - **Headsets:** arrival cards were tested with simulated events, not with a real headset.
 - **Not tried live:** switching Wi-Fi and Bluetooth, brightness, per-app volume, and the real sleep, restart, shut down and sign out.
-- **Smoothness:** 95% of frames while sweeping the dock arrive within 13.9 ms. That is enough for 60 Hz but short of the 144 Hz target of 6.9 ms.
+- **Smoothness:** on a quiet PC, 95% of frames while sweeping the dock arrive within 7.0 ms, which matches a 144 Hz screen. When other programs are busy it can fall to 14 to 28 ms.
 - **Not available:** phone calls, download progress, other apps' notifications and translation. Nothing on this PC supplies them to Breakwater, so it does not pretend to have them.
 - **Changing the default speaker** opens Windows Settings.
 - **AirPods animation:** none is included. Only genuine footage you supply is played.

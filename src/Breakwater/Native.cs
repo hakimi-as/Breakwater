@@ -104,15 +104,16 @@ static class Native
     public static string Class(nint h) { var s = new StringBuilder(256); GetClassNameW(h, s, 256); return s.ToString(); }
     public static Rect32 FrameRect(nint h) => DwmGetWindowAttribute(h, 9, out Rect32 r, 16) == 0 ? r : GetWindowRect(h, out r) ? r : default;
 
-    /// <summary>Path and creation time of a process; both are needed to know a recycled pid from the real one.</summary>
-    public static (string? path, long created) Process(uint pid)
+    [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern int GetApplicationUserModelId(nint process, ref int n, StringBuilder s);
+    /// <summary>Path and creation time of a process; both are needed to know a recycled pid from the real one. App is set for packaged programs only.</summary>
+    public static (string? path, long created, string? app) Process(uint pid)
     {
         var p = OpenProcess(0x1000, false, pid);
-        if (p == 0) return (null, 0);
+        if (p == 0) return (null, 0, null);
         try
         {
-            var s = new StringBuilder(1024); int n = s.Capacity;
-            return (QueryFullProcessImageNameW(p, 0, s, ref n) ? s.ToString() : null, GetProcessTimes(p, out var c, out _, out _, out _) ? c : 0);
+            var s = new StringBuilder(1024); int n = s.Capacity; var a = new StringBuilder(256); int m = a.Capacity;
+            return (QueryFullProcessImageNameW(p, 0, s, ref n) ? s.ToString() : null, GetProcessTimes(p, out var c, out _, out _, out _) ? c : 0, GetApplicationUserModelId(p, ref m, a) == 0 ? a.ToString() : null);
         }
         finally { CloseHandle(p); }
     }

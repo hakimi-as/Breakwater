@@ -19,7 +19,7 @@ static class Desk
 {
     static string FilePath => Path.Combine(Store.Folder, "desk.json"); static DeskData? now;
     public static DeskData Now => now ??= Load(); public static event Action? Changed;
-    static DeskData Load() { foreach (var p in new[] { FilePath, FilePath + ".bak" }) try { if (File.Exists(p) && JsonSerializer.Deserialize<DeskData>(File.ReadAllText(p)) is { } d) return d with { Note = d.Note ?? "", Tasks = [.. (d.Tasks ?? []).Where(t => t is { Id: not null, Text: not null })], Pinned = d.Pinned ?? [] }; } catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { Log.Error("desk", e); } return new(); }
+    static DeskData Load() { foreach (var p in new[] { FilePath, FilePath + ".bak" }) try { if (File.Exists(p) && JsonSerializer.Deserialize<DeskData>(File.ReadAllText(p)) is { } d) return d with { Note = d.Note ?? "", Tasks = [.. (d.Tasks ?? []).Where(t => t is { Id: not null, Text: not null })], Pinned = d.Pinned ?? [] }; } catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { Log.Error("desk", e); if (e is JsonException) Store.Spare(p); } return new(); }
     public static void Reload() => now = null;
     public static bool Set(Func<DeskData, DeskData> f)
     {

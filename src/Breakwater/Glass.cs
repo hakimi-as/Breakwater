@@ -147,12 +147,21 @@ sealed class GlassBody
     public void SetWave(Vector2[] body, Vector2[] line) { wave.Path = Shapes.Path(true, body); crest.Path = Shapes.Path(false, line); }
 
     // ---- contact shadow: computed once per radius, stretched as a nine-grid, hollow so the glass never darkens itself
-    /// <summary>small: for surfaces too low to hold the full fall-off, whose corners would otherwise be squeezed past their edge.</summary>
-    public void SetShadow(float radius, bool small = false)
+    (double dy, double blur, double alpha)[] Layers => dock ? [(5, 15, .333), (1, 3, .4)] : [(20, 58, .333), (4, 10, .2)];
+    readonly Dictionary<double, CompositionBrush> soft = []; float round; double worn = -1;
+    public void SetShadow(float radius) { round = radius; soft.Clear(); worn = -1; Wear(double.MaxValue); }
+    /// <summary>The corner and the fixed margin inside it. A surface too low for the full fall-off gets a smaller margin: the hole would otherwise be taller than the surface and show below it.</summary>
+    public static (double radius, double inside) Margin(double low, double radius, double fall) => low >= 2 * Math.Ceiling(radius + fall) ? (radius, Math.Ceiling(radius + fall)) : low >= 2 * Math.Ceiling(radius) ? (radius, Math.Ceiling(radius)) : Math.Max(1, Math.Floor(low / 8) * 4) is var r ? (r, r) : default;
+    void Wear(double low)
     {
-        Tally.Hit("shadow"); var layers = dock ? new[] { (5.0, 15.0, .333), (1.0, 3.0, .4) } : [(20.0, 58.0, .333), (4.0, 10.0, .2)];
-        double reach = layers.Max(l => l.Item1 + l.Item2) * k; double r = radius;
-        shadowPad = (int)Math.Ceiling(reach); int inset = shadowPad + (int)Math.Ceiling(r + (small ? 0 : layers.Max(l => l.Item2) * k)), n = inset * 2 + 3;
+        var (r, inside) = Margin(low, round, Layers.Max(l => l.blur) * k); double key = r * 1000 + inside; if (key == worn) return; worn = key;
+        if (!soft.TryGetValue(key, out var b)) soft[key] = b = Cut(r, (int)inside); shadow.Brush = b;
+    }
+    CompositionBrush Cut(double r, int inside)
+    {
+        Tally.Hit("shadow"); var layers = Layers;
+        double reach = layers.Max(l => l.dy + l.blur) * k;
+        shadowPad = (int)Math.Ceiling(reach); int inset = shadowPad + inside, n = inset * 2 + 3;
         var px = new byte[n * n * 4]; double a = shadowPad, b = n - shadowPad;
         double Sd(double x, double y) { double hx = (b - a) / 2, q = Math.Abs(x - n / 2.0) - hx + r, w = Math.Abs(y - n / 2.0) - hx + r; return Math.Sqrt(Math.Pow(Math.Max(q, 0), 2) + Math.Pow(Math.Max(w, 0), 2)) + Math.Min(Math.Max(q, w), 0) - r; }
         for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
@@ -163,11 +172,11 @@ sealed class GlassBody
             }
         var brush = C.CreateNineGridBrush();
         brush.Source = Compose.Brush(BitmapSource.Create(n, n, 96, 96, PixelFormats.Pbgra32, null, px, n * 4));
-        brush.SetInsets(inset); shadow.Brush = brush;
+        brush.SetInsets(inset); return brush;
     }
     public void Shadow(double x, double y, double w, double h, double opacity)
     {
-        shadow.Offset = new((float)(x - shadowPad), (float)(y - shadowPad), 0);
+        if (opacity > .01) Wear(Math.Min(w, h)); shadow.Offset = new((float)(x - shadowPad), (float)(y - shadowPad), 0);
         shadow.Size = new((float)(w + 2 * shadowPad), (float)(h + 2 * shadowPad)); shadow.Opacity = (float)opacity;
     }
 }

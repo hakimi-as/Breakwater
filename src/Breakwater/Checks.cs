@@ -67,6 +67,17 @@ static partial class SelfTest
         var (due, after) = Desk.Due([t with { Due = at.AddHours(-3) }, t with { Id = "z", Due = at.AddHours(1) }], at); Is(due.Length == 1 && Desk.Due(after, at.AddMinutes(1)).due.Length == 0, "P01 a reminder missed during sleep is told once"); Is(Scenes.All.Length == 7, "P07 seven scenes");
         var word = Ui.Text("Harbour 42", 40, 600); word.Margin = new(30); var pic = Ui.Render(new System.Windows.Controls.Border { Background = System.Windows.Media.Brushes.Black, Child = word }, 1); var ocr = Task.Run(() => Reader.Read(pic)); if (ocr.Wait(8000) && !(ocr.Result.error ?? "").Contains("language")) Is(ocr.Result.text?.Contains("Harbour") == true, "P04 Windows reads text in a picture: " + ocr.Result); Is(Reader.Read(null).Result.error != null, "P04 no picture is said");
     }
+    /// <summary>A file that cannot be read is put aside before anything is written over it.</summary>
+    static void Damage() => Apart(path =>
+    {
+        var desk = Path.Combine(Store.Folder, "desk.json"); File.WriteAllText(path, "{\"broken\":"); File.WriteAllText(desk, "{\"Note\":\"half");
+        Store.Load(); Desk.Reload(); _ = Desk.Now; for (int i = 0; i < 3; i++) { double g = 3 + i; Store.Set(s => s with { Gap = g }); Desk.Set(d => d with { Note = "n" + g }); }
+        Is(File.Exists(path + ".damaged") && File.ReadAllText(path + ".damaged") == "{\"broken\":", "damaged settings are still there after several saves");
+        Is(File.Exists(desk + ".damaged") && File.ReadAllText(desk + ".damaged") == "{\"Note\":\"half", "damaged notes are still there after several saves"); Desk.Reload();
+        Is(Native.Process((uint)Environment.ProcessId) is { path: not null, created: > 0 }, "a program that is not a package is still recognised");
+        bool fits = true; for (double low = 8; low < 500; low++) foreach (double r in new[] { 14, 22.5, 41 }) foreach (double fall in new[] { 18.75, 72.5 }) fits &= 2 * GlassBody.Margin(low, r, fall).inside <= low; Is(fits, "the hole in a shadow is never taller than its glass");
+        AppWindow w = new(1, 1, 1, @"C:\WindowsApps\Notepad_11\Notepad.exe", "Pack!App", "t", false, false, 0); Is(Desktop.Matches(w, new("Notepad", "x", null, "Pack!App"), _ => true) && !Desktop.Matches(w, new("Other", "y", w.Exe, "Pack!Other"), _ => true), "a packaged window joins its own pin, not another app of the package");
+    });
     static void Edges()
     {
         var s = Store.Parse("""{"Version":8,"AutoHide":false,"ReserveSpace":true}""")!; Is(s is { RailEdge: Edge.Keep, DockEdge: Edge.Keep, AutoHide: null, ReserveSpace: null }, "F06 a kept strip stays kept after the update");

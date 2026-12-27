@@ -137,7 +137,7 @@ static class Desktop
 {
     static readonly Native.WinEvent hook = OnEvent; static readonly List<nint> hooks = [];
     static readonly DispatcherTimer soon = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(70) };
-    static readonly Dictionary<uint, (string? path, long created)> procs = []; static readonly Dictionary<nint, (uint pid, string? id)> ids = [];
+    static readonly Dictionary<uint, (string? path, long created, string? app)> procs = []; static readonly Dictionary<nint, (uint pid, string? id)> ids = [];
     /// <summary>In z-order, frontmost first.</summary>
     public static AppWindow[] Windows { get; private set; } = [];
     public static nint Front { get; private set; }
@@ -212,7 +212,7 @@ static class Desktop
         if (pid == me || shellClasses.Contains(Native.Class(h))) return null;
         var title = Native.Title(h); if (title.Length == 0) return null;
         if (!procs.TryGetValue(pid, out var p)) procs[pid] = p = Native.Process(pid);
-        if (!ids.TryGetValue(h, out var id) || id.pid != pid) ids[h] = id = (pid, AppIdOf(h));
+        if (!ids.TryGetValue(h, out var id) || id.pid != pid) ids[h] = id = (pid, AppIdOf(h) ?? p.app);                    // Notepad and other packaged programs name themselves only on the process
         return new(h, pid, p.created, p.path, id.id, title, Native.IsIconic(h), Native.IsZoomed(h), Native.MonitorFromWindow(h, 2));
     }
 

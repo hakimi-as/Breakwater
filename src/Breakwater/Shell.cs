@@ -55,7 +55,7 @@ sealed class App : Application
         if (Store.Now.HideTaskbar) Taskbar.Hide();
         Desk.Start(); Shell = new(); Activity.Start(); Brightness.Start(Native.Screens()[0].Handle);
         Microsoft.Win32.SystemEvents.SessionSwitch += (_, e) => { bool on = e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock; if (on || e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock) Ui.BeginInvoke(() => { Locked = on; Shell?.Notches(); }); }; Keys(); Store.Changed += Keys;
-        tray = new(messages.Handle);
+        tray = new(messages.Handle); if (Store.Damaged) Notice("A settings or notes file could not be read. It was kept as a .damaged file in Breakwater's folder.");
         Focus.Finished += () => Bridge.Event("focus.finished");
         if (args.Contains("--probe")) Probe.Run(); if (args.Contains("--drag")) Probe.Drag();
         if (args.Contains("--safe")) SettingsWindow.Open();

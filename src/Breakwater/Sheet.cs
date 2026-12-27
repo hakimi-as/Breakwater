@@ -118,7 +118,8 @@ abstract class Panel(string title, Screen32 screen, double width, double radius,
     public static T Get<T>(Screen32 s, Func<Screen32, T> make) where T : Panel { if (!made.TryGetValue((typeof(T), s.Handle), out var p)) made[(typeof(T), s.Handle)] = p = make(s); return (T)p; }
     public static void DropAll() { CloseActive(false); foreach (var p in made.Values) p.Dispose(); made.Clear(); }
     public static void RestyleAll() { foreach (var p in made.Values) p.Restyle(); }
-    public void Toggle() { if (Active == this) CloseActive(); else Launch(); }
+    /// <summary>The press on the button that opened a panel already takes the panel out of front, which closes it. The click that follows must not open it again.</summary>
+    public void Toggle() { if (Active == this) CloseActive(); else if (left != this || Environment.TickCount64 - leftAt > 400) Launch(); left = null; } static Panel? left; static long leftAt;
     public void Launch(bool focus = true, Panel? behind = null)
     {
         if (behind != null && Active == behind) behind.spot = Keyboard.FocusedElement is DependencyObject o ? AutomationProperties.GetName(o) : null; Behind = behind; Fresh(); Go(focus);
@@ -130,7 +131,7 @@ abstract class Panel(string title, Screen32 screen, double width, double radius,
     protected virtual void Fresh() { }
     void Go(bool focus)
     {
-        if (!wired) { wired = true; Win.Deactivated += (_, _) => { if (Active == this && !Busy) CloseActive(false); }; Win.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; if (!Escape() && !Back()) CloseActive(); } }; }
+        if (!wired) { wired = true; Win.Deactivated += (_, _) => { if (Active == this && !Busy) { CloseActive(false); (left, leftAt) = (this, Environment.TickCount64); } }; Win.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; if (!Escape() && !Back()) CloseActive(); } }; }
         var old = Active; if (old == null || before == 0) before = Desktop.LastApp;
         if (old != this) { Active = this; old?.Dismiss(); old?.Closed(); }
         Rebuild(); Reveal(focus); if (focus) FocusFirst(); Switched?.Invoke();

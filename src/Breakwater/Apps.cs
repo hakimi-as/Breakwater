@@ -119,9 +119,10 @@ static class Catalog
     }
 
     /// <summary>Launches through the shell. Returns a reason when Windows refuses.</summary>
-    public static async Task<string?> Launch(string target)
+    public static async Task<string?> Launch(string target, bool admin = false)
     {
-        try { await Task.Run(() => Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose()); return null; }
+        try { await Task.Run(() => Process.Start(new ProcessStartInfo(target) { UseShellExecute = true, Verb = admin ? "runas" : "" })?.Dispose()); return null; }
+        catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223) { return null; }       // the user said no when Windows asked
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or InvalidOperationException) { return e.Message; }
     }
     public static async void OpenSettings(string page)

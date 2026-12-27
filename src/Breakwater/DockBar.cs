@@ -98,8 +98,8 @@ sealed class DockBar : IDisposable
     public double StartX { get { int n = Math.Max(2, tiles.Count); double wide = u * (.36 + 1.30 * n + .52) + extra.Target; return (glassWin.Bounds.L - screen.Bounds.L) / k + (w - wide) / 2 + .83 * u; } }
     /// <summary>From the bottom of the monitor to a small gap above the shelf.</summary>
     public double Clear => (screen.Bounds.B - glassWin.Bounds.B) / k + gap + dh + 15;
-    /// <summary>Start, or something opened from it, is up over this dock.</summary>
-    bool Hosting => Panel.Active is { } p && p.On(screen) && (p is StartPanel || p.Behind is StartPanel);
+    /// <summary>Start, something opened from it, or the Windows options are up over this dock.</summary>
+    bool Hosting => Panel.Active is { } p && p.On(screen) && (p is StartPanel or OptionsPanel || p.Behind is StartPanel);
     void OnPanel() { if (tiles.FirstOrDefault()?.Key is Opener o) o.Expanded = Hosting; if (Hosting) { leave.Stop(); Tuck(false); } else if (!leave.IsEnabled) Settle(); }
     public Rect32 Bounds => glassWin.Bounds;
     double Foot => gap + 11;
@@ -363,7 +363,7 @@ sealed class DockBar : IDisposable
     public async void Click(Tile t)
     {
         var front = Desktop.LastApp; bool another = Keyboard.Modifiers == ModifierKeys.Shift; if (Panel.Active is Fan) Panel.CloseActive();
-        if (t.Pin.Target == Catalog.Start) { StartPanel.For(screen).Toggle(); return; }
+        if (t.Pin.Target == Catalog.Start) { OptionsPanel.For(screen).Toggle(); return; }
         if (t.Pin.Target == Catalog.Boat) { Bounce(t); SettingsWindow.Open(); return; }
         if (t.Windows.Length == 0 || another)
         {
@@ -384,7 +384,7 @@ sealed class DockBar : IDisposable
     public void Bounce(Tile t) { if (!Store.Now.Bounce || Comfort.Still) return; Frame.Run(Go); Wake(); bool Go(double d, double now) { t.Bounce = now; return false; } }
     public Tile? Find(string target) => tiles.FirstOrDefault(t => t.Pin.Target == target);
     public IReadOnlyList<Tile> Tiles => tiles;
-    void OpenFan(Tile t, bool keep) { if (t.Pin.Target == Catalog.Start) { if (keep) Click(t); return; } if (t.Pin.Target == Catalog.Bin) { if (keep) _ = Catalog.Launch(Catalog.Bin); return; } dwell.Stop(); Fan.Show(this, t, keep); }
+    void OpenFan(Tile t, bool keep) { if (t.Pin.Target == Catalog.Start) { if (keep) StartPanel.For(screen).Toggle(); return; } if (t.Pin.Target == Catalog.Bin) { if (keep) _ = Catalog.Launch(Catalog.Bin); return; } dwell.Stop(); Fan.Show(this, t, keep); }
     public void TakeFocus() { Tuck(false); Native.SetForegroundWindow(input.Handle()); tiles.FirstOrDefault()?.Key.Focus(); Keyboard.Focus(tiles.FirstOrDefault()?.Key); }
     void FocusLeave() { focus = null; Keyboard.ClearFocus(); if (Desktop.LastApp != 0) Native.SetForegroundWindow(Desktop.LastApp); dirty = true; Wake(); }
     /// <summary>Lets the tour move the lens without touching the real pointer.</summary>

@@ -83,6 +83,8 @@ sealed class StartPanel : Panel
     void Page(int i) { page = i; sub = ""; trouble = null; Rebuild(); }
     /// <summary>Where a search result for power leads: the right item, lit, and nothing more.</summary>
     public void Point(PowerAct a) { bool down = KeyDown_; Launch(); if (a == PowerAct.Lock) { flow.Open(Layer.Start, null, down); locked.Focus(); Keyboard.Focus(locked); } else { opener = PowerFlow.In(Layer.Account).Contains(a) ? account : power; flow.Open(opener == account ? Layer.Account : Layer.Power, a, down); } }
+    /// <summary>Chosen in the Windows options. What ends the session still asks here first.</summary>
+    public void Pick(PowerAct a) { bool down = KeyDown_; Point(a); _ = flow.Choose(a, down); }
     public void PointMenu() { bool down = KeyDown_; Launch(); opener = power; flow.Open(Layer.Power, null, down); }
     protected override void FocusFirst() { Win.MoveFocus(new(FocusNavigationDirection.First)); }
     protected override void Closed() { menu = null; flow.Reset(); }

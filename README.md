@@ -57,6 +57,8 @@ Bluetooth, Wi-Fi, microphone, brightness, volume and the current track. Each con
 
 ### Start and search
 
+Click the Windows logo on the dock for the options Windows 11 keeps behind Win+X. Right-click it for Start.
+
 <img src="docs/pictures/start.jpg" width="360" alt="Start panel with pinned apps, file shelf and scenes">
 
 Pinned apps, all apps, recent apps, groups of your own, a shelf for files you are working with, and your account. The power button offers lock, sleep, sign out, restart and shut down. Search never runs a power action, and the ones that close your work ask first. Search covers apps, settings, devices and desktop actions.

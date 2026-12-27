@@ -26,7 +26,8 @@ sealed class MenuPanel : Panel
     };
     static Item Flip(string icon, string name, bool on, Func<Settings, Settings> f) => new(icon, name, () => Store.Set(f), on ? "On" : "Off");
     /// <summary>What Win+D does, asked of Explorer itself.</summary>
-    static void Desk_() { try { var t = Type.GetTypeFromProgID("Shell.Application")!; t.InvokeMember("ToggleDesktop", BindingFlags.InvokeMethod, null, Activator.CreateInstance(t), null); } catch (Exception e) when (e is TargetInvocationException or System.Runtime.InteropServices.COMException or ArgumentNullException) { App.Notice("Windows did not show the desktop."); } }
+    public static void Desk_() { if (!Explorer("ToggleDesktop")) App.Notice("Windows did not show the desktop."); }
+    public static bool Explorer(string verb) { try { var t = Type.GetTypeFromProgID("Shell.Application")!; t.InvokeMember(verb, BindingFlags.InvokeMethod, null, Activator.CreateInstance(t), null); return true; } catch (Exception e) when (e is TargetInvocationException or System.Runtime.InteropServices.COMException or ArgumentNullException) { return false; } }
     protected override UIElement Build()
     {
         var body = new StackPanel(); foreach (var i in Of(Id))
@@ -34,5 +35,54 @@ sealed class MenuPanel : Panel
             var name = Ui.Text(i.Name, 13); UIElement row = i.State == null ? Ui.Row(11, Ui.Icon(i.Icon, 16), name) : Ui.Sides(Ui.Row(11, Ui.Icon(i.Icon, 16), name), Ui.Text(i.State, 11.5, 400, .62)); var b = Ui.Button(row, i.Name + (i.State == null ? "" : ", " + i.State), () => { CloseActive(); i.Go(); }, null, 11, new(10, 0, 11, 0)); b.Height = 36; b.HorizontalContentAlignment = HorizontalAlignment.Stretch; body.Children.Add(b);
         }
         KeyboardNavigation.SetDirectionalNavigation(body, KeyboardNavigationMode.Cycle); AutomationProperties.SetName(body, Id + " menu"); return new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+    }
+}
+
+/// <summary>What Windows 11 offers on its own Start button, in the same order. Each opens the Windows tool itself; only the end of the session goes through Breakwater's power menu, which asks first.</summary>
+sealed class OptionsPanel : Panel
+{
+    public static OptionsPanel For(Screen32 s) => Get(s, x => new OptionsPanel(x));
+    OptionsPanel(Screen32 s) : base("Windows options", s, 268, 17, new(7)) { Origin = new(.12f, 1); Rise = 10; }
+    DockBar? Dock => App.Shell?.DockOn(Screen);
+    protected override double Left(double w) => M.Clamp((Dock?.StartX ?? w / 2) - 34, 8, Math.Max(8, w - Width - 8));
+    protected override double Top(double h) => -(Dock?.Clear ?? 90);
+    protected override void FocusFirst() => Win.MoveFocus(new(FocusNavigationDirection.First));
+    /// <summary>A null name is a line between groups. target: a program or Windows page. admin: Windows asks for permission.</summary>
+    bool ending; protected override void Fresh() => ending = false;
+    protected override bool Escape() { if (!ending) return false; End(false); return true; }
+    void End(bool on) { ending = on; Rebuild(); FocusFirst(); }
+    /// <summary>The second list, as in Windows.</summary>
+    public static PowerAct[] Ends(Func<PowerAct, bool> offered) => [.. new[] { PowerAct.SignOut, PowerAct.Sleep, PowerAct.Hibernate, PowerAct.ShutDown, PowerAct.Restart }.Where(a => a is not (PowerAct.Sleep or PowerAct.Hibernate) || offered(a))];
+    public record Option(string? Name, string Target = "", bool Admin = false);
+    public static Option[] List(bool terminal, bool laptop)
+    {
+        string shell = terminal ? "Terminal" : "Windows PowerShell", run = terminal ? "wt.exe" : "powershell.exe"; Option line = new(null);
+        Option[] all = [new("Installed apps", "ms-settings:appsfeatures"), new("Mobility Center", "mblctr.exe"), new("Power Options", "ms-settings:powersleep"), new("Event Viewer", "eventvwr.msc"), new("System", "ms-settings:about"), new("Device Manager", "devmgmt.msc"), new("Network Connections", "ms-settings:network-status"), new("Disk Management", "diskmgmt.msc"), new("Computer Management", "compmgmt.msc"), new(shell, run), new(shell + " (Admin)", run, true),
+            line, new("Task Manager", "taskmgr.exe"), new("Settings", "ms-settings:"), new("File Explorer", "explorer.exe"), new("Search"), new("Run"), line, new("Shut down or sign out"), new("Desktop")];
+        return laptop ? all : [.. all.Where(o => o.Name != "Mobility Center")];
+    }
+    async void Do(Option o)
+    {
+        if (o.Name == "Shut down or sign out") { End(true); return; }
+        CloseActive(o.Target == "" && o.Name != "Run");
+        switch (o.Name)
+        {
+            case "Search": SearchPanel.For(Screen).Launch(); return;
+            case "Desktop": MenuPanel.Desk_(); return;
+            case "Run": if (!MenuPanel.Explorer("FileRun")) App.Notice("Windows did not open Run."); return;
+        }
+        if (await Catalog.Launch(o.Target, o.Admin) is { } why) App.Notice($"{Lang.S(o.Name!)} did not open. {why}");
+    }
+    protected override UIElement Build()
+    {
+        // Rows of 32 and lines of 8 come out in whole pixels at every scale, so no scroll bar shows for a fraction of one.
+        var body = new StackPanel(); void Add(object face, string name, Action go) { var b = Ui.Button(face, name, go, null, 9, new(12, 0, 11, 0)); b.Height = 32; b.HorizontalContentAlignment = HorizontalAlignment.Stretch; body.Children.Add(b); } void Line() => body.Children.Add(new Border { Height = 1, Background = Ui.B("#ffffff1c"), Margin = new(10, 3, 10, 4) });
+        if (ending) { Add(Ui.Row(9, Ui.Icon("back", 13), Ui.Text("Shut down or sign out", 13)), "Back", () => End(false)); Line(); foreach (var a in Ends(App.Power.Offered)) Add(Ui.Text(PowerFlow.Name(a), 13), PowerFlow.Name(a), () => StartPanel.For(Screen).Pick(a)); }
+        else foreach (var o in List(Catalog.Knows("Microsoft.WindowsTerminal_8wekyb3d8bbwe!App"), Battery.Percent != null))
+        {
+            if (o.Name == null) { Line(); continue; }
+            var name = Ui.Text(o.Name, 13); Add(o.Name == "Shut down or sign out" ? Ui.Sides(name, Ui.Icon("right", 13)) : name, o.Name, () => Do(o));
+        }
+        KeyboardNavigation.SetDirectionalNavigation(body, KeyboardNavigationMode.Cycle); AutomationProperties.SetName(body, "Windows options"); return new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
     }
 }

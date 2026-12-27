@@ -28,7 +28,7 @@ sealed class Player : Sheet
     public override void Dispose() { dock.Moved -= Follow; tick.Stop(); base.Dispose(); }
     bool Here => Store.Now.MiniPlayer && Media.Now != null;
     public bool Floating => floating;
-    bool Hidden_ => Desktop.Fullscreen.Contains(dock.Screen.Handle);
+    bool Hidden_ => Desktop.Taken(dock.Screen.Handle);
     public void Settle() => Update();
     public void Update()
     {

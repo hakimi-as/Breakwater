@@ -48,6 +48,8 @@ static class Ui
         ["tune"] = "M3 7h3m6 0h9M9 4a3 3 0 1 0 .1 0M3 17h9m6 0h3m-6-3a3 3 0 1 0 .1 0", ["date"] = "M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2Zm2-3v5m10-5v5M3 10h18M8 15h.1m4 0h.1m4 0h.1", ["lyrics"] = "M5 4h14q2 0 2 2v10q0 2-2 2h-8l-5 4v-4H5q-2 0-2-2V6q0-2 2-2ZM7 9h10M7 13h6", ["note"] = "M5 3h14q2 0 2 2v10l-6 6H5q-2 0-2-2V5q0-2 2-2ZM14 21v-7h7M7 8h10M7 12h4",
         ["song"] = "M9 18V6l11-3v13M9 18a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0m11-2a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0", ["box"] = "M3 8h18v11q0 2-2 2H5q-2 0-2-2ZM3 8l3-5h12l3 5M9 12h6", ["scan"] = "M3 8V4h5m8 0h5v4M3 16v4h5m8 0h5v-4M6 12h12M7 9h8M7 15h6", ["calc"] = "M4 3h16v18H4zM8 7h8M8 12h.1m3.9 0h.1m4 0h.1M8 16h.1m3.9 0h.1m4 0h.1",
         ["back"] = "M19 12H5m6-6-6 6 6 6", ["pin"] = "M9 3h6v6l4 5H5l4-5zM12 14v7", ["ring"] = "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0",
+        ["pop"] = "M13 3h8v8m0-8L10 14M9 5H4a1 1 0 0 0-1 1v14h15v-5", ["backin"] = "M21 5L10 16m0-8v8h8M4 4v16h16", ["shrink"] = "M10 4v6H4M14 20v-6h6M10 10 3 3M14 14l7 7", ["layout"] = "M3 4h8v9H3zM15 4h6v5h-6zM3 17h8v3H3zM15 13h6v7h-6z", ["phone"] = "M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2M10 18h4", ["cmd"] = "M9 9V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3Z",
+        ["chev"] = "m15 6-6 6 6 6", ["pen"] = "M4 15 16 3l5 5L9 20l-6 1zM14 6l4 4", ["clock"] = "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2", ["disc"] = "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0", ["grid"] = "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z", ["repeat"] = "M4 11V9a3 3 0 0 1 3-3h13m-3-3 3 3-3 3M20 13v2a3 3 0 0 1-3 3H4m3 3-3-3 3-3",
         ["check"] = "M5 13l4 4L19 7", ["plus"] = "M12 5v14M5 12h14",
     };
     public static FrameworkElement Icon(string name, double size = 17, Brush? brush = null)
@@ -60,12 +62,14 @@ static class Ui
     static void Bind(FrameworkElement e, DependencyProperty p, Brush? b) { if (b != null) e.SetValue(p, b); else e.SetBinding(p, new System.Windows.Data.Binding { Path = new(TextElement_Foreground), RelativeSource = new(System.Windows.Data.RelativeSourceMode.Self) }); }
     static readonly DependencyProperty TextElement_Foreground = System.Windows.Documents.TextElement.ForegroundProperty;
 
-    public static TextBlock Text(string s, double size = 13, int weight = 400, double opacity = 1) => new() { Text = s, FontSize = size, FontWeight = FontWeight.FromOpenTypeWeight(weight), Opacity = opacity, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+    /// <summary>Words that come from somewhere else, a song or a file: never translated.</summary>
+    public static TextBlock Data(string s, double size = 13, int weight = 400, double opacity = 1) { var t = Text("", size, weight, opacity); t.Text = s; return t; }
+    public static TextBlock Text(string s, double size = 13, int weight = 400, double opacity = 1) => new() { Text = Lang.S(s), FontSize = size, FontWeight = FontWeight.FromOpenTypeWeight(weight), Opacity = opacity, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
     public static Button Button(object content, string name, Action click, string? back = null, double round = 12, Thickness? pad = null)
     {
         var b = new Button { Content = content, Background = back == null ? Brushes.Transparent : B(back) };
         SetRound(b, new(round)); if (pad is { } p) b.Padding = p;
-        AutomationProperties.SetName(b, name); b.Click += (_, _) => click(); return b;
+        AutomationProperties.SetName(b, Lang.S(name)); b.Click += (_, _) => click(); return b;
     }
     /// <summary>A quiet filled button with centred text.</summary>
     public static Button Pill(string text, Action click, string? icon = null) { var b = Button(icon == null ? Text(text, 12) : Row(7, Icon(icon, 15), Text(text, 12)), text.TrimEnd(' ', '↗'), click, "#ffffff12", 12, new(6, 9, 6, 9)); b.BorderBrush = B("#ffffff12"); b.BorderThickness = new(1); return b; }

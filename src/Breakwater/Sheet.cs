@@ -14,7 +14,7 @@ namespace Breakwater;
 class Sheet : IDisposable
 {
     protected readonly Overlay Glass; public readonly GlassBody Body; public readonly Window Win; public readonly double K;
-    readonly double radius; readonly Grid stage = new(); readonly TranslateTransform slide = new(); readonly RectangleGeometry clip = new();
+    protected double Radius; readonly Grid stage = new(); readonly TranslateTransform slide = new(); readonly RectangleGeometry clip = new();
     protected readonly Border Host = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     public Spring Shown = new(0); Spring x, y, w, h; Rect32 winAt; bool visible, disposed; protected double OpenedAt = -1;
     /// <summary>Where it grows from, as a fraction of the card.</summary>
@@ -28,7 +28,7 @@ class Sheet : IDisposable
 
     public Sheet(string title, double scale, double radius, bool activates, Thickness pad)
     {
-        (K, this.radius) = (scale, radius);
+        (K, Radius) = (scale, radius);
         Glass = new(title + " glass", new(0, 0, 8, 8)); Body = new(false, scale, (float)(radius * scale)); Body.Visual.RelativeSizeAdjustment = Vector2.One; Glass.Root.Children.InsertAtTop(Body.Visual);
         Win = Ui.Clear(title, Glass.Hwnd, activates); AutomationProperties.SetName(Win, title);
         Host.Padding = pad; Host.RenderTransform = slide; stage.Children.Add(Host); stage.Clip = clip; Win.Content = stage;
@@ -87,11 +87,11 @@ class Sheet : IDisposable
     void Paint(double now)
     {
         double p = Shown.X, s = Comfort.Still ? 1 : .94 + .06 * p, ox = x.X + w.X * Origin.X, oy = y.X + h.X * Origin.Y, gx = Glass.Bounds.L, gy = Glass.Bounds.T;
-        double L = ox + (x.X - ox) * s - gx, T = oy + (y.X - oy) * s - gy + (Comfort.Still ? 0 : Rise * K * (1 - p)), W = w.X * s, H = h.X * s, r = Math.Min(radius * K, Math.Min(W, H) / 2);
+        double L = ox + (x.X - ox) * s - gx, T = oy + (y.X - oy) * s - gy + (Comfort.Still ? 0 : Rise * K * (1 - p)), W = w.X * s, H = h.X * s, r = Math.Min(Radius * K, Math.Min(W, H) / 2);
         if (Shown.Settled && x.Settled && y.Settled) { L = Math.Round(L); T = Math.Round(T); }
         Body.SetPath(Shapes.RoundRect((float)L + .5f, (float)T + .5f, (float)W - 1, (float)H - 1, (float)r)); Body.Shadow(L, T, W, H, 1); Body.Visual.Opacity = (float)M.Clamp(p * 2.4);
         Host.Opacity = M.Clamp((p - .18) / .6); slide.X = (x.X - winAt.L) / K; slide.Y = (y.X - winAt.T) / K + (Comfort.Still ? 0 : Rise * (1 - p));
-        clip.Rect = new((x.X - winAt.L) / K, (y.X - winAt.T) / K, w.X / K, h.X / K); clip.RadiusX = clip.RadiusY = Math.Min(radius, h.X / K / 2);
+        clip.Rect = new((x.X - winAt.L) / K, (y.X - winAt.T) / K, w.X / K, h.X / K); clip.RadiusX = clip.RadiusY = Math.Min(Radius, h.X / K / 2);
     }
     protected Vector ToGlass => new(-Glass.Bounds.L, -Glass.Bounds.T);
 }

@@ -4,7 +4,7 @@ A replacement for the Windows 11 taskbar: a glass dock, a top bar with a live no
 
 ![The dock over a harbour at night, with one icon enlarged and the glass rising around it](docs/pictures/dock.jpg)
 
-*Pictures show the real app; those below the notch section are from version 8. The background is art from Pebblewick, and the Wi-Fi name is painted out.*
+*Pictures show the real app; those below the notch section are from version 8, and some have changed since. The background is art from Pebblewick, and the Wi-Fi name is painted out.*
 
 - [What it does](#what-it-does)
 - [Install](#install)
@@ -30,11 +30,22 @@ To run Breakwater beside the taskbar instead, turn off **Replace the Windows tas
 
 ### The notch
 
-<img src="docs/pictures/notch-music.png" width="420" alt="The notch open on the music page"> <img src="docs/pictures/notch-today.png" width="420" alt="The notch open on Today, with weather, prayer times and tasks">
+<img src="docs/pictures/notch-home.png" width="560" alt="Home in the notch, with a song, weather, the next prayer and a focus timer">
 
-A black shape in the middle of the top bar shows what is going on: music, a running timer, a device that just connected, volume. Click it for pages: music, today, files, audio device, focus timer, notes, clips, tools and more. Choose and order the pages under **More**. It can also be an island, open only when needed, or stay out of sight.
+A black shape in the middle of the top bar shows what is going on: music, a running timer, a device that just connected, volume. Click it for **Home**. Six workspaces change the two middle tiles, and can follow the app in front. The row below leads to files, capture, alerts, Studio and everything else.
+
+<img src="docs/pictures/notch-vinyl.png" width="400" alt="Now playing as a vinyl record"> <img src="docs/pictures/notch-studio.png" width="400" alt="Studio, with light, widget glass and notch shape">
+
+- **Desktop widgets.** Pull a tile out of the notch, or pick one of 15 under **Edit your layout**. They sit under your windows. Drag one back onto the notch to return it.
+- **Now playing** as a cover, a record, a cassette or lyrics.
+- **Commands** such as `focus 25`, `volume 35` or `open Spotify`, here and in Search. None of them can switch off the PC.
+- **Capture** a region, a display, a window or a colour, draw on it and read its text. Breakwater leaves itself out of the picture.
+- **Game mode** clears one display and holds alerts until you finish. **Standby** is a full-screen clock.
+- **English and Malay** for the notch, widgets and Start.
 
 Weather, prayer times and exchange rates are off until you choose a place or press the button. Each shows its source.
+
+To get the version 10 notch back, turn off **Home with live widgets** in Settings, Home and widgets.
 
 ### Control Center
 
@@ -46,7 +57,7 @@ Bluetooth, Wi-Fi, microphone, brightness, volume and the current track. Each con
 
 <img src="docs/pictures/start.jpg" width="360" alt="Start panel with pinned apps, file shelf and scenes">
 
-Pinned apps, all apps, recent apps, a shelf for files you are working with, and your account. The power button offers lock, sleep, sign out, restart and shut down. Search never runs a power action, and the ones that close your work ask first. Search covers apps, settings, devices and desktop actions.
+Pinned apps, all apps, recent apps, groups of your own, a shelf for files you are working with, and your account. The power button offers lock, sleep, sign out, restart and shut down. Search never runs a power action, and the ones that close your work ask first. Search covers apps, settings, devices and desktop actions.
 
 <img src="docs/pictures/search.jpg" width="640" alt="Search showing Paint and Paint 3D">
 
@@ -76,7 +87,7 @@ There is also a calendar, a list of your audio devices, and shortcuts into Windo
 
 You need 64-bit Windows 11. The packaged app needs nothing else installed, and no administrator rights.
 
-1. Get `Breakwater-Eclipse-10.0.1-portable.zip`. It is not stored in this repository; [build it](#build-it-yourself) with `sh tools/package.sh`.
+1. Get `Breakwater-Eclipse-11.0.0-portable.zip`. It is not stored in this repository; [build it](#build-it-yourself) with `sh tools/package.sh`.
 2. Unzip it.
 3. Run `Breakwater.exe` to try it, or install it for your account:
 
@@ -92,7 +103,7 @@ To remove it, run `uninstall.ps1` from the same folder. Your settings stay unles
 | --- | --- |
 | Open settings | **Help**, Breakwater settings |
 | Change the glass | **View**, Glass finish |
-| Start or stop the focus timer | Click the notch, then the timer tab |
+| Start or stop the focus timer | Click the notch, then the play button on Focus |
 | Reach tray icons and notifications | Click the tray button in the top bar |
 | See the motion | **Help**, Play motion tour |
 | Close a panel | Press Esc |
@@ -136,12 +147,16 @@ Settings and the error log are in `%LOCALAPPDATA%\Breakwater`. The log never hol
 - **Headsets:** arrival cards were tested with simulated events, not with a real headset.
 - **Not tried live:** switching Wi-Fi and Bluetooth, brightness, per-app volume, and the real sleep, restart, shut down and sign out.
 - **Smoothness:** on a quiet PC, 95% of frames while sweeping the dock arrive within 7.0 ms, which matches a 144 Hz screen. When other programs are busy it can fall to 14 to 28 ms.
+- **Sharing with a phone (Drop) is off.** A phone's browser needs a certificate it trusts, which takes an app or a public address. The page says so and nothing listens on your network.
+- **Google and Outlook calendars** cannot be connected yet: Breakwater is not registered with either service.
+- **Malay** does not cover the Settings window and the top bar.
+- **Game mode** shows processor, graphics and memory use. Windows offers no frame rate or temperature.
 - **Not available:** phone calls, download progress, other apps' notifications and translation. Nothing on this PC supplies them to Breakwater, so it does not pretend to have them.
 - **Changing the default speaker** opens Windows Settings.
 - **AirPods animation:** none is included. Only genuine footage you supply is played.
 - **Glass** blurs what is behind it but does not bend it, which would need constant screen capture.
 
-What was and was not checked is listed row by row in [acceptance.csv](docs/evidence/acceptance.csv). Measurements are in [CAPABILITIES.md](docs/CAPABILITIES.md).
+What was and was not checked is listed row by row for [version 11](docs/evidence/v11-acceptance.csv) and [version 10](docs/evidence/acceptance.csv). Measurements are in [CAPABILITIES.md](docs/CAPABILITIES.md).
 
 ## Build it yourself
 

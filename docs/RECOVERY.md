@@ -15,3 +15,5 @@ Settings, layouts and the log are in `%LOCALAPPDATA%\Breakwater`. The log holds 
 If a settings or notes file cannot be read, Breakwater starts with the last good copy, or fresh if there is none, and keeps the unreadable file beside it with `.damaged` at the end.
 
 To go back to version 8: exit Breakwater, rename `settings.json.v8` to `settings.json` in that folder, and install the version 8 build.
+
+To go back to version 10: exit Breakwater, rename `settings.json.v10` to `settings.json` in that folder, and install the version 10 build. To keep version 11 with the old notch, turn off **Home with live widgets** in Settings, Home and widgets.

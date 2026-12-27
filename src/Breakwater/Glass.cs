@@ -90,7 +90,7 @@ sealed class GlassBody
         a.InsertKeyFrame(1, to); a.Duration = TimeSpan.FromSeconds(seconds); b.StartAnimation("Color", a);
     }
 
-    public void SetFinish(Finish f, double seconds = .52)
+    public void SetFinish(Finish f, double seconds = .52, float soft = 1)
     {
         var s = Store.Now;
         var c = Ui(dock ? f.Tint : f.Surface);
@@ -100,7 +100,7 @@ sealed class GlassBody
         Fade(tint, c, seconds);
         // The clear finishes let the sharp desktop through and keep the blur to the rim; the milky ones are blurred right across.
         back.Brush = opaque ? null : live;
-        back.Opacity = (float)(dock ? Math.Min(1, f.Blur * s.Clarity / 7) : 1);
+        back.Opacity = (float)(dock ? Math.Min(1, f.Blur * s.Clarity / 7) : soft);
         roll.Brush = opaque || !dock || back.Opacity >= .95f ? null : live2;
         roll.Opacity = .85f; roll.IsVisible = roll.Brush != null; back.IsVisible = !opaque;
         rim.ColorStops[0].Color = Comfort.HighContrast ? Ui("#ffffff") : dock ? Ui(f.Blur < 14 && Array.IndexOf(Finish.All, f) < 4 ? "#ffffffba" : f.Rim + "ba") : Ui("#ffffff50");

@@ -144,6 +144,8 @@ static class Desktop
     /// <summary>The last window in front that was not ours: what a dock click should be measured against.</summary>
     public static nint LastApp { get; private set; }
     public static HashSet<nint> Fullscreen { get; private set; } = [];
+    /// <summary>Given over to a full-screen app or to a game.</summary>
+    public static bool Taken(nint screen) => Fullscreen.Contains(screen) || Game.Here(screen);
     public static HashSet<nint> Maximized { get; private set; } = [];
     public static event Action? Changed;
     /// <summary>Apps used since Breakwater started. Kept in memory only, and not at all when Windows is told not to track them.</summary>

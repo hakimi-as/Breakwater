@@ -29,6 +29,8 @@ static class Bridge
     public static string Name => PipeName(System.Diagnostics.Process.GetCurrentProcess().SessionId, WindowsIdentity.GetCurrent().User!.Value);
     public static string PipeName(int session, string sid) => $"breakwater.tide.{session}.{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sid)))[..12]}";
 
+    /// <summary>Numbers only go up within one connection. A new connection starts from its own hello.</summary>
+    public static bool Newer(long number, long last) => number > last;
     public static void Start() => _ = Listen();
     public static void Stop() { stop.Cancel(); lock (peers) foreach (var p in peers) p.Stream.Dispose(); }
     static async Task Listen()
@@ -66,7 +68,7 @@ static class Bridge
                     if (p.App == "volt" && geometry != null) await Send(p, "dock.geometry", (JsonObject)geometry.DeepClone());   // the latest state, never old effects
                     _ = App.Ui.BeginInvoke(() => Changed?.Invoke()); continue;
                 }
-                if (number <= p.Seq) continue;                                             // stale
+                if (!Newer(number, p.Seq)) continue;                                           // stale
                 p.Seq = number; _ = App.Ui.BeginInvoke(() => Take(p.App, type, m));
             }
         }

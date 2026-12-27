@@ -47,6 +47,9 @@ static class Native
     [DllImport("gdi32")] public static extern int CombineRgn(nint to, nint a, nint b, int mode);
     [DllImport("gdi32")] public static extern bool DeleteObject(nint h);
     [DllImport("user32")] public static extern bool GetCursorPos(out Point32 p);
+    [DllImport("user32")] static extern uint GetMessagePos();
+    /// <summary>Where the pointer was when the message now being handled was sent. By now it may be further on.</summary>
+    public static Point32 Pressed() { uint p = GetMessagePos(); return new((short)p, (short)(p >> 16)); }
     [DllImport("user32")] public static extern short GetAsyncKeyState(int k);
     [DllImport("user32")] public static extern bool PostMessageW(nint h, uint m, nint w, nint l);
     [DllImport("user32")] public static extern nint SendMessageTimeoutW(nint h, uint m, nint w, nint l, uint flags, uint ms, out nint result);

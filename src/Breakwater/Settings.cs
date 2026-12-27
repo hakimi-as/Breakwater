@@ -29,11 +29,11 @@ enum NotchMode { Notch, Island, Adaptive, Invisible }
 /// <summary>What one edge of the screen does about the windows on it.</summary>
 enum Edge { Float, Maximized, Keep, Auto }
 /// <summary>Which surfaces a change of settings can reach.</summary>
-[Flags] enum Touch { None = 0, Glass = 1, Size = 2, Lens = 4, Pins = 8, Player = 16, Layout = 32, Notch = 64, Other = 128, All = 255 }
+[Flags] enum Touch { None = 0, Glass = 1, Size = 2, Lens = 4, Pins = 8, Player = 16, Layout = 32, Notch = 64, Other = 128, Widget = 256, All = 511 }
 
 record Settings
 {
-    public const int Current = 10;
+    public const int Current = 11;
     public int Version { get; init; } = Current;
     public string Finish { get; init; } = "Silk";
     public bool AutoGlass { get; init; }
@@ -52,6 +52,33 @@ record Settings
     /// <summary>The player on the dock instead of in the notch. There is only ever one.</summary>
     public bool MiniPlayer { get; init; }
     public NotchMode NotchMode { get; init; } = NotchMode.Notch;
+    /// <summary>The version 11 Home. Off brings back the version 10 notch; the taskbar is another matter.</summary>
+    public bool NotchHome { get; init; } = true;
+    public int NotchSpace { get; init; }
+    /// <summary>Two widgets for each of the six workspaces; -1 is an empty slot.</summary>
+    public int[] NotchSlots { get; init; } = Boards.First;
+    /// <summary>The workspace follows the app in front, by the program names in NotchFollows.</summary>
+    public bool NotchFollow { get; init; }
+    public Dictionary<string, int> NotchFollows { get; init; } = Boards.Follows();
+    public int NotchLook { get; init; } = 2;
+    /// <summary>Dusk, Day, Rain or Night: the light on Breakwater's own surfaces.</summary>
+    public int NotchSky { get; init; }
+    public Float[] WidgetsOut { get; init; } = [];
+    public int WidgetGlass { get; init; } = 1;
+    public double WidgetBlur { get; init; } = 22;
+    public double WidgetTint { get; init; } = 42;
+    public double WidgetRound { get; init; } = 25;
+    public string? WidgetPhoto { get; init; }
+    public Day? WidgetDay { get; init; }
+    public string[] WidgetClocks { get; init; } = ["Europe/London", "Asia/Tokyo", "Asia/Kuala_Lumpur"];
+    public Group[] Groups { get; init; } = [];
+    /// <summary>Program names that start Game mode by themselves. Empty: only by hand.</summary>
+    public string[] GameApps { get; init; } = [];
+    /// <summary>Minutes without input before Standby; 0 is never.</summary>
+    public int StandbyAfter { get; init; }
+    public string Language { get; init; } = "auto";
+    /// <summary>Whatever another version wrote and this one does not know. It is written back untouched.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Rest { get; init; }
     public bool NotchHover { get; init; } = true;
     public bool NotchVisits { get; init; } = true;
     public string[] NotchPages { get; init; } = Pages.First;
@@ -103,7 +130,7 @@ record Settings
         {
             nameof(Finish) or nameof(AutoGlass) or nameof(Tint) or nameof(Clarity) => Touch.Glass, nameof(Size) or nameof(Gap) or nameof(Corner) => Touch.Size,
             nameof(Magnification) or nameof(Contour) or nameof(Indicators) or nameof(Waves) or nameof(AlbumColour) => Touch.Lens, nameof(Pins) => Touch.Pins, nameof(MiniPlayer) => Touch.Player,
-            nameof(RailEdge) or nameof(DockEdge) or nameof(HideTaskbar) or nameof(AllMonitors) => Touch.Layout, _ => p.Name.StartsWith("Notch") ? Touch.Notch : Touch.Other
+            nameof(RailEdge) or nameof(DockEdge) or nameof(HideTaskbar) or nameof(AllMonitors) => Touch.Layout, _ => p.Name.StartsWith("Notch") ? Touch.Notch : p.Name.StartsWith("Widget") ? Touch.Widget : Touch.Other
         };
         return t;
     }
@@ -118,7 +145,9 @@ record Settings
     static Edge Known(Edge e, Edge d) => Enum.IsDefined(e) ? e : d;
     Settings Ranged() => this with
     {
-        Version = Current, NotchMode = Enum.IsDefined(NotchMode) ? NotchMode : NotchMode.Notch, NotchPages = Pages.Known(NotchPages), NotchWidgets = Pages.Widgets(NotchWidgets), FocusMinutes = Math.Clamp(FocusMinutes, 1, 180), City = City is { Name: not null, Lat: >= -90 and <= 90, Lon: >= -180 and <= 180 } ? City : null, RailEdge = Known(RailEdge, Edge.Keep) is Edge.Float ? Edge.Keep : Known(RailEdge, Edge.Keep), DockEdge = Known(DockEdge, Edge.Float), DockRest = Known(DockRest, Edge.Float) is Edge.Auto ? Edge.Float : Known(DockRest, Edge.Float), Finish = Breakwater.Finish.Named(Finish).Name,
+        Version = Current, NotchMode = Enum.IsDefined(NotchMode) ? NotchMode : NotchMode.Notch, NotchPages = Pages.Known(NotchPages), NotchWidgets = Pages.Pair(NotchWidgets), FocusMinutes = Math.Clamp(FocusMinutes, 1, 180), NotchSpace = Math.Clamp(NotchSpace, 0, 5), NotchSlots = Boards.Clean(NotchSlots), NotchLook = Math.Clamp(NotchLook, 0, 4), NotchSky = Math.Clamp(NotchSky, 0, 3), NotchFollows = NotchFollows ?? Boards.Follows(),
+        WidgetsOut = Boards.Clean(WidgetsOut), WidgetGlass = Math.Clamp(WidgetGlass, 0, 2), WidgetBlur = Fix(WidgetBlur, 0, 40, 22), WidgetTint = Fix(WidgetTint, 10, 95, 42), WidgetRound = Fix(WidgetRound, 15, 34, 25), WidgetClocks = [.. (WidgetClocks ?? []).Where(z => z != null && TimeZoneInfo.TryFindSystemTimeZoneById(z, out _)).Take(4)], Groups = Group.Clean(Groups), GameApps = [.. (GameApps ?? []).Where(g => !string.IsNullOrWhiteSpace(g)).Take(40)], StandbyAfter = Math.Clamp(StandbyAfter, 0, 240), Language = Language is "en" or "ms" ? Language : "auto",
+        City = City is { Name: not null, Lat: >= -90 and <= 90, Lon: >= -180 and <= 180 } ? City : null, RailEdge = Known(RailEdge, Edge.Keep) is Edge.Float ? Edge.Keep : Known(RailEdge, Edge.Keep), DockEdge = Known(DockEdge, Edge.Float), DockRest = Known(DockRest, Edge.Float) is Edge.Auto ? Edge.Float : Known(DockRest, Edge.Float), Finish = Breakwater.Finish.Named(Finish).Name,
         Size = Fix(Size, .64, 1.36, 1), Magnification = Fix(Magnification, 0, 1, .69), Gap = Fix(Gap, 0, 24, 7), Corner = Fix(Corner, .1, .5, .32),
         Tint = Fix(Tint, 0, 2, 1), Clarity = Fix(Clarity, 0, 1.6, 1), Models = Models ?? [],
         Pins = Pins?.Where(p => p != null && !string.IsNullOrWhiteSpace(p.Name) && !string.IsNullOrWhiteSpace(p.Target)).DistinctBy(p => p.Target.ToLowerInvariant()).Take(40).ToArray(),
@@ -132,7 +161,7 @@ record Settings
 /// </summary>
 static class Store
 {
-    public static string Folder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Breakwater");
+    public static readonly string Usual = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Breakwater"); public static string Folder { get; set; } = Usual;
     static string FilePath => Path.Combine(Folder, "settings.json");
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
     static Settings? saved, undo; static Settings told = new();

@@ -280,21 +280,54 @@ sealed class Live(Func<Reading> read, Func<string, double, Task<bool>> write, Ac
     }
 }
 
-/// <summary>A local timer. It never claims to have changed Windows' own Do Not Disturb. It runs on the time since the PC started, so sleep counts and changing the clock does not.</summary>
+/// <summary>A local timer. It never claims to have changed Windows' own Do Not Disturb. It runs on the time since the PC started, so sleep counts and changing the clock does not. What is needed to go on after a restart is kept on disk.</summary>
 static class Focus
 {
     static long end, left; static readonly System.Windows.Threading.DispatcherTimer tick = new() { Interval = TimeSpan.FromMilliseconds(250) };
-    public static Func<long> Clock = () => Environment.TickCount64;
+    public static Func<long> Clock = () => Environment.TickCount64; public static readonly string[] Kinds = ["Focus", "Short break", "Long break"]; public static readonly int[] Usual = [25, 5, 15];
     public static TimeSpan Length { get; private set; } = TimeSpan.FromMinutes(25);
     public static long Deadline => end;
     public static bool On { get; private set; }
     public static bool Paused { get; private set; }
-    public static TimeSpan Left => !On ? TimeSpan.FromMinutes(Store.Now.FocusMinutes) : TimeSpan.FromMilliseconds(Paused ? left : Math.Max(0, end - Clock()));
+    /// <summary>0 focus, 1 short break, 2 long break.</summary>
+    public static int Kind { get; private set; }
+    public static TimeSpan Left => !On ? TimeSpan.FromMinutes(Minutes) : TimeSpan.FromMilliseconds(Paused ? left : Math.Max(0, end - Clock()));
+    static int Minutes => Kind == 0 ? Store.Now.FocusMinutes : Usual[Kind];
     public static event Action? Changed;
     public static event Action? Finished;
     static Focus() => tick.Tick += (_, _) => Check();
-    public static void Check() { if (On && !Paused && Left == TimeSpan.Zero) { Stop(); Finished?.Invoke(); } else Changed?.Invoke(); }
-    public static void Start(int? minutes = null) { Length = TimeSpan.FromMinutes(minutes ?? Store.Now.FocusMinutes); On = true; Paused = false; end = Clock() + (long)Length.TotalMilliseconds; tick.Start(); Bridge.Event("focus.started"); Changed?.Invoke(); }
-    public static void Stop() { On = Paused = false; tick.Stop(); Changed?.Invoke(); }
-    public static void Pause(bool on) { if (!On || on == Paused) return; if (on) left = Math.Max(0, end - Clock()); else end = Clock() + left; Paused = on; Changed?.Invoke(); }
+    public static void Check()
+    {
+        if (On && !Paused && Left == TimeSpan.Zero) { snooze = 0; again = false; Stop(); Finished?.Invoke(); } else if (On) Changed?.Invoke();
+        if (snooze > 0 && Clock() >= snooze) { snooze = 0; again = true; if (!On) tick.Stop(); Finished?.Invoke(); }
+    }
+    public static void Start(int? minutes = null, int kind = 0) { Kind = kind; snooze = 0; Length = TimeSpan.FromMinutes(minutes ?? Minutes); On = true; Paused = false; end = Clock() + (long)Length.TotalMilliseconds; tick.Start(); Keep(); Bridge.Event("focus.started"); Changed?.Invoke(); }
+    public static void Stop() { On = Paused = false; if (snooze == 0) tick.Stop(); Keep(); Changed?.Invoke(); }
+    public static void Pause(bool on) { if (!On || on == Paused) return; if (on) left = Math.Max(0, end - Clock()); else end = Clock() + left; Paused = on; Keep(); Changed?.Invoke(); }
+    /// <summary>Another kind of session. A running one ends without counting as finished.</summary>
+    public static void Choose(int kind) { if (On) Stop(); Kind = kind; Changed?.Invoke(); }
+
+    // ---- one reminder, once
+    static long snooze; static bool again;
+    /// <summary>True while the last finish may still be put off: only the first time.</summary>
+    public static bool MaySnooze => !again;
+    public static void Snooze() { if (again) return; snooze = Clock() + 300_000; tick.Start(); }
+
+    // ---- across a restart
+    static void Keep() { if (App.Current != null) Desk.Set(d => d with { Timer = !On ? null : new(DateTimeOffset.UtcNow.AddMilliseconds(Paused ? 0 : end - Clock()), Paused ? left : 0, (long)Length.TotalMilliseconds, Paused, Kind) }); }
+    /// <summary>Takes up a timer from before. One that ran out meanwhile is told once and is over.</summary>
+    public static void Resume(Running? r, DateTimeOffset now)
+    {
+        if (r == null || On || r.Length is <= 0 or > 14_400_000) return; Kind = Math.Clamp(r.Kind, 0, 2); Length = TimeSpan.FromMilliseconds(r.Length); On = true; Paused = r.Paused; left = Math.Clamp(r.Left, 0, r.Length);
+        end = Clock() + (long)Math.Clamp((r.Ends - now).TotalMilliseconds, 0, r.Length); tick.Start(); Check();
+    }
+}
+
+/// <summary>Counts up, on its own: the timer and the music go on beside it.</summary>
+static class Stopwatch11
+{
+    static long from, kept; public static bool On { get; private set; }
+    public static TimeSpan Elapsed => TimeSpan.FromMilliseconds(kept + (On ? Focus.Clock() - from : 0));
+    public static void Toggle() { if (On) kept += Focus.Clock() - from; else from = Focus.Clock(); On = !On; }
+    public static void Reset() { On = false; kept = 0; }
 }

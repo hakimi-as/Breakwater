@@ -389,7 +389,7 @@ sealed class DockBar : IDisposable
     void OnDrop(object s, DragEventArgs e) { raise.Stop(); App.Shell?.Hint(false); if (e.Data.GetData(DataFormats.FileDrop) is string[] files) { e.Effects = DragDropEffects.Link; e.Handled = true; Shelf.Add(files); StartPanel.OpenShelf(screen); } Leave(); }
 
     // ------------------------------------------------------------ getting out of the way
-    bool Hidden => Desktop.Fullscreen.Contains(screen.Handle);
+    bool Hidden => Desktop.Taken(screen.Handle);
     bool ShouldTuck => Store.Saved.DockEdge switch { Edge.Auto => true, Edge.Maximized => Desktop.Maximized.Contains(screen.Handle), _ => false };
     public void Settle() { if (inside || held != null || focus != null || Hosting || Panel.Active is Fan f && f.Dock == this) { if (!Hidden) { if (!ShouldTuck) Tuck(false); return; } } Tuck(Hidden || ShouldTuck); }
     public bool Tucked => tucked && !Hidden;

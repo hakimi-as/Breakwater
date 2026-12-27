@@ -77,7 +77,7 @@ sealed class StartPanel : Panel
     // ------------------------------------------------------------ place and life
     protected override double Left(double w) => M.Clamp((App.Shell!.DockOn(Screen)?.StartX ?? 57) - 48, 9, Math.Max(9, w - Card - 11));
     protected override double Top(double h) => -(App.Shell!.DockOn(Screen)?.Clear ?? 90);
-    protected override void Fresh() { page = 0; sub = filter = ""; menu = null; trouble = null; flow.Reset(); scroll.ScrollToTop(); }
+    protected override void Fresh() { page = 0; sub = filter = ""; naming = null; menu = null; trouble = null; flow.Reset(); scroll.ScrollToTop(); }
     public static void OpenShelf(Screen32 s) { var p = For(s); if (Active != p) p.Launch(); p.Page(1); }
     public void Visit(string list) { Launch(); sub = list; Rebuild(); }
     void Page(int i) { page = i; sub = ""; trouble = null; Rebuild(); }
@@ -86,7 +86,7 @@ sealed class StartPanel : Panel
     public void PointMenu() { bool down = KeyDown_; Launch(); opener = power; flow.Open(Layer.Power, null, down); }
     protected override void FocusFirst() { Win.MoveFocus(new(FocusNavigationDirection.First)); }
     protected override void Closed() { menu = null; flow.Reset(); }
-    protected override bool Escape() { if (Step()) return true; if (sub != "") { sub = ""; Rebuild(); return true; } CloseActive(false); App.Shell?.DockOn(Screen)?.TakeFocus(); return true; }
+    protected override bool Escape() { if (Step()) return true; if (naming != null) { naming = null; Rebuild(); return true; } if (sub != "") { sub = ""; Rebuild(); return true; } CloseActive(false); App.Shell?.DockOn(Screen)?.TakeFocus(); return true; }
     /// <summary>Takes one layer off. False when only Start itself is left.</summary>
     bool Step() { if (menu != null) { menu = null; Overlay(); opener?.Focus(); return true; } var was = flow.At; if (!flow.Back()) return false; if (flow.At == Layer.Start && was != Layer.Pending) opener?.Focus(); return true; }
     void Unfold(Layer l) { if (flow.At == l) { Step(); return; } if (flow.At == Layer.Pending) return; menu = null; opener = l == Layer.Account ? account : power; flow.Open(l, null, KeyDown_); }
@@ -98,12 +98,12 @@ sealed class StartPanel : Panel
         {
             var find = Ui.Button(Ui.Sides(Ui.Row(11, Ui.Icon("spot", 17), Ui.Text("Search or type a command", 13)), new Border { Background = Ui.B("#ffffff12"), CornerRadius = new(6), Padding = new(6, 2, 6, 3), Child = Ui.Text("Ctrl K", 10.5, 400, .8) }), "Search", () => SearchPanel.For(Screen).Launch(behind: this), "#09091247", 14, new(13, 0, 10, 0)); find.Height = 41; find.HorizontalContentAlignment = HorizontalAlignment.Stretch; find.BorderBrush = Ui.B("#ffffff17"); find.BorderThickness = new(1); top.Children.Add(find);
             Button Way(string n, Action go) { var b = Ui.Button(Ui.Row(7, Ui.Text(n, 12.5), Ui.Icon("right", 10)), n, go, null, 11, new(6, 8, 6, 8)); return b; }
-            var ways = Ui.Grid(3, 6, Way("All apps", () => { sub = "apps"; Rebuild(); }), Way("Recent", () => { sub = "recent"; Rebuild(); }), Way("Spaces", () => SpacesPanel.For(Screen, Left(Screen.Bounds.W / K)).Launch(behind: this))); ways.Margin = new(-3, 7, -3, 3); top.Children.Add(ways);
+            var ways = Ui.Grid(4, 2, Way("All apps", () => { sub = "apps"; Rebuild(); }), Way("Recent", () => { sub = "recent"; Rebuild(); }), Way("Groups", () => { sub = "groups"; Rebuild(); }), Way("Spaces", () => SpacesPanel.For(Screen, Left(Screen.Bounds.W / K)).Launch(behind: this))); ways.Margin = new(-3, 7, -3, 3); top.Children.Add(ways);
             var tabs = Ui.Segments(["Pinned", Shelf.Files.Count > 0 ? $"File Shelf  ·  {Shelf.Files.Count}" : "File Shelf", "Scenes"], page, Page); tabs.Margin = new(0, 5, 0, 12); top.Children.Add(tabs);
         }
-        else top.Children.Add(Head(sub == "apps" ? "All apps" : "Recent apps"));
+        else top.Children.Add(Head(sub == "apps" ? "All apps" : sub == "groups" ? "App groups" : "Recent apps"));
         if (trouble is { } t) { var keys = Ui.Row(6, Small("Retry", () => { trouble = null; Rebuild(); t.retry(); })); if (t.repair != null) keys.Children.Add(Small("Repair", () => { trouble = null; t.repair(); })); keys.Children.Add(Small("Dismiss", () => { trouble = null; Rebuild(); })); var words = Ui.Text(t.text, 12); words.TextWrapping = TextWrapping.Wrap; AutomationProperties.SetLiveSetting(words, AutomationLiveSetting.Assertive); var c = Ui.Card(Ui.Column(8, words, keys), "#e0873a33"); c.Margin = new(0, 0, 0, 10); top.Children.Add(c); }
-        if (content.Child is AppList l && sub == "apps") l.Show(filter); else content.Child = sub == "apps" ? new AppList(this) : sub == "recent" ? Recent() : page == 0 ? Pinned() : page == 1 ? Files() : ScenePage();
+        if (content.Child is AppList l && sub == "apps") l.Show(filter); else content.Child = sub == "apps" ? new AppList(this) : sub == "recent" ? Recent() : sub == "groups" ? Groups_() : page == 0 ? Pinned() : page == 1 ? Files() : ScenePage();
         foreach (UIElement e in new UIElement[] { root, body, (UIElement)scroll.Parent, scroll }) e.InvalidateMeasure();
         Overlay(false); return root;
     }
@@ -112,7 +112,7 @@ sealed class StartPanel : Panel
     {
         var back = Ui.Button(Ui.Icon("back", 16), "Back to Start", () => { sub = ""; Rebuild(); }, "#ffffff12", 12, new(8)); var t = Ui.Text(title, 16, 600); AutomationProperties.SetHeadingLevel(t, AutomationHeadingLevel.Level1); var row = Ui.Row(11, back, t); UIElement side = new Border();
         if (sub == "apps") { var box = new TextBox { FontSize = 13, MaxLength = 60, Text = filter, Width = 170, Padding = new(9, 6, 9, 6) }; AutomationProperties.SetName(box, "Filter apps"); box.TextChanged += (_, _) => { filter = box.Text; if (content.Child is AppList l) l.Show(filter); }; side = new Border { Background = Ui.B("#09091247"), BorderBrush = Ui.B("#ffffff17"), BorderThickness = new(1), CornerRadius = new(11), Child = new Grid { Children = { box } } }; Win.Dispatcher.BeginInvoke(() => { box.Focus(); Keyboard.Focus(box); }); }
-        else if (Desktop.Recent.Count > 0) side = Small("Clear", () => { Desktop.Recent.Clear(); Rebuild(); });
+        else if (sub == "groups") side = Small("New group", () => Name("New group", "", s => KeepGroups([.. Store.Now.Groups, new Group(s, [])]))); else if (Desktop.Recent.Count > 0) side = Small("Clear", () => { Desktop.Recent.Clear(); Rebuild(); });
         return Ui.Sides(row, side, new(0, 0, 0, 12));
     }
 
@@ -137,12 +137,34 @@ sealed class StartPanel : Panel
     {
         var pins = Pins.ToList(); int i = pins.FindIndex(x => x.Target.Equals(p.Target, StringComparison.OrdinalIgnoreCase)); var list = new List<(string, string, Action)> { ("play", "Open", () => Run(p)) };
         if (i > 0) list.Add(("back", "Move earlier", () => { (pins[i], pins[i - 1]) = (pins[i - 1], pins[i]); Keep(pins); })); if (i >= 0 && i < pins.Count - 1) list.Add(("right", "Move later", () => { (pins[i], pins[i + 1]) = (pins[i + 1], pins[i]); Keep(pins); }));
-        if (i >= 0 && Catalog.Missing(p)) list.Add(("settings", "Repair…", () => Repair(p))); list.Add(i >= 0 ? ("close", "Unpin", () => { pins.RemoveAt(i); Keep(pins); }) : ("pin", Directory.Exists(p.Target) ? "Pin to the dock as a stack" : "Pin", () => { pins.Add(p); Keep(pins); })); Menu(p.Name, [.. list]);
+        if (i >= 0 && Catalog.Missing(p)) list.Add(("settings", "Repair…", () => Repair(p))); list.Add(i >= 0 ? ("close", "Unpin", () => { pins.RemoveAt(i); Keep(pins); }) : ("pin", Directory.Exists(p.Target) ? "Pin to the dock as a stack" : "Pin", () => { pins.Add(p); Keep(pins); })); if (!Directory.Exists(p.Target)) list.Add(("layout", "Add to a group…", (Action)(() => { var all = Store.Now.Groups; if (all.Length == 0) { Name("New group", "", s => KeepGroups([new Group(s, [p])])); return; } Menu(p.Name, [.. all.Select((g, j) => ("layout", g.Name, (Action)(() => KeepGroups([.. all.Select((x, k) => k == j ? x with { Apps = [.. x.Apps, p] } : x)]))))]); }))); Menu(p.Name, [.. list]);
     }
+
+    // ---- groups: a way to find apps in Start. They never change what is pinned or installed.
+    string? naming, named; Action<string>? given;
+    void KeepGroups(Group[] g) { Store.Set(s => s with { Groups = g }); Rebuild(); }
+    void Name(string title, string now, Action<string> then) { (naming, named, given) = (title, now, then); sub = "groups"; Rebuild(); }
+    UIElement Groups_()
+    {
+        var all = Store.Now.Groups; var box = new StackPanel(); if (naming is { } title)
+        {
+            var t = new TextBox { FontSize = 13, MaxLength = 30, Text = named, Padding = new(9, 6, 9, 6) }; AutomationProperties.SetName(t, Lang.S("Name of the group")); void Done(bool ok) { var go = given; string s = t.Text.Trim(); naming = null; given = null; if (ok && s != "" && go != null) go(s); else Rebuild(); } t.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter && !e.IsRepeat) { e.Handled = true; Done(true); } else if (e.Key == Key.Escape) { e.Handled = true; Done(false); } };
+            var well = new Border { Background = Ui.B("#09091247"), BorderBrush = Ui.B("#ffffff17"), BorderThickness = new(1), CornerRadius = new(11), Child = t }; box.Children.Add(Ui.Card(Ui.Column(9, Ui.Text(title, 13, 600), well, Ui.Row(6, Small("Keep", () => Done(true)), Small("Cancel", () => Done(false)))), "#ffffff0d")); Win.Dispatcher.BeginInvoke(() => { t.Focus(); Keyboard.Focus(t); t.SelectAll(); }, DispatcherPriority.Loaded);
+        }
+        else if (all.Length == 0) { var none = Ui.Note("Keep apps you use together in one place. Make a group, then add apps from their own menu or here."); none.FontSize = 12.5; box.Children.Add(none); }
+        for (int i = 0; i < all.Length; i++)
+        {
+            int at = i; var g = all[i]; void Put(Group x) => KeepGroups([.. all.Select((y, k) => k == at ? x : y)]); void Swap(int to) { var r = all.ToArray(); (r[at], r[to]) = (r[to], r[at]); KeepGroups(r); }
+            var dots = Ui.Button(Ui.Icon("dots", 15), $"{g.Name}: {Lang.S("group menu")}", () => { }, null, 10, new(7)); void Open() { opener = dots; var l = new List<(string, string, Action)> { ("pen", "Rename", () => Name("Rename", g.Name, s => Put(g with { Name = s }))) }; if (at > 0) l.Add(("up", "Move up", () => Swap(at - 1))); if (at < all.Length - 1) l.Add(("down", "Move down", () => Swap(at + 1))); l.Add(("close", "Delete the group, keep the apps", () => KeepGroups([.. all.Where((_, k) => k != at)]))); Menu(g.Name, [.. l]); } dots.Click += (_, _) => Open();
+            var tiles = new List<UIElement>(); foreach (var p in g.Apps) { var b = Tile(Ui.AppIcon(p.Target, 34), Short(p.Name), p.Name + (Catalog.Missing(p) ? ", missing" : ""), () => Run(p)); if (Catalog.Missing(p)) b.Opacity = .5; Context(b, () => { int j = Array.IndexOf(g.Apps, p); Pin[] Moved(int to) { var r = g.Apps.ToArray(); (r[j], r[to]) = (r[to], r[j]); return r; } var l = new List<(string, string, Action)> { ("play", "Open", () => Run(p)) }; if (j > 0) l.Add(("back", "Move earlier", () => Put(g with { Apps = Moved(j - 1) }))); if (j < g.Apps.Length - 1) l.Add(("right", "Move later", () => Put(g with { Apps = Moved(j + 1) }))); l.Add(("close", "Take out of the group", () => Put(g with { Apps = [.. g.Apps.Where(x => x != p)] }))); Menu(p.Name, [.. l]); }); tiles.Add(b); }
+            if (g.Apps.Length < 24) tiles.Add(Tile(new Border { Height = 34, Child = Ui.Icon("plus", 22) }, Lang.S("Add"), $"{Lang.S("Add an app to")} {g.Name}", () => { sub = "apps"; Rebuild(); })); var c = Ui.Card(Ui.Column(4, Ui.Sides(Ui.Data(g.Name, 13, 600), dots), Ui.Grid(4, 3, [.. tiles])), "#ffffff0d"); c.Margin = new(0, 9, 0, 0); box.Children.Add(c);
+        }
+        return box;
+    }
+    static Button Tile(UIElement face, string name, string full, Action go) => Ui.Button(Ui.Column(6, face, new TextBlock { Text = name, FontSize = 11.5, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 84 }), full, go, null, 14, new(0, 9, 0, 9));
     void Context(Button b, Action open) { b.MouseRightButtonUp += (_, e) => { e.Handled = true; opener = b; open(); }; b.KeyDown += (_, e) => { if (e.Key == Key.Apps || e.Key == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift || e.Key == Key.System && e.SystemKey == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift) { e.Handled = true; opener = b; open(); } }; }
     UIElement Pinned()
     {
-        Button Tile(UIElement face, string name, string full, Action go) => Ui.Button(Ui.Column(6, face, new TextBlock { Text = name, FontSize = 11.5, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 84 }), full, go, null, 14, new(0, 9, 0, 9));
         var all = new List<UIElement>();
         foreach (var p in Pins) { bool gone = Catalog.Missing(p); var b = Tile(Ui.AppIcon(p.Target, 38), Short(p.Name), p.Name + (gone ? ", missing" : ""), () => Run(p)); if (gone) b.Opacity = .5; Context(b, () => PinMenu(p)); all.Add(b); }
         foreach (var n in new[] { "Pebblewick", "Volt" }) if (Companion.Find(n) is { } a && all.All(e => AutomationProperties.GetName(e) != n)) all.Add(Tile(Ui.AppIcon(a.Target, 38), n, n, () => { CloseActive(); Companion.Toggle(n); }));

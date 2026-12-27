@@ -1,0 +1,112 @@
+ID,Scenario,Expected,Status,Build,Evidence,Notes
+BASE-01,Upgrade a copied V10 profile twice,Pins and unknown settings survive and no duplicated service starts,PASS,11.0.0,"selftest: Upgrade; live: copy of a real V10 profile, no value changed","Opened once live, twice in the test"
+BASE-02,Disable V11 and relaunch,V10 remains usable with the backed-up compatible settings,PASS,11.0.0,"live: V11 switch off, the V10 notch and its tabs show, widgets stay away",
+BASE-03,Restart Explorer in an isolated test VM,One rail and Dock return with correct owner and recovery,NOT RUN,11.0.0,,No test VM. Explorer was not restarted on this PC
+BASE-04,Exit after changing the native taskbar preference outside the app,No stale reservation or overwritten newer preference,PARTIAL,11.0.0,V10 checks of the guard,The outside change of the preference was not repeated for V11
+START-01,Open Windows tile by mouse then keyboard,One menu with account and power always reachable,PARTIAL,11.0.0,live: opened by its accessible name and by command,"Physical keyboard path as in V10, not repeated"
+START-02,"Open Groups and create, rename, reorder and delete a group",Original apps and installed icons survive,PARTIAL,11.0.0,selftest: Home_; live: a group was created and kept,"Rename, reorder and delete not pressed live"
+START-03,Open each power or session action through fake dispatcher,Availability follows policy and action dispatch requires the intended confirmation,PASS,11.0.0,"selftest: Power_, on a stand-in for Windows",No real power action was sent
+START-04,Search for shutdown and press Enter,Only the correct UI appears and no OS action fires,PASS,11.0.0,"selftest: Grammar, Traces; no request reached the stand-in",
+START-05,"Escape from confirmation, flyout and menu",Cancel is default and focus returns in sequence,PASS,11.0.0,"selftest: Power_, Replays",
+START-06,Open pinned tray-only app and multiple windows,Correct restore or supported choice without duplicate launch,NOT RUN,11.0.0,,"V10 behaviour, code not changed"
+DOCK-01,Maximize a browser in Overlay,No bottom work area consumed by the Dock,PARTIAL,11.0.0,live: maximized windows run under the dock,Work area not measured again for V11
+DOCK-02,Maximize the same window in Reserved,Exactly one stable strip and no second gap,PARTIAL,11.0.0,"selftest: Edges, Draft",Unchanged V10 code
+DOCK-03,Maximize in Intelligent then approach the edge,Correct monitor hides and deliberately reveals the Dock,PARTIAL,11.0.0,selftest: Edges,Unchanged V10 code; not repeated live
+DOCK-04,Enter fullscreen video then leave,No intrusive surfaces and prior policy restored,PARTIAL,11.0.0,"selftest: Edges, Games",Real full-screen video not repeated
+DOCK-05,Toggle rail independently of Dock,Neither edge leaks space when disabled,PARTIAL,11.0.0,selftest: Edges,Unchanged V10 code
+DOCK-06,Try mixed DPI and a monitor above or left of primary,"Menus, hit areas and previews stay on target",BLOCKED,11.0.0,,One monitor
+SAVE-01,Scrub size and glass for ten seconds,"No window recreation, focus loss, flashes or repeated reservation",PASS,11.0.0,"selftest: Draft: many moves in one frame are drawn once, nothing written",
+SAVE-02,Cancel a draft then repeat and Apply,Exact rollback followed by one persisted commit,PASS,11.0.0,selftest: Draft,
+SAVE-03,Run a second app instance,Focus goes to the existing owner and settings survive,PARTIAL,11.0.0,"V10 mutex, unchanged",Not repeated
+HOME-01,Click and hover repeatedly across the top boundary,Intentional opens only and adjacent window controls work,PARTIAL,11.0.0,selftest: Notch_ hover rules; live: click,Window buttons next to it not tried again
+HOME-02,Navigate all six presets,Music and quick Focus stay stable while slot content changes,PARTIAL,11.0.0,selftest: Home_; live: Workspaces page,Not every preset opened live
+HOME-03,"Swap, hide and restore both slots then relaunch",Stable layout per workspace and restore on correct display,PASS,11.0.0,"selftest: Home_, Upgrade; live: rows swapped by dragging and kept",
+HOME-04,Pin a workspace then switch apps,No unexpected automatic takeover,PASS,11.0.0,selftest: Home_: with Follow off nothing changes,
+HOME-05,Turn Follow on and switch between mapped apps and shell,One debounced switch and no overlay loop,PARTIAL,11.0.0,selftest: Home_: one change after .6 s,Not tried live with real apps
+HOME-06,"Test Notch, Island, Adaptive and Invisible",All remain recoverable using keyboard or tray,PARTIAL,11.0.0,selftest: Notch_,Notch shape seen live; the others not repeated for V11
+MUSIC-01,"Try Essential, Cover, Vinyl, Cassette and Lyrics",Look persists and session never restarts,PASS,11.0.0,live: all five looks with a real media session,Test song without a cover
+MUSIC-02,Pause and resume animated looks,Reels or disc freeze in place and resume,PASS,11.0.0,live: two pictures of the paused record are identical,Reels use the same clock
+MUSIC-03,Change tracks rapidly with delayed art,Only current art and tint appear,PARTIAL,11.0.0,Code: reads are one after another and replace song and cover together,No automated test with a delayed cover
+MUSIC-04,Select two players then close the chosen source,Correct control target and truthful fallback,NOT RUN,11.0.0,,Needs two players
+MUSIC-05,Seek on playable source and on live stream,Real seek result or disabled capability,NOT RUN,11.0.0,,Not checked with a live stream
+MUSIC-06,Missing timed text or cover,Usable player without fabricated content,PASS,11.0.0,live: a song without cover and lyrics shows a plain mark,
+WIDGET-01,"Detach playing media by click, drag and keyboard",One widget and an uninterrupted timeline,PARTIAL,11.0.0,"live: dragged out by pointer (Weather, Prayer); Music by its button",Keyboard path uses the same button
+WIDGET-02,Drag back into highlighted area and try Return action,"One owner, no visual duplicate or orphan overlay",PASS,11.0.0,"live: dropped back on the notch, one owner; Return all in the stress run",
+WIDGET-03,Lose capture and press Escape mid-drag,Safe last placement and input released,PASS,11.0.0,live: Escape in mid-drag; selftest: Traces,
+WIDGET-04,Resize small and wide at mixed DPI then restart,Supported sizes and clamped bounds persist,PARTIAL,11.0.0,selftest: Home_ clamping; stress run,One display scale only
+WIDGET-05,Unplug monitor during drag,Widget recovered on a connected display,PARTIAL,11.0.0,selftest: Traces,No second monitor to unplug
+WIDGET-06,Show desktop and restore windows,Widgets remain below applications,PARTIAL,11.0.0,live: widgets stay under the open windows,Show Desktop itself not pressed
+WIDGET-07,Return all with music and timer live,No lost state or duplicated providers,PASS,11.0.0,"stress run: 15 out, 0 left after Return all",
+AUDIO-01,Connect a headset with the panel closed,One announcement without opening Settings,BLOCKED,11.0.0,"selftest: Arriving, simulated endpoints",No headset was connected
+AUDIO-02,Switch audio profiles on the same model,No duplicate arrival and route distinction preserved,PASS,11.0.0,"selftest: Arriving, Replays",
+AUDIO-03,Test two trusted model variants and an unknown product,Exact authorized variant or neutral fallback,PARTIAL,11.0.0,selftest: Replays: unknown products stay neutral,No trusted models at hand
+AUDIO-04,Connect an Apple device without authorized media,No imitation or incorrect artwork,PASS,11.0.0,selftest: Replays: no media is offered without genuine footage,No Apple device connected
+AUDIO-05,"Change output, system volume, session volume and mic externally",Readbacks update across every surface,PARTIAL,11.0.0,live: page lists real outputs and app levels,Output changes open Windows Sound: Windows has no public call for it. Levels not moved on the user's PC
+AUDIO-06,Reject or disconnect a pending route,Selection recovers and no fictitious battery or success,PARTIAL,11.0.0,selftest: Arriving,No route is claimed: Windows decides
+ALERT-01,Deny or revoke Windows permission,"Owned alerts remain, external details disappear",BLOCKED,11.0.0,"live: only own alerts are shown, and the page says so",Reading other apps' notifications needs a packaged (MSIX) app
+ALERT-02,Receive repeated event updates while typing,"Single stable entry, no focus theft",PARTIAL,11.0.0,Same text and page replaces the earlier entry,Not tried while typing
+ALERT-03,Receive message while sharing or locked,No private sender or body leaks,PARTIAL,11.0.0,selftest: Notch_: private ones are passed over; the page is hidden in Presentation,Not tried with a real screen share
+ALERT-04,Use an unsupported Reply or Join action,No simulated call or sent message,PASS,11.0.0,No Reply or Join is offered,
+ALERT-05,Emit transfer completion during music and focus,Return to the same sessions after dismissal,BLOCKED,11.0.0,,Needs live Drop
+CMD-01,Run approved grammar from both search surfaces,Same target and effect acknowledgment,PASS,11.0.0,"selftest: Grammar; live: volume 135 refused in the notch, focus 25 run from Search",Volume was not changed on the user's PC
+CMD-02,"Submit unknown app, out-of-range volume and executable text",Actionable validation and no shell execution,PASS,11.0.0,selftest: Grammar,
+CMD-03,Match ambiguous app and two audio devices,Chooser before dispatch,PARTIAL,11.0.0,live: open visual lists four apps to choose from,Two audio devices not tried
+FOCUS-01,Run and pause a countdown then detach and return,Single deadline or paused remainder,PASS,11.0.0,selftest: Timer_; live: timer ran while widgets moved,
+FOCUS-02,Sleep past deadline and resume twice,One completion and no silent restart,PASS,11.0.0,selftest: Timer_,Real sleep not used
+FOCUS-03,Switch breaks and stopwatch while music is playing,Explicit transitions and independent stopwatch,PASS,11.0.0,selftest: Timer_,
+FOCUS-04,Snooze one alert with a fake clock,One repeat after five minutes,PASS,11.0.0,selftest: Timer_,
+SHELF-01,Add files by picker and drag then inspect Start,Same Shelf identities in both places,PARTIAL,11.0.0,live: a capture arrived on the shelf,Picker and file drag as in V10
+SHELF-02,Remove reference and inspect real file,Original survives,PARTIAL,11.0.0,As in V10: only the reference is removed,Not repeated
+SHELF-03,"Filter text, link, color and code then clear","Session-only, no background collection",PASS,11.0.0,selftest: Traces: kinds of text,
+CAP-01,Select region across monitors then cancel,Correct scaling and no retained frame after cancel,PARTIAL,11.0.0,live: region of 460 x 320 is exactly that,One monitor
+CAP-02,Capture display and window with overlay active,No preview chrome contaminates the saved result,PASS,11.0.0,live: display capture without any Breakwater surface,Window capture not tried live
+CAP-03,"Annotate, undo, copy, save, stage and transfer",Each output uses the correct composited pixels,PARTIAL,11.0.0,"live: ring, Undo, To Shelf",Copy and Save as not pressed: the clipboard is the user's
+CAP-04,Sample known pixel and OCR known test page,Correct HEX and genuine OCR or unsupported state,PASS,11.0.0,"selftest: Snaps, Daily (Windows OCR read a rendered word)",
+CAP-05,Test protected or denied capture,No retained blank success image,PASS,11.0.0,selftest: Snaps: a black picture is refused,No protected app at hand
+DROP-01,Scan from test phone on trusted LAN and approve,Actual byte progress and one verified Shelf item,BLOCKED,11.0.0,selftest: Drops: without a carrier nothing opens,No transport a phone browser trusts. Needs a product decision
+DROP-02,Send selected file to test phone,Only intended selection reaches approved peer,BLOCKED,11.0.0,,No transport a phone browser trusts. Needs a product decision
+DROP-03,"Reject, mistype comparison or let invitation expire",No bytes exposed and invitation invalidated,PASS,11.0.0,"selftest: Drops: expired, refused, different codes","On a stand-in carrier, not over a network"
+DROP-04,Attempt a second claimant and reuse a consumed link,Rejected with no second session,PASS,11.0.0,selftest: Drops: second claim refused,"On a stand-in carrier, not over a network"
+DROP-05,Cancel halfway or drop connection,Staging cleaned and no false completion,PASS,11.0.0,selftest: Drops: cancel halfway leaves nothing,"On a stand-in carrier, not over a network"
+DROP-06,Change networks or lock PC while active,Transfer aborted and listener revoked,PASS,11.0.0,selftest: Drops: silence and End stop it,"On a stand-in carrier, not over a network"
+DROP-07,"Select duplicates, Unicode, unsafe names and low disk",Bounded safe output and no overwritten files,PASS,11.0.0,selftest: Drops: names and limits,"On a stand-in carrier, not over a network"
+DROP-08,Transfer a large item and a partial batch,Bounded memory and truthful per-file results,PASS,11.0.0,"selftest: Drops: one whole, one broken; nothing written over","On a stand-in carrier, not over a network"
+DROP-09,Minimize then restore progress,Same active job and current measured progress,BLOCKED,11.0.0,,No transport a phone browser trusts. Needs a product decision
+DROP-10,Try unavailable secure browser pairing,Explicit unavailability and no insecure fallback,PASS,11.0.0,"live: the page says it is not available, and why",
+DAY-01,Connect test Google and Outlook calendars separately,Correct sources and least-privilege behavior,BLOCKED,11.0.0,"selftest: Agendas, with stand-ins",No Google or Microsoft client registration
+DAY-02,"Recurring, all-day and cross-zone test events","Accurate local day, no duplicate instances",PARTIAL,11.0.0,selftest: Agendas: sample answers of both services,Repeats are spread out by the services
+DAY-03,Revoke and disconnect calendar,Cached private data cleared and outstanding responses ignored,PASS,11.0.0,selftest: Agendas: calendar logout,On a stand-in
+DAY-04,Choose Malaysian zone and check against official schedule,"Correct day, source and zone visible",PARTIAL,11.0.0,selftest: Daily,Not compared with the live timetable: that sends a request the user has not chosen
+DAY-05,Cross midnight and resume offline,Correct next date or clear stale state with no fake time,PASS,11.0.0,"selftest: Daily, Agendas",
+DAY-06,Switch weather place and language,"Shared place, unchanged explicit prayer zone, no clipping",PARTIAL,11.0.0,selftest: Tongue,Place not set in tests
+GAME-01,Start game on secondary monitor only,Primary remains interactive,BLOCKED,11.0.0,selftest: Games: only the chosen display,One monitor
+GAME-02,Missing telemetry provider,"Unavailable metrics hidden, no invented plots",PASS,11.0.0,"selftest: Games; live: CPU, GPU and memory only, no frame rate",
+GAME-03,End or crash game while alerts are queued,"Summary, queued review and correct previous state",PASS,11.0.0,"selftest: Games; live: started and ended, summary shown",No real game run
+STYLE-01,Try all four environment previews and three glass styles,Smooth reversible updates and readable material,PARTIAL,11.0.0,live: Studio page,Not every combination seen
+STYLE-02,"Change shape and transparency then Undo, Reset and Cancel",Each has a distinct and correct effect,PASS,11.0.0,live: Undo and Cancel; nothing was written; selftest: Draft,
+STYLE-03,Disconnect and reconnect Pebblewick and Volt,"No duplicate process, stale flare or blocked shell",PASS,11.0.0,"selftest: Traces, Pipe",Volt was linked during live runs
+STYLE-04,"Test rain, file receipt, Focus and device arrival",Semantic signals only and reactions respect quiet settings,NOT RUN,11.0.0,,Volt and Pebblewick were not changed for V11
+SLEEP-01,Start manually and through eligible idle,One Standby surface and no changes to OS power behavior,PARTIAL,11.0.0,live: by hand; selftest: Games: idle rule,A real idle wait was not made
+SLEEP-02,"Dismiss with pointer, key and touch",Wake input consumed and prior layout restored,PARTIAL,11.0.0,live: a key wakes it and goes no further,Pointer and touch not tried
+SLEEP-03,"Lock, present or run fullscreen video",Private content suppressed and OS retains control,PARTIAL,11.0.0,selftest: Games: not allowed then,Not tried with real video or lock
+ALL-01,Traverse all actions without a pointer,"Logical focus order, names, Escape and restoration",PARTIAL,11.0.0,live: no unnamed control on eight pages,Full keyboard walk not made
+ALL-02,"Use high contrast, transparency off and reduced motion",Readable fallback and no continuous decorative animation,PARTIAL,11.0.0,As in V10,Windows' own settings were not changed for a test
+ALL-03,"Use English and Malay at 100, 125, 150 and 200 percent scaling",No unreachable or overlapping controls,PARTIAL,11.0.0,selftest: Tongue; live: Malay at 125%,"100, 150 and 200% not tried. Settings window and top bar stay partly English"
+ALL-04,"Profile idle, 60, 120 and 144 Hz where available","Timing data, memory, CPU and missed frames recorded",PARTIAL,11.0.0,probe: same frame times as 10.0.1 under the same load; idle 0% CPU,One 144 Hz display
+ALL-05,"Repeat open, drop and merge cycle 100 times","No handle, listener, timer or retained texture growth",PASS,11.0.0,"probe --stress: 100 pages, 100 widget trips, handles steady",Drop part on a stand-in
+ALL-06,"Install, upgrade and uninstall using test profile",Native shell state and user data protected,PARTIAL,11.0.0,Package built and checked,Not installed: that would replace the user's 10.0.1
+WIDGET-08,"Exercise Music from gallery, desktop and return","Live or explicit unavailable state per 01_FLOWS, accessible primary action and state preserved",PASS,11.0.0,live: seen on the desktop with its content; stress run,
+WIDGET-09,"Exercise Weather from gallery, desktop and return","Live or explicit unavailable state per 01_FLOWS, accessible primary action and state preserved",PASS,11.0.0,live: seen on the desktop with its content; stress run,
+WIDGET-10,"Exercise Prayer from gallery, desktop and return","Live or explicit unavailable state per 01_FLOWS, accessible primary action and state preserved",PARTIAL,11.0.0,stress run: out and back many times,Real content of each not checked one by one
+WIDGET-11,"Exercise Agenda from gallery, desktop and return","Live or explicit unavailable state per 01_FLOWS, accessible primary action and state preserved",PARTIAL,11.0.0,stress run: out and back many times,Real content of each not checked one by one
+WIDGET-12,"Exercise Timer from gallery, desktop and return","Live or explicit unavailable state per 01_FLOWS, accessible primary action and state preserved",PASS,11.0.0,live: seen on the desktop with its content; stress run,
+WIDGET-13,"Exercise System from gallery, desktop and return","Live or explicit unavailable state per 01_FLOWS, accessible primary action and state preserved",PASS,11.0.0,live: seen on the desktop with its content; stress run,
+WIDGET-14,"Exercise Tasks from gallery, desktop and return","Live or explicit unavailable state per 01_FLOWS, accessible primary action and state preserved",PARTIAL,11.0.0,stress run: out and back many times,Real content of each not checked one by one
+WIDGET-15,"Exercise Notes from gallery, desktop and return","Live or explicit unavailable state per 01_FLOWS, accessible primary action and state preserved",PARTIAL,11.0.0,stress run: out and back many times,Real content of each not checked one by one
+WIDGET-16,"Exercise Devices from gallery, desktop and return","Live or explicit unavailable state per 01_FLOWS, accessible primary action and state preserved",PARTIAL,11.0.0,stress run: out and back many times,Real content of each not checked one by one
+WIDGET-17,"Exercise Clock from gallery, desktop and return","Live or explicit unavailable state per 01_FLOWS, accessible primary action and state preserved",PASS,11.0.0,live: seen on the desktop with its content; stress run,
+WIDGET-18,"Exercise Photos from gallery, desktop and return","Live or explicit unavailable state per 01_FLOWS, accessible primary action and state preserved",PARTIAL,11.0.0,stress run: out and back many times,Real content of each not checked one by one
+WIDGET-19,"Exercise Audio from gallery, desktop and return","Live or explicit unavailable state per 01_FLOWS, accessible primary action and state preserved",PARTIAL,11.0.0,stress run: out and back many times,Real content of each not checked one by one
+WIDGET-20,"Exercise Countdown from gallery, desktop and return","Live or explicit unavailable state per 01_FLOWS, accessible primary action and state preserved",PARTIAL,11.0.0,stress run: out and back many times,Real content of each not checked one by one
+WIDGET-21,"Exercise World from gallery, desktop and return","Live or explicit unavailable state per 01_FLOWS, accessible primary action and state preserved",PARTIAL,11.0.0,stress run: out and back many times,Real content of each not checked one by one
+WIDGET-22,"Exercise Shortcuts from gallery, desktop and return","Live or explicit unavailable state per 01_FLOWS, accessible primary action and state preserved",PARTIAL,11.0.0,stress run: out and back many times,Real content of each not checked one by one

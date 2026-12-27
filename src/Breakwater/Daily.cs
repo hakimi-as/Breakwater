@@ -12,14 +12,16 @@ using System.Windows.Threading;
 namespace Breakwater;
 
 record Todo(string Id, string Text, bool Done = false, DateTimeOffset? Due = null, bool Told = false);
-record DeskData { public string Note { get; init; } = ""; public Todo[] Tasks { get; init; } = []; public string[] Pinned { get; init; } = []; }
+record DeskData { public string Note { get; init; } = ""; public Todo[] Tasks { get; init; } = []; public string[] Pinned { get; init; } = []; public Running? Timer { get; init; } }
+/// <summary>A timer as it is kept on disk: when it ends by the wall clock, or how much was left when it was paused.</summary>
+record Running(DateTimeOffset Ends, long Left, long Length, bool Paused, int Kind = 0);
 
 /// <summary>The note, the tasks and the pinned clips, in one file of this user's. A save that fails keeps what was typed.</summary>
 static class Desk
 {
     static string FilePath => Path.Combine(Store.Folder, "desk.json"); static DeskData? now;
     public static DeskData Now => now ??= Load(); public static event Action? Changed;
-    static DeskData Load() { foreach (var p in new[] { FilePath, FilePath + ".bak" }) try { if (File.Exists(p) && JsonSerializer.Deserialize<DeskData>(File.ReadAllText(p)) is { } d) return d with { Note = d.Note ?? "", Tasks = [.. (d.Tasks ?? []).Where(t => t is { Id: not null, Text: not null })], Pinned = d.Pinned ?? [] }; } catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { Log.Error("desk", e); if (e is JsonException) Store.Spare(p); } return new(); }
+    static DeskData Load() { foreach (var p in new[] { FilePath, FilePath + ".bak" }) try { if (File.Exists(p) && JsonSerializer.Deserialize<DeskData>(File.ReadAllText(p)) is { } d) return d with { Note = d.Note ?? "", Tasks = [.. (d.Tasks ?? []).Where(t => t is { Id: not null, Text: not null })], Pinned = d.Pinned ?? [], Timer = d.Timer }; } catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { Log.Error("desk", e); if (e is JsonException) Store.Spare(p); } return new(); }
     public static void Reload() => now = null;
     public static bool Set(Func<DeskData, DeskData> f)
     {
@@ -39,13 +41,16 @@ static class Desk
     static DateTimeOffset Local(DateTime d) { d = DateTime.SpecifyKind(d, DateTimeKind.Unspecified); while (TimeZoneInfo.Local.IsInvalidTime(d)) d = d.AddMinutes(30); return new(d, TimeZoneInfo.Local.GetUtcOffset(d)); }
     /// <summary>Marks what is due, so that each is told once, however long the PC slept.</summary>
     public static (Todo[] due, Todo[] tasks) Due(Todo[] tasks, DateTimeOffset now) { var due = tasks.Where(t => !t.Done && !t.Told && t.Due <= now).ToArray(); return (due, due.Length == 0 ? tasks : [.. tasks.Select(t => due.Contains(t) ? t with { Told = true } : t)]); }
-    static DispatcherTimer? clock; static string prayed = "";
+    static DispatcherTimer? clock; static string prayed = ""; static readonly HashSet<string> soon = [];
+    /// <summary>Calendar events that begin within five minutes, each once.</summary>
+    public static Entry[] Soon(IEnumerable<Entry> all, DateTimeOffset now, HashSet<string> told) => [.. all.Where(e => e.From > 0 && !e.AllDay && e.Start > now && e.Start - now <= TimeSpan.FromMinutes(5) && told.Add(e.Id + e.Start.UtcTicks))];
     public static void Start()
     {
         clock = new(TimeSpan.FromSeconds(15), DispatcherPriority.Background, (_, _) =>
         {
             var (due, tasks) = Due(Now.Tasks, DateTimeOffset.Now); if (due.Length > 0 && Set(d => d with { Tasks = tasks })) foreach (var t in due) Activity.Say("today", Scenes.Private ? "A reminder is due" : t.Text, t.Due < DateTimeOffset.Now.AddMinutes(-10) ? "Was due " + t.Due.Value.ToLocalTime().ToString("t") : "Reminder", "date");
             if (Store.Saved.PrayerRemind && Prayer.Next(DateTimeOffset.Now) is { } p && p.At - DateTimeOffset.Now < TimeSpan.FromMinutes(5) && prayed != p.Name + p.At) { prayed = p.Name + p.At; Activity.Say("prayer", p.Name + " " + p.At.ToString("t"), "In five minutes", "moon"); }
+            foreach (var e in Soon(Planner.On(DateTime.Today), DateTimeOffset.Now, soon)) Activity.Say("planner", Scenes.Private ? "An event begins soon" : e.Title, e.When, "date"); Share.Now?.Tick();
         }, App.Ui); clock.Start();
     }
 }
@@ -86,7 +91,7 @@ record Place(string Name, double Lat, double Lon);
 
 static class Weather
 {
-    public record Report(double Degrees, string Sky, bool Day, DateTime At); public const string Source = "Open-Meteo";
+    public record Hour(DateTime At, double Degrees, int Code); public record Report(double Degrees, string Sky, bool Day, DateTime At, double? High = null, double? Low = null, Hour[]? Hours = null); public const string Source = "Open-Meteo";
     public static Report? Now { get; private set; } public static bool Failed { get; private set; } public static event Action? Changed; static DateTime asked; static Place? of; static bool busy;
     public static bool Metric => Store.Saved.Fahrenheit is { } f ? !f : new RegionInfo(CultureInfo.CurrentCulture.Name is "" ? "en-GB" : CultureInfo.CurrentCulture.Name).IsMetric;
     public static bool Stale => Now is { } r && DateTime.Now - r.At > TimeSpan.FromHours(3);
@@ -95,8 +100,14 @@ static class Weather
     public static async void Look(bool force = false)
     {
         if (Store.Saved.City is not { } c) { Now = null; of = null; return; } if (of != c) { Now = null; of = c; force = true; } if (busy || !force && DateTime.Now - asked < TimeSpan.FromMinutes(30)) return; busy = true; asked = DateTime.Now;
-        var n = await Online.Get($"https://api.open-meteo.com/v1/forecast?latitude={Online.Num(c.Lat)}&longitude={Online.Num(c.Lon)}&current=temperature_2m,weather_code,is_day&timezone=auto"); busy = false; if (Store.Saved.City != c) { Look(); return; }
-        if (n?["current"] is JsonObject o && o["temperature_2m"] is { } t && o["weather_code"] is { } w) { Now = new((double)t, Sky((int)w), (int?)o["is_day"] != 0, DateTime.Now); Failed = false; } else { Failed = true; asked = DateTime.Now.AddMinutes(-25); } Changed?.Invoke();
+        var n = await Online.Get($"https://api.open-meteo.com/v1/forecast?latitude={Online.Num(c.Lat)}&longitude={Online.Num(c.Lon)}&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=2&timezone=auto"); busy = false; if (Store.Saved.City != c) { Look(); return; }
+        if (n?["current"] is JsonObject o && o["temperature_2m"] is { } t && o["weather_code"] is { } w) { Now = new((double)t, Sky((int)w), (int?)o["is_day"] != 0, DateTime.Now, (double?)n["daily"]?["temperature_2m_max"]?[0], (double?)n["daily"]?["temperature_2m_min"]?[0], Next(n["hourly"], (string?)o["time"])); Failed = false; } else { Failed = true; asked = DateTime.Now.AddMinutes(-25); } Changed?.Invoke();
+    }
+    /// <summary>This hour and the next ones, by the clock of the place itself.</summary>
+    public static Hour[] Next(JsonNode? h, string? now)
+    {
+        if (h?["time"] is not JsonArray at || h["temperature_2m"] is not JsonArray t || h["weather_code"] is not JsonArray w || !DateTime.TryParse(now, CultureInfo.InvariantCulture, out var from)) return []; var all = new List<Hour>();
+        for (int i = 0; i < at.Count && i < t.Count && i < w.Count && all.Count < 7; i++) if (DateTime.TryParse((string?)at[i], CultureInfo.InvariantCulture, out var d) && d > from.AddHours(-1) && t[i] is { } deg && w[i] is { } code) all.Add(new(d, (double)deg, (int)code)); return [.. all];
     }
     public static string Degrees(double c) => $"{(Metric ? c : c * 9 / 5 + 32):0}°";
     public static string Sky(int code) => code switch { 0 => "Clear", 1 or 2 => "Partly cloudy", 3 => "Cloudy", 45 or 48 => "Fog", >= 51 and <= 57 => "Drizzle", 61 or 80 => "Light rain", 63 or 81 => "Rain", 65 or 82 => "Heavy rain", 66 or 67 => "Freezing rain", >= 71 and <= 77 or 85 or 86 => "Snow", >= 95 and <= 99 => "Thunderstorm", _ => "Unknown" };

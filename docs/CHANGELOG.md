@@ -1,5 +1,20 @@
 # Changes
 
+## 11.0.0
+
+- The notch opens on Home: music, two tiles you choose and a focus timer, in six workspaces.
+- 15 widgets can be pulled onto the desktop and dropped back.
+- Now playing as a cover, record, cassette or lyrics.
+- Commands in the notch and in Search.
+- Screen capture with marks and text reading, game mode, Standby, Studio, a day planner, clocks with a countdown, and a photo frame.
+- App groups in Start.
+- Short and long breaks, a stopwatch, and a timer that survives a restart.
+- Malay for the notch, widgets and Start.
+
+Not working yet: Drop to and from a phone, and Google and Outlook calendars. Both pages say why.
+
+Settings from version 10 are read as they are. The first change keeps a copy as `settings.json.v10`. The version 10 notch is one switch away in Settings, Home and widgets.
+
 ## 10.0.1
 
 - Notepad and other packaged apps no longer appear twice in the dock. Their windows join the pinned icon.

@@ -87,7 +87,7 @@ static class Scenes
         new("After Hours", "Lanterns & music", "Ember", null, 2, ["spotify", "discord"], ["Ember glass", "Player on the dock", "Lantern light"]),
         new("Morning", "The 7 am Post", "Crystal", null, 1, ["explorer", "breakwater"], ["Crystal glass", "Daylight palette"]),
         new("Presentation", "Hide distractions", "Silk", null, 0, ["powerpnt", "chrome"], ["Names, notes and clips are hidden", "Notices stay quiet", "Volt stays out of the way"])];
-    public static bool Quiet => Current is "Gaming" or "Cinema" or "Presentation";
+    public static bool Quiet => Game.On || Current is "Gaming" or "Cinema" or "Presentation";
     /// <summary>Someone else may be looking: no names, notes, clips or tasks.</summary>
     public static bool Private => Current == "Presentation" || App.Locked;
 

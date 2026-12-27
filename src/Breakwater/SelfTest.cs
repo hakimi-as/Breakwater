@@ -13,7 +13,7 @@ static partial class SelfTest
     public static int Run()
     {
         AttachConsole(-1); Console.SetOut(new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true });
-        foreach (var t in new Action[] { Springs, Lens_, Fold, Settings_, Devices_, Pipe, Layouts, Words, Outlines, Models_, Power_, Arriving, Notch_, Daily, Edges, Draft, Damage, Replays }) try { t(); } catch (Exception e) { bad++; Console.WriteLine($"FAIL  {t.Method.Name}: {e}"); }
+        foreach (var t in new Action[] { Springs, Lens_, Fold, Settings_, Devices_, Pipe, Layouts, Words, Outlines, Models_, Power_, Arriving, Notch_, Daily, Edges, Draft, Damage, Replays, Home_, Grammar, Timer_, Upgrade, Drops, Agendas, Games, Traces, Snaps, Tongue }) try { t(); } catch (Exception e) { bad++; Console.WriteLine($"FAIL  {t.Method.Name}: {e}"); }
         Console.WriteLine($"{done - bad}/{done} checks passed"); return bad;
     }
     static void Springs()
@@ -37,7 +37,7 @@ static partial class SelfTest
     }
     static void Settings_()
     {
-        var s = Store.Parse("""{"Finish":"nonsense","Size":99,"Gap":-4,"Pins":[{"Name":"A","Target":"a"},{"Name":"A2","Target":"A"},{"Name":"","Target":"x"}],"Old":1}""")!; Is(s is { Finish: "Silk", Size: 1.36, Gap: 0, Version: 10, Pins.Length: 1 }, "settings from disk are brought into range");
+        var s = Store.Parse("""{"Finish":"nonsense","Size":99,"Gap":-4,"Pins":[{"Name":"A","Target":"a"},{"Name":"A2","Target":"A"},{"Name":"","Target":"x"}],"Old":1}""")!; Is(s is { Finish: "Silk", Size: 1.36, Gap: 0, Version: 11, Pins.Length: 1 }, "settings from disk are brought into range");
         var keep = Store.Folder; Store.Folder = Path.Combine(Path.GetTempPath(), "bw-test-" + Guid.NewGuid().ToString("N"));
         try { Store.Load(); Store.Set(x => x with { Finish = "Rose" }); Store.Set(x => x with { Finish = "Ember" }); Store.Preview(x => x with { Gap = 20 }); Is(Store.Staged && Store.Saved.Gap == 7, "a preview is not saved"); Store.Cancel(); Is(Store.Now.Gap == 7 && Store.Now.Finish == "Ember", "Cancel returns the last kept values"); Store.Undo(); Is(Store.Now.Finish == "Rose", "Undo steps back once"); File.WriteAllText(Path.Combine(Store.Folder, "settings.json"), "{broken"); Store.Load(); Is(Store.Now.Finish == "Ember", "a damaged file falls back to the copy"); }
         finally { Directory.Delete(Store.Folder, true); Store.Folder = keep; }
@@ -109,8 +109,13 @@ static class Probe
             async Task<(long mb, int handles)> Weigh() { await Task.Delay(700); GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); self.Refresh(); return (self.PrivateMemorySize64 / 1048576, self.HandleCount); }
             if (App.Shell.NotchOn(s) is { } notch)
             {
-                string[] pages = ["music", "device", "today", "bin", "timer", "note", "clips", "tools", "more", "prefs"]; int open = 0; async Task Pages_(int n) { for (int i = 0; i < n; i++) { notch.Go(pages[i % pages.Length]); await Task.Delay(i % 3 == 0 ? 45 : 95); if (i % 2 == 0) { notch.Shut(); if (notch.Open) open++; await Task.Delay(i % 4 == 0 ? 30 : 60); } } notch.Shut(); }
+                string[] pages = ["home", "music", "device", "boards", "widgets", "bin", "timer", "planner", "clips", "audio", "commands", "studio", "dock", "capture", "drop", "game", "clocks", "photos", "alert", "more"]; int open = 0; async Task Pages_(int n) { for (int i = 0; i < n; i++) { notch.Go(pages[i % pages.Length]); await Task.Delay(i % 3 == 0 ? 45 : 95); if (i % 2 == 0) { notch.Shut(); if (notch.Open) open++; await Task.Delay(i % 4 == 0 ? 30 : 60); } } notch.Shut(); }
                 await Pages_(30); await Task.Delay(500); var a = await Weigh(); var beat = new List<double>(); bool on = true; Frame.Run((dt, _) => { beat.Add(dt); return on; }); await Pages_(100); on = false; await Task.Delay(500); var b = await Weigh(); beat.Sort(); L("Notch, 100 pages, half turned round", $"{a.mb} to {b.mb} MB private, {a.handles} to {b.handles} handles, {open} stuck open; frames median {beat[beat.Count / 2] * 1000:0.0}, p95 {beat[(int)(beat.Count * .95)] * 1000:0.0}, worst {beat[^1] * 1000:0.0} ms");
+            }
+            {
+                // Every widget out at once, then 100 times one out and back.
+                int all15 = Boards.Widgets.Length, lost = 0; for (int i = 0; i < all15; i++) Widgets.Pull(i, s, i % 3 == 0); await Task.Delay(900); int outs = Widgets.Count; foreach (var w in Widgets.All.ToArray()) if (w.Screen.Work is var a && (w.Target.L < a.L - 1 || w.Target.T < a.T - 1 || w.Target.R > a.R + 1 || w.Target.B > a.B + 1)) lost++; Widgets.ReturnAll(); await Task.Delay(900); int kept15 = Widgets.Count;
+                async Task Trips(int n) { for (int i = 0; i < n; i++) { Widgets.Pull(i % all15, s); await Task.Delay(35); if (Widgets.Count != 1) lost++; Widgets.Return(i % all15); await Task.Delay(35); } await Task.Delay(700); } await Trips(30); var b0 = await Weigh(); await Trips(100); var b1 = await Weigh(); L("Widgets", $"{outs} of {all15} out at once, {kept15} left after Return all; 100 trips, {lost} wrong; {b0.mb} to {b1.mb} MB private, {b0.handles} to {b1.handles} handles");
             }
             if (dock.Tiles.FirstOrDefault(t => t.Windows.Length > 0) is { } tile) { async Task Fans(int n) { for (int i = 0; i < n; i++) { Fan.Show(dock, tile, false); await Task.Delay(60); Panel.CloseActive(false); await Task.Delay(50); } } await Fans(20); var a = await Weigh(); await Fans(100); var b = await Weigh(); L("100 window lists", $"{a.mb} to {b.mb} MB private, {a.handles} to {b.handles} handles"); }
         }

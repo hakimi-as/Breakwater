@@ -53,8 +53,8 @@ sealed class App : Application
         Comfort.Start(); Frame.Run((_, _) => false); await Catalog.Load(); Desktop.Start();
         Audio.Start(); Devices.Start(); _ = Media.Start(); _ = Radios.Start(); Bridge.Start();
         if (Store.Now.HideTaskbar) Taskbar.Hide();
-        Desk.Start(); Shell = new(); Activity.Start(); Brightness.Start(Native.Screens()[0].Handle);
-        Microsoft.Win32.SystemEvents.SessionSwitch += (_, e) => { bool on = e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock; if (on || e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock) Ui.BeginInvoke(() => { Locked = on; Shell?.Notches(); }); }; Keys(); Store.Changed += Keys;
+        Desk.Start(); Shell = new(); Activity.Start(); Focus.Resume(Desk.Now.Timer, DateTimeOffset.UtcNow); Standby.Watch(); Widgets.Sync(); System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += (_, _) => Ui.BeginInvoke(() => Share.Now?.End("The network changed.")); Brightness.Start(Native.Screens()[0].Handle);
+        Microsoft.Win32.SystemEvents.SessionSwitch += (_, e) => { bool on = e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock; if (on || e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock) Ui.BeginInvoke(() => { Locked = on; if (on) { Standby.Wake(); Share.Now?.End("The PC was locked."); } Shell?.Notches(); }); }; Keys(); Store.Changed += Keys;
         tray = new(messages.Handle); if (Store.Damaged) Notice("A settings or notes file could not be read. It was kept as a .damaged file in Breakwater's folder.");
         Focus.Finished += () => Bridge.Event("focus.finished");
         if (args.Contains("--probe")) Probe.Run(); if (args.Contains("--drag")) Probe.Drag();
@@ -205,7 +205,7 @@ sealed class Shell : IDisposable
     public Shell()
     {
         Build(); Desktop.Changed += OnWindows; Store.Changed += OnStore; Store.Committed += OnCommit; Comfort.Changed += Refresh; Media.Changed += OnMedia; Focus.Changed += OnFocus; Bridge.Changed += OnBridge; Devices.Heard += OnHeard; edge.Tick += (_, _) => Edge();
-        OnMedia(); Tucks();
+        OnMedia(); Tucks(); follow.Tick += (_, _) => Follow();
     }
     /// <summary>The only things that need new windows: which screens there are, how large, and which of them are ours.</summary>
     static string Shape => Store.Saved.AllMonitors + string.Join(";", Native.Screens().Select(s => $"{s.Handle},{s.Bounds.L},{s.Bounds.T},{s.Bounds.W},{s.Bounds.H},{s.Scale},{s.Primary}"));
@@ -217,9 +217,9 @@ sealed class Shell : IDisposable
     }
     void Clear()
     {
-        Tally.Hit("clear"); Panel.DropAll(); Ghost.Hide(); foreach (var n in notches) n.Dispose(); foreach (var d in new IDisposable?[] { player, toast }) d?.Dispose(); foreach (var d in docks) d.Dispose(); foreach (var r in rails) r.Dispose(); docks.Clear(); rails.Clear(); notches.Clear();
+        Tally.Hit("clear"); Widgets.Clear(); Panel.DropAll(); Ghost.Hide(); foreach (var n in notches) n.Dispose(); foreach (var d in new IDisposable?[] { player, toast }) d?.Dispose(); foreach (var d in docks) d.Dispose(); foreach (var r in rails) r.Dispose(); docks.Clear(); rails.Clear(); notches.Clear();
     }
-    public void Screens() { if (building) return; Tally.Hit("screens"); Compose.DropDevice(); Clear(); Build(); OnMedia(); OnFocus(); Tucks(); }
+    public void Screens() { if (building) return; Tally.Hit("screens"); Compose.DropDevice(); Clear(); Build(); OnMedia(); OnFocus(); Tucks(); Widgets.Sync(); }
     public void Dispose()
     {
         Desktop.Changed -= OnWindows; Store.Changed -= OnStore; Store.Committed -= OnCommit; Comfort.Changed -= Refresh; Media.Changed -= OnMedia; Focus.Changed -= OnFocus; Bridge.Changed -= OnBridge; Devices.Heard -= OnHeard; edge.Stop(); Clear();
@@ -231,7 +231,10 @@ sealed class Shell : IDisposable
     public void TakeFocus() => Main.TakeFocus();
     Screen32 ScreenHere() { Native.GetCursorPos(out var p); var m = Native.MonitorFromPoint(p, 2); return rails.FirstOrDefault(r => r.Screen.Handle == m)?.Screen ?? rails[0].Screen; }
 
-    void OnWindows() { foreach (var d in docks) d.Sync(); Tucks(); if (Panel.Active is Fan f) f.Refresh(); }
+    readonly Follower follower = new(); readonly DispatcherTimer follow = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    void Follow() { var s = Store.Now; var w = Desktop.Windows.FirstOrDefault(x => x.Hwnd == Desktop.Front); int to = follower.See(w?.Exe == null ? null : Path.GetFileNameWithoutExtension(w.Exe), s.NotchSpace, s.NotchFollow && s.NotchHome, s.NotchFollows, Environment.TickCount64 / 1000.0); if (to >= 0) Store.Set(x => x with { NotchSpace = to }); if (follower.Waiting) follow.Start(); else follow.Stop(); }
+    public void Tuck() => Tucks();
+    void OnWindows() { Follow(); Game.Watch(); foreach (var d in docks) d.Sync(); Tucks(); if (Panel.Active is Fan f) f.Refresh(); }
     void Tucks() { foreach (var d in docks) d.Settle(); foreach (var r in rails) r.Settle(); player?.Settle(); foreach (var n in notches) n.Settle(); if (docks.Any(d => d.Tucked) || rails.Any(r => r.Tucked) || Store.Now.NotchMode == NotchMode.Invisible) edge.Start(); else edge.Stop(); }
     /// <summary>While something is tucked away, looks seven times a second whether the pointer has come to rest on the edge. A strip of our own there would swallow clicks meant for the window below.</summary>
     void Edge()
@@ -316,7 +319,7 @@ sealed class Rail : IDisposable
     Spring up = new(1); bool tucked, over; readonly DockPanel row;
     public nint Hwnd => win.Handle();
     public readonly Reserve Space;
-    public bool Tucked => tucked && !Gone; bool Gone => Desktop.Fullscreen.Contains(Screen.Handle);
+    public bool Tucked => tucked && !Gone; bool Gone => Desktop.Taken(Screen.Handle);
     public Rail(Screen32 s)
     {
         Screen = s; int h = (int)Math.Round(Height * s.Scale); var r = new Rect32(s.Bounds.L, s.Bounds.T, s.Bounds.R, s.Bounds.T + h); glass = new("Breakwater rail glass", r);

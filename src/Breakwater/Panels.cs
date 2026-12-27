@@ -53,8 +53,8 @@ sealed class SearchPanel : Panel
     }
     void Find()
     {
-        string q = box.Text.Trim().ToLowerInvariant(); pick = 0;
-        hits = q == "" ? [] : [.. Things().Where(h => filter == "All" || h.Group == filter).Select(h => (h, s: Score(h.Name, h.Words, q))).Where(x => x.s < 99).OrderBy(x => x.s).ThenBy(x => x.h.Group == "Apps" ? 0 : 1).ThenBy(x => x.h.Name.Length).Select(x => x.h).DistinctBy(h => (h.Name, h.Group)).Take(6)]; Draw();
+        string q = box.Text.Trim().ToLowerInvariant(); pick = 0; var order = filter == "All" ? Commands.Read(box.Text) : null;
+        hits = q == "" ? [] : [.. Things().Where(h => filter == "All" || h.Group == filter).Select(h => (h, s: Score(h.Name, h.Words, q))).Where(x => x.s < 99).OrderBy(x => x.s).ThenBy(x => x.h.Group == "Apps" ? 0 : 1).ThenBy(x => x.h.Name.Length).Select(x => x.h).DistinctBy(h => (h.Name, h.Group)).Take(6)]; if (order != null) { var s = Screen; hits = [new(order.Error ?? box.Text.Trim(), "Command", () => { if (order.Error != null) App.Notice(order.Error); else Pages.Do(order, s); }, null, "cmd"), .. hits.Take(5)]; } Draw();
     }
     void Draw()
     {

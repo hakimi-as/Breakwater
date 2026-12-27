@@ -40,6 +40,17 @@
         </Track></Grid>
       <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".4"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
   </Style>
+  <Style x:Key="Thin" TargetType="Slider" BasedOn="{StaticResource {x:Type Slider}}">
+    <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="Maximum" Value="1"/><Setter Property="SmallChange" Value=".02"/><Setter Property="LargeChange" Value=".1"/><Setter Property="IsMoveToPointEnabled" Value="True"/><Setter Property="Height" Value="18"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider">
+      <Grid Background="Transparent"><Border Height="4" CornerRadius="2" Background="#38FFFFFF"/>
+        <Track x:Name="PART_Track">
+          <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource Blank}" Command="Slider.DecreaseLarge" Background="White" Height="4"/></Track.DecreaseRepeatButton>
+          <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource Blank}" Command="Slider.IncreaseLarge" Background="Transparent" Height="18"/></Track.IncreaseRepeatButton>
+          <Track.Thumb><Thumb Width="11" Height="11" Focusable="False"><Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse x:Name="E" Fill="White" Opacity="0"/><ControlTemplate.Triggers><DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Slider}}" Value="True"><Setter TargetName="E" Property="Opacity" Value="1"/></DataTrigger><DataTrigger Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource AncestorType=Slider}}" Value="True"><Setter TargetName="E" Property="Opacity" Value="1"/></DataTrigger></ControlTemplate.Triggers></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+        </Track></Grid>
+      <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".4"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+  </Style>
   <Style TargetType="ScrollBar"><Setter Property="Width" Value="5"/><Setter Property="MinWidth" Value="5"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
       <Track x:Name="PART_Track" IsDirectionReversed="True"><Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border CornerRadius="2.5" Background="#52FFFFFF"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track></ControlTemplate></Setter.Value></Setter></Style>
   <Style TargetType="TextBox"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Foreground" Value="White"/><Setter Property="CaretBrush" Value="White"/><Setter Property="SelectionBrush" Value="#087EFF"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>

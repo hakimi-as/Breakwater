@@ -1,4 +1,4 @@
-# Slider drags at commit 697be5c, before Eclipse
+# Slider drags at commit c1cf683, before Eclipse
 
 1920×1080 at 125%, space kept for the dock, taskbar replaced. Measured with `Breakwater --data <folder> --drag`.
 

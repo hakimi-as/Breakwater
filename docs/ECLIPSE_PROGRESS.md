@@ -1,6 +1,6 @@
 # Eclipse progress
 
-Branch `eclipse`, cut from `697be5c`.
+Branch `eclipse`, cut from `c1cf683`.
 
 | Stage | State |
 | --- | --- |

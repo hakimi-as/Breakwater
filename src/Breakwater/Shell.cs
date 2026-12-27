@@ -186,7 +186,7 @@ sealed class Reserve : IDisposable
 sealed class Shell : IDisposable
 {
     readonly List<DockBar> docks = []; readonly List<Rail> rails = []; readonly List<Notch> notches = []; static readonly Dictionary<nint, int> feet = [];
-    Toast? toast; Player? player; readonly DispatcherTimer edge = new() { Interval = TimeSpan.FromMilliseconds(140) }; int rest; string look = ""; bool building;
+    Toast? toast; Player? player; readonly DispatcherTimer edge = new() { Interval = TimeSpan.FromMilliseconds(140) }; object? resting; long since; string look = ""; bool building;
     public static double GlassFade { get; private set; }
     /// <summary>The chosen finish, or the one Pebblewick's weather suggests when that is switched on.</summary>
     public static Finish Glass => Store.Now.AutoGlass && Bridge.Town is { Shown: true } t ? Finish.Named(FromTown(t)) : Finish.Named(Store.Now.Finish);
@@ -224,7 +224,8 @@ sealed class Shell : IDisposable
     {
         Desktop.Changed -= OnWindows; Store.Changed -= OnStore; Store.Committed -= OnCommit; Comfort.Changed -= Refresh; Media.Changed -= OnMedia; Focus.Changed -= OnFocus; Bridge.Changed -= OnBridge; Devices.Heard -= OnHeard; edge.Stop(); Clear();
     }
-    public void Say(string text) => toast?.Say(text);
+    /// <summary>Not over a full-screen app. Whatever it was stays in the notch's list.</summary>
+    public void Say(string text) { if (rails.Count > 0 && !Desktop.Taken(rails[0].Screen.Handle)) toast?.Say(text); }
     bool hint; public void Hint(bool on) { if (hint == on) return; hint = on; if (on) toast?.Say("Drop on the dock to keep it on the File Shelf", true); else toast?.Dismiss(); }
     public void Search() { if (rails.Count > 0) SearchPanel.For(ScreenHere()).Toggle(); }
     public void Switcher() { var s = ScreenHere(); Fan.OpenSwitcher(docks.FirstOrDefault(d => d.Screen.Handle == s.Handle) ?? Main); }
@@ -239,9 +240,10 @@ sealed class Shell : IDisposable
     /// <summary>While something is tucked away, looks seven times a second whether the pointer has come to rest on the edge. A strip of our own there would swallow clicks meant for the window below.</summary>
     void Edge()
     {
-        Native.GetCursorPos(out var p); bool down = Native.GetAsyncKeyState(1) < 0; object? at = down ? null : notches.FirstOrDefault(n => n.Waits(p)) ?? (object?)rails.FirstOrDefault(r => r.Tucked && p.X >= r.Screen.Bounds.L && p.X < r.Screen.Bounds.R && p.Y >= r.Screen.Bounds.T && p.Y <= r.Screen.Bounds.T + 1)
-            ?? (object?)docks.FirstOrDefault(d => { var b = d.Bounds; var (l, w, _, _) = d.BedNow; return d.Tucked && p.X >= b.L + l * d.Scale && p.X < b.L + (l + w) * d.Scale && p.Y >= b.B - 5 && p.Y < b.B + 1; });
-        rest = at == null ? 0 : rest + 1; if (rest < 2) return; rest = 0; if (at is Notch n) n.Peek(); else if (at is Rail r2) r2.Arrive(); else ((DockBar)at!).Arrive();
+        Native.GetCursorPos(out var p); bool down = Native.GetAsyncKeyState(1) < 0, close = false; foreach (var d in docks) if (d.Folded) { bool n0 = !down && d.Reach(p).near; d.Near(n0); close |= n0; } var pace = TimeSpan.FromMilliseconds(close ? 40 : 140); if (edge.Interval != pace) edge.Interval = pace;      // closer attention only while the pointer is close
+        object? at = down ? null : notches.FirstOrDefault(n => n.Waits(p)) ?? (object?)rails.FirstOrDefault(r => r.Tucked && p.X >= r.Screen.Bounds.L && p.X < r.Screen.Bounds.R && p.Y >= r.Screen.Bounds.T && p.Y <= r.Screen.Bounds.T + 1)
+            ?? (object?)docks.FirstOrDefault(d => { if (d.Folded) return d.Reach(p).on; var b = d.Bounds; var (l, w, _, _) = d.BedNow; return d.Tucked && p.X >= b.L + l * d.Scale && p.X < b.L + (l + w) * d.Scale && p.Y >= b.B - 5 && p.Y < b.B + 1; });
+        long now = Environment.TickCount64; if (at != resting) { resting = at; since = now; } if (at == null || now - since < (at is DockBar { Folded: true } ? 155 : 125)) return; resting = null; if (at is Notch n) n.Peek(); else if (at is Rail r2) r2.Arrive(); else ((DockBar)at!).Arrive();
     }
     /// <summary>The strips kept at the top and bottom, by what was applied. Each edge has its own rule, and an unchanged strip is left alone.</summary>
     void Strips()
@@ -352,9 +354,9 @@ sealed class Rail : IDisposable
     /// <summary>Something arrived that could not be shown.</summary>
     public void Badge(bool on) => dot.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
     void Power(string _) { bool have = Battery.Percent != null; keys["battery"].Visibility = have ? Visibility.Visible : Visibility.Collapsed; charge.Text = $"{Battery.Percent}%{(Battery.Charging ? " ⚡" : "")}"; AutomationProperties.SetName(keys["battery"], $"Battery {Battery.Percent}%{(Battery.Charging ? ", charging" : "")}"); }
-    public void Settle(bool now = false) { bool hide = Gone || !over && Panel.Active is null or Fan && (Store.Saved.RailEdge == Edge.Auto || Store.Saved.RailEdge == Edge.Maximized && Desktop.Maximized.Contains(Screen.Handle)); if (hide == tucked && !now) return; tucked = hide; up.Target = hide ? 1 : 0; if (!hide) win.Show(); Frame.Run(Step); }
+    public void Settle(bool now = false) { bool hide = Gone || !over && Panel.Active is null or Fan && (Store.Saved.RailEdge == Edge.Auto || Store.Saved.RailEdge == Edge.Maximized && Desktop.Maximized.Contains(Screen.Handle) || Store.Saved.RailEdge == Edge.Hybrid && Desktop.Working.Contains(Screen.Handle)); if (!Gone) glass.Show(true); else if (tucked && up.Settled) glass.Show(false); if (hide == tucked && !now) return; tucked = hide; up.Target = hide ? 1 : 0; if (!hide) win.Show(); Frame.Run(Step); }
     public void Arrive() { tucked = false; up.Target = 0; win.Show(); Frame.Run(Step); leave.Stop(); leave.Start(); }
-    bool Step(double dt, double now) { if (win.Handle() == 0) return false; bool m = up.Step(dt, Comfort.Still ? 200 : 24, 1, .002); root.Offset = new(0, (float)(-up.X * (Height + 2) * Screen.Scale), 0); slide.Y = -up.X * (Height + 2); if (!m && tucked) win.Hide(); return m; }
+    bool Step(double dt, double now) { if (win.Handle() == 0) return false; bool m = up.Step(dt, Comfort.Still ? 200 : 24, 1, .002); root.Offset = new(0, (float)(-up.X * (Height + 2) * Screen.Scale), 0); slide.Y = -up.X * (Height + 2); if (!m && tucked) { win.Hide(); if (Gone) glass.Show(false); } return m; }
     public void Dispose() { Panel.Switched -= Update; Desktop.Changed -= Update; Battery.Changed -= Power; minute.Stop(); leave.Stop(); Space.Dispose(); win.Close(); glass.Dispose(); }
 }
 

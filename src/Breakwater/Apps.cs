@@ -147,6 +147,11 @@ static class Desktop
     /// <summary>Given over to a full-screen app or to a game.</summary>
     public static bool Taken(nint screen) => Fullscreen.Contains(screen) || Game.Here(screen);
     public static HashSet<nint> Maximized { get; private set; } = [];
+    /// <summary>Screens with an app open on them, as opposed to a bare desktop.</summary>
+    public static HashSet<nint> Working { get; private set; } = [];
+    /// <summary>A window someone works in. Small tool windows do not count, nor does a floating video. A large window kept on top does: Windows itself leaves that mark on apps after Show Desktop.</summary>
+    public static bool Works(Rect32 r, Rect32 screen, bool topmost) { double w = Math.Min(r.R, screen.R) - Math.Max(r.L, screen.L), h = Math.Min(r.B, screen.B) - Math.Max(r.T, screen.T); return w >= 160 && h >= 100 && (!topmost || w * h >= .4 * screen.W * screen.H); }
+    [DllImport("shell32")] static extern int SHQueryUserNotificationState(out int state);
     public static event Action? Changed;
     /// <summary>Apps used since Breakwater started. Kept in memory only, and not at all when Windows is told not to track them.</summary>
     public static readonly List<Pin> Recent = []; static nint noted;
@@ -194,7 +199,8 @@ static class Desktop
                 break;
             }
         }
-        Fullscreen = full; Maximized = large;
+        if (front != 0 && fp != me && SHQueryUserNotificationState(out int busy) == 0 && busy == 3) full.Add(Native.MonitorFromWindow(front, 2));       // a game that owns the display outright
+        Fullscreen = full; Maximized = large; Working = [.. Native.Screens().Where(s => list.Any(w => w.Monitor == s.Handle && !w.Minimized && Native.GetWindowRect(w.Hwnd, out var r) && Works(r, s.Bounds, (Native.GetWindowLongPtrW(w.Hwnd, Native.ExStyle) & 8) != 0))).Select(s => s.Handle)];
         Windows = [.. list]; Note();
         foreach (var gone in ids.Keys.Where(k => !Native.IsWindow(k)).ToArray()) ids.Remove(gone);
         foreach (var gone in procs.Keys.Except(list.Select(w => w.Pid)).ToArray()) procs.Remove(gone);

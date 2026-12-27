@@ -447,3 +447,4 @@ Never = Tidak pernah
 No results = Tiada hasil
 Home and widgets = Utama dan widget
 Language = Bahasa
+The whole Dock on the desktop, a thin handle while an app is open. The top bar and the notch follow. = Dok penuh di desktop, pemegang nipis semasa aplikasi dibuka. Bar atas dan takuk mengikut.

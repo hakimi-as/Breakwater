@@ -1,6 +1,6 @@
 # Breakwater Eclipse
 
-A replacement for the Windows 11 taskbar: a glass dock, a top bar with a live notch, and a Control Center. Your windows stop at the dock and bar as they would at the taskbar. Close Breakwater and the Windows taskbar comes back, even after a crash.
+A replacement for the Windows 11 taskbar: a glass dock, a top bar with a live notch, and a Control Center. While you work, they shrink to a thin handle and a slim notch, and disappear under a full-screen game. Close Breakwater and the Windows taskbar comes back, even after a crash.
 
 ![The dock over a harbour at night, with one icon enlarged and the glass rising around it](docs/pictures/dock.jpg)
 
@@ -19,6 +19,8 @@ A replacement for the Windows 11 taskbar: a glass dock, a top bar with a live no
 ### Dock
 
 Icons grow under the pointer and the glass rises with them. Click to open, switch to or minimize an app. Windows fold into their icon, and apps with open windows show live previews. A small player appears at the end when something is playing.
+
+With the **Adaptive** dock, the default for a new install, opening an app folds the dock into a thin glass handle and the notch into a sliver, so apps use the whole screen. Move to the handle and the dock opens over the app, which never changes size. Settings, Desktop has four other ways, including one that always keeps its own space.
 
 ### In place of the taskbar
 

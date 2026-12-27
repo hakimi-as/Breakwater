@@ -27,7 +27,8 @@ record ModelMatch(string Model, string? Variant, string Evidence, string? Media,
 
 enum NotchMode { Notch, Island, Adaptive, Invisible }
 /// <summary>What one edge of the screen does about the windows on it.</summary>
-enum Edge { Float, Maximized, Keep, Auto }
+/// <summary>Hybrid: everything on the desktop, a slim handle while an app is open.</summary>
+enum Edge { Float, Maximized, Keep, Auto, Hybrid }
 /// <summary>Which surfaces a change of settings can reach.</summary>
 [Flags] enum Touch { None = 0, Glass = 1, Size = 2, Lens = 4, Pins = 8, Player = 16, Layout = 32, Notch = 64, Other = 128, Widget = 256, All = 511 }
 
@@ -95,8 +96,8 @@ record Settings
     public bool? Fahrenheit { get; init; }
     public bool RatesOn { get; init; }
     /// <summary>The bar: Keep holds its strip, Maximized and Auto let it slide away.</summary>
-    public Edge RailEdge { get; init; } = Edge.Keep;
-    public Edge DockEdge { get; init; } = Edge.Float;
+    public Edge RailEdge { get; init; } = Edge.Hybrid;
+    public Edge DockEdge { get; init; } = Edge.Hybrid;
     /// <summary>What the dock goes back to when hiding is switched off again.</summary>
     public Edge DockRest { get; init; } = Edge.Float;
     /// <summary>Read from version 8 files, then never written again.</summary>
@@ -112,6 +113,8 @@ record Settings
     public Pin[]? Pins { get; init; }
     public Dictionary<string, ModelMatch> Models { get; init; } = [];
 
+    /// <summary>The dock and the top bar go into the hybrid together, and leave it together.</summary>
+    public Settings Docked(Edge to) => this with { DockEdge = to, RailEdge = to == Edge.Hybrid ? to : RailEdge == Edge.Hybrid ? Edge.Keep : RailEdge };
     public bool Hides => DockEdge == Edge.Auto;
     public Settings Hiding(bool on) => on == Hides ? this : on ? this with { DockEdge = Edge.Auto, DockRest = DockEdge } : this with { DockEdge = DockRest };
     /// <summary>Version 8 had one switch for both edges and one for hiding both.</summary>

@@ -64,10 +64,10 @@ static class Tiles
             case 5: return Meters.Now is { } m ? ($"{m.Cpu:0}% CPU", $"{Lang.S("Memory")} {m.Memory:0}%" + (m.Gpu is { } g ? $" · GPU {g:0}%" : "")) : ("–", Lang.S("Measuring…"));
             case 6: { int n = Desk.Now.Tasks.Count(t => !t.Done); return (n == 0 ? Lang.S("All done") : $"{n} {Lang.S("open")}", Lang.S("View tasks")); }
             case 7: { var s = Desk.Now.Note.Trim(); return (s == "" ? Lang.S("Empty") : s.Split('\n')[0], Lang.S("Quick note")); }
-            case 8: return Devices.Now is { } d ? (d.Name, Devices.BatteryOf(d) is { } b ? $"{b}%" : Lang.S("Current output")) : (Lang.S("No output"), Lang.S("Audio devices"));
+            case 8: return Devices.Now is { } d ? (DevicesPanel.Called(d), Devices.BatteryOf(d) is { } b ? $"{b}%" : Lang.S("Current output")) : (Lang.S("No output"), Lang.S("Audio devices"));
             case 9: return (DateTime.Now.ToString("t"), DateTime.Now.ToString("ddd d MMM", Lang.Culture));
             case 10: return ("", Store.Now.WidgetPhoto is { } f ? System.IO.Path.GetFileNameWithoutExtension(f) : Lang.S("Choose a photo"));
-            case 11: return Audio.Output.Ok ? (Audio.Output.Muted ? Lang.S("Muted") : $"{Audio.Output.Value * 100:0}%", Audio.Output.Name) : ("–", Audio.Output.Reason!);
+            case 11: return Audio.Output.Ok ? (Audio.Output.Muted ? Lang.S("Muted") : $"{Audio.Output.Value * 100:0}%", Scenes.Private ? Lang.S("Audio devices") : Audio.Output.Name) : ("–", Audio.Output.Reason!);
             case 12: { var (n, left) = Days(); return (left == 0 ? Lang.S("Today") : $"{left} {Lang.S(left == 1 ? "day" : "days")}", $"{Lang.S("Until")} {n}"); }
             case 13: { var z = Store.Now.WidgetClocks.FirstOrDefault() ?? "Europe/London"; return (City(z), At(z).ToString("t")); }
             default: return (Lang.S("Quick run"), Lang.S("Open commands"));
@@ -78,7 +78,7 @@ static class Tiles
     /// <summary>Asks the sources of a widget to be fresh, at the pace each of them allows.</summary>
     public static void Look(int id) { if (id == 1) Weather.Look(); else if (id == 2) Prayer.Look(); else if (id == 5) Meters.Look(); }
     /// <summary>What makes a widget a different picture rather than a new value in the same one.</summary>
-    public static string Key(int id) => id switch { 0 => $"{Media.Now?.Title}|{Media.Now?.Artist}|{Media.Now?.Playing}|{Media.Now?.Art?.GetHashCode()}|{Scenes.Private}", 1 => $"{Weather.Now?.At}{Store.Now.City}", 10 => Store.Now.WidgetPhoto + Scenes.Private, 4 => $"{Focus.On}{Focus.Paused}", _ => "" };
+    public static string Key(int id) => Scenes.Private + id switch { 0 => $"{Media.Now?.Title}|{Media.Now?.Artist}|{Media.Now?.Playing}|{Media.Now?.Art?.GetHashCode()}", 1 => $"{Weather.Now?.At}{Store.Now.City}", 10 => Store.Now.WidgetPhoto ?? "", 4 => $"{Focus.On}{Focus.Paused}", _ => "" };
 
     // ------------------------------------------------------------ paint
     static Color Mix(Color a, Color b, double t) => Color.FromRgb((byte)M.Mix(a.R, b.R, t), (byte)M.Mix(a.G, b.G, t), (byte)M.Mix(a.B, b.B, t)); static Color A(Color c, double a) => Color.FromArgb((byte)(255 * a), c.R, c.G, c.B);
@@ -157,7 +157,7 @@ static class Tiles
             if (id == 2) { var moon = Crescent(); moon.HorizontalAlignment = HorizontalAlignment.Right; moon.VerticalAlignment = VerticalAlignment.Bottom; moon.Margin = new(0, 0, 28, 2); if (Store.Now.Zone == null) moon.Opacity = .25; if (bare) { moon.VerticalAlignment = VerticalAlignment.Top; moon.Margin = new(0); moon.LayoutTransform = new ScaleTransform(.72, .72); } inside = new Grid { Children = { moon, body } }; } if (id == 4 && bare) { var go = Round(Focus.On && !Focus.Paused ? "pause" : "play", Focus.On && !Focus.Paused ? "Pause the timer" : "Start the timer", Toggle, 36, "#ffffff16"); go.HorizontalAlignment = HorizontalAlignment.Right; go.VerticalAlignment = VerticalAlignment.Bottom; inside = new Grid { Children = { body, go } }; }
             if (id > 0) tick = () => { Look(id); var (x, y) = Say(id); if (a.Text != x) a.Text = x; if (b.Text != y) b.Text = y; };
         }
-        inside.Margin = pad; var face = Paint(id, round, bare); face.Height = height; face.Children.Add(inside); var (n1, n2) = id == 0 ? (Media.Now?.Title ?? "", "") : Say(id); face.Background = Brushes.Transparent; face.Cursor = Cursors.Hand; Point down = default; face.MouseLeftButtonDown += (_, e) => down = e.GetPosition(face); face.MouseLeftButtonUp += (_, e) => { if ((e.GetPosition(face) - down).Length < 7) { e.Handled = true; open(); } };
+        inside.Margin = pad; var face = Paint(id, round, bare); face.Height = height; face.Children.Add(inside); var (n1, n2) = id == 0 ? (Media.Shown?.Title ?? "", "") : Say(id); face.Background = Brushes.Transparent; face.Cursor = Cursors.Hand; Point down = default; face.MouseLeftButtonDown += (_, e) => down = e.GetPosition(face); face.MouseLeftButtonUp += (_, e) => { if ((e.GetPosition(face) - down).Length < 7) { e.Handled = true; open(); } };
         // The whole tile takes a click; for the keyboard there is one plain button with its words.
         var key = Ui.Button(new Border(), $"{Lang.S(Boards.Widgets[id])}, {n1} {n2}".Trim(), open, null, round, new(0)); key.IsHitTestVisible = false; Ui.SetHover(key, Brushes.Transparent); face.Children.Insert(face.Children.Count - 1, key); return (face, tick, art, held);
     }

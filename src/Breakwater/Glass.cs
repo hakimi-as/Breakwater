@@ -124,10 +124,12 @@ sealed class GlassBody
         if (plain == null)
         {
             if (!on) return;
-            plain = C.CreateShapeVisual(); plain.RelativeSizeAdjustment = Vector2.One; plain.Shapes.Add(C.CreateSpriteShape(outline)); line = C.CreateSpriteVisual(); var shade = C.CreateLinearGradientBrush(); Stops(shade, new(0, 0), new(1, 0), (0, "#e3e5ec00"), (.35, "#e3e5ec"), (.65, "#e3e5ec"), (1, "#e3e5ec00")); line.Brush = shade; Visual.Children.InsertAtTop(plain); Visual.Children.InsertAtTop(line);
+            plain = C.CreateShapeVisual(); plain.RelativeSizeAdjustment = Vector2.One; plain.Shapes.Add(C.CreateSpriteShape(outline)); plain.Shapes.Add(C.CreateSpriteShape(outline)); line = C.CreateSpriteVisual(); var shade = C.CreateLinearGradientBrush(); Stops(shade, new(0, 0), new(1, 0), (0, "#e3e5ec00"), (.35, "#e3e5ec"), (.65, "#e3e5ec"), (1, "#e3e5ec00")); line.Brush = shade; Visual.Children.InsertAtTop(plain); Visual.Children.InsertAtTop(line);
         }
         plain.IsVisible = line!.IsVisible = on; if (!on) return;
-        var s = (CompositionSpriteShape)plain.Shapes[0]; s.FillBrush = C.CreateColorBrush(Ui(css)); s.StrokeBrush = Comfort.HighContrast ? C.CreateColorBrush(Ui("#ffffff")) : null;
+        // In high contrast a white one stands behind, larger by its edge. Always a brush, clear or white: one that is only set later is not drawn.
+        bool hc = Comfort.HighContrast; var (rim, face) = ((CompositionSpriteShape)plain.Shapes[0], (CompositionSpriteShape)plain.Shapes[1]); rim.FillBrush = C.CreateColorBrush(Ui(hc ? "#ffffff" : "#ffffff00")); face.FillBrush = C.CreateColorBrush(Ui(css));
+        face.CenterPoint = new((float)centre, 0); face.Scale = hc ? new((float)(1 - 2 * k * .52 / width), (float)(1 - k / bottom)) : Vector2.One;
         line.Size = new((float)width, (float)k); line.Offset = new((float)(centre - width / 2), (float)(bottom - 2 * k), 0);
     }
     /// <summary>Several pieces cut from one sheet.</summary>

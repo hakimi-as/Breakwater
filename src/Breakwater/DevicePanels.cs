@@ -126,7 +126,7 @@ sealed class DevicesPanel : Panel
     DevicesPanel(Screen32 s) : base("Audio devices", s, 325, 25, new(16)) { Origin = new(.72f, 0); bar = Ui.Slider("Output volume", 0, volume.Set); Devices.Changed += Refresh; Audio.Changed += Level; stage.Failed += w => { trouble = w; if (Active == this) App.Ui.BeginInvoke(() => { if (Active == this) Rebuild(); }); }; }
     public override void Dispose() { Devices.Changed -= Refresh; Audio.Changed -= Level; stage.Stop(); base.Dispose(); }
     public static string Glyph(string kind) => kind switch { "Earbuds" => "pods", "Headphones" or "Headset" => "phones", "Microphone" => "mic", _ => "sound" };
-    static string Called(AudioDevice d) => Scenes.Private ? d.Kind : d.Name;
+    public static string Called(AudioDevice d) => Scenes.Private ? d.Kind : d.Name;
     public void Show(string k) { key = k; Launch(); }
     void Refresh() { if (Active == this) Rebuild(); } void Level() { if (Visible && !volume.Pending) bar.Show(Audio.Output.Value); }
     protected override void FocusFirst() => Win.MoveFocus(new(FocusNavigationDirection.First)); protected override void Hidden() { stage.Stop(); shown = ""; trial = null; choosing = false; trouble = ""; }

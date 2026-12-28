@@ -1,5 +1,10 @@
 # Changes
 
+## 11.0.3
+
+- Presentation also hides the audio device in the desktop widgets, on the Audio and Game mode pages and when one connects, and the song and the note in what a screen reader says.
+- In high contrast the notch has a white outline, open and at rest.
+
 ## 11.0.2
 
 - Prayer times for the new year are fetched in the last week of December, so the next prayer is known after Isyak on 31 December.

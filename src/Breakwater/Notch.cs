@@ -173,7 +173,7 @@ sealed class Notch : IDisposable
             Canvas.SetLeft(bubble, bx - NotchShape.Bubble / 2); Canvas.SetTop(bubble, by); bubble.Opacity = M.Clamp(b * 1.6 - .6);
         }
         bubble.Visibility = b > .02 ? Visibility.Visible : Visibility.Collapsed;
-        var g = new StreamGeometry { FillRule = FillRule.Nonzero }; using (var to = g.Open()) foreach (var p in pieces) { to.BeginFigure(new(p[0].X, p[0].Y), true, true); to.PolyLineTo([.. p.Skip(1).Select(v => new Point(v.X, v.Y))], false, false); } g.Freeze(); fill.Data = g; light.Data = wash.Data = g; light.Opacity = hue.X * (Home ? .62 : .85); wash.Opacity = o;
+        var g = new StreamGeometry { FillRule = FillRule.Nonzero }; using (var to = g.Open()) foreach (var p in pieces) { to.BeginFigure(new(p[0].X, p[0].Y), true, true); to.PolyLineTo([.. p.Skip(1).Select(v => new Point(v.X, v.Y))], true, false); } g.Freeze(); fill.Data = g; light.Data = wash.Data = g; light.Opacity = hue.X * (Home ? .62 : .85); wash.Opacity = o;
         body.SetPaths([.. pieces.Select(p => p.Select(v => v * (float)K).ToArray())]); double l = c - W / 2; body.Shadow(l * K, (top - (1 - f) * 20) * K, W * K, (H + (1 - f) * 20) * K, M.Clamp(o * .9 + f * .35));
         var cut = new RectangleGeometry(new(l - Canvas.GetLeft(card), 0, W, H), Math.Min(rad, H / 2), Math.Min(rad, H / 2)); cut.Freeze(); Canvas.SetTop(card, top); card.Clip = cut; card.Opacity = M.Clamp((o - .28) / .6); card.Visibility = o > .01 ? Visibility.Visible : Visibility.Hidden;
         double t = turn.X; page.Opacity = M.Mix(.12, 1, t); grow.ScaleX = grow.ScaleY = Comfort.Still ? 1 : M.Mix(.975, 1, t); slip.Y = Comfort.Still ? 0 : -6 * (1 - t);

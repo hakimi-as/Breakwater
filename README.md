@@ -91,7 +91,7 @@ There is also a calendar, a list of your audio devices, and shortcuts into Windo
 
 You need 64-bit Windows 11. The packaged app needs nothing else installed, and no administrator rights.
 
-1. Get `Breakwater-Eclipse-11.0.1-portable.zip`. It is not stored in this repository; [build it](#build-it-yourself) with `sh tools/package.sh`.
+1. Get `Breakwater-Eclipse-11.0.2-portable.zip`. It is not stored in this repository; [build it](#build-it-yourself) with `sh tools/package.sh`.
 2. Unzip it.
 3. Run `Breakwater.exe` to try it, or install it for your account:
 

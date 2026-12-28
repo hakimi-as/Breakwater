@@ -1,5 +1,10 @@
 # Changes
 
+## 11.0.2
+
+- Prayer times for the new year are fetched in the last week of December, so the next prayer is known after Isyak on 31 December.
+- Prayer reminders come even if nothing has shown the prayer times since Breakwater started.
+
 ## 11.0.1
 
 - The slim notch no longer takes clicks meant for the window below. Rest the pointer on it to open it; a click passes through, and a dragged file can still be dropped on it. The top bar no longer wakes over the notch.

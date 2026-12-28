@@ -44,12 +44,18 @@ static class Desk
     static DispatcherTimer? clock; static string prayed = ""; static readonly HashSet<string> soon = [];
     /// <summary>Calendar events that begin within five minutes, each once.</summary>
     public static Entry[] Soon(IEnumerable<Entry> all, DateTimeOffset now, HashSet<string> told) => [.. all.Where(e => e.From > 0 && !e.AllDay && e.Start > now && e.Start - now <= TimeSpan.FromMinutes(5) && told.Add(e.Id + e.Start.UtcTicks))];
+    /// <summary>Five minutes before a prayer. It looks the times up itself, as nothing else may have shown them yet.</summary>
+    public static void Pray(DateTimeOffset now)
+    {
+        if (!Store.Saved.PrayerRemind) return; Prayer.Look(); if (Prayer.Next(now) is not { } p || p.At - now >= TimeSpan.FromMinutes(5) || prayed == p.Name + p.At) return;
+        prayed = p.Name + p.At; Activity.Say("prayer", p.Name + " " + p.At.ToString("t"), "In five minutes", "moon");
+    }
     public static void Start()
     {
         clock = new(TimeSpan.FromSeconds(15), DispatcherPriority.Background, (_, _) =>
         {
             var (due, tasks) = Due(Now.Tasks, DateTimeOffset.Now); if (due.Length > 0 && Set(d => d with { Tasks = tasks })) foreach (var t in due) Activity.Say("today", Scenes.Private ? "A reminder is due" : t.Text, t.Due < DateTimeOffset.Now.AddMinutes(-10) ? "Was due " + t.Due.Value.ToLocalTime().ToString("t") : "Reminder", "date");
-            if (Store.Saved.PrayerRemind && Prayer.Next(DateTimeOffset.Now) is { } p && p.At - DateTimeOffset.Now < TimeSpan.FromMinutes(5) && prayed != p.Name + p.At) { prayed = p.Name + p.At; Activity.Say("prayer", p.Name + " " + p.At.ToString("t"), "In five minutes", "moon"); }
+            Pray(DateTimeOffset.Now);
             foreach (var e in Soon(Planner.On(DateTime.Today), DateTimeOffset.Now, soon)) Activity.Say("planner", Scenes.Private ? "An event begins soon" : e.Title, e.When, "date"); Share.Now?.Tick();
         }, App.Ui); clock.Start();
     }
@@ -84,7 +90,7 @@ static class Clips
 static class Online
 {
     static readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(15), MaxResponseContentBufferSize = 2_000_000 };
-    public static async Task<JsonNode?> Get(string url) { try { return JsonNode.Parse(await http.GetStringAsync(url)); } catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException) { return null; } }
+    public static async Task<JsonNode?> Get(string url, HttpContent? post = null) { try { if (post == null) return JsonNode.Parse(await http.GetStringAsync(url)); using var r = await http.PostAsync(url, post); return JsonNode.Parse(await r.EnsureSuccessStatusCode().Content.ReadAsStringAsync()); } catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException) { return null; } }
     public static string Num(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);
 }
 record Place(string Name, double Lat, double Lon);
@@ -113,7 +119,7 @@ static class Weather
     public static string Sky(int code) => code switch { 0 => "Clear", 1 or 2 => "Partly cloudy", 3 => "Cloudy", 45 or 48 => "Fog", >= 51 and <= 57 => "Drizzle", 61 or 80 => "Light rain", 63 or 81 => "Rain", 65 or 82 => "Heavy rain", 66 or 67 => "Freezing rain", >= 71 and <= 77 or 85 or 86 => "Snow", >= 95 and <= 99 => "Thunderstorm", _ => "Unknown" };
 }
 
-/// <summary>Malaysian prayer times from JAKIM's e-Solat, for a zone the user picked. A year at a time, kept on this PC. A day that is not in it has no times, and no guess is made.</summary>
+/// <summary>Malaysian prayer times from JAKIM's e-Solat, for a zone the user picked. A year at a time, kept on this PC, and the next one from its last week on. A day that is not in it has no times, and no guess is made.</summary>
 static class Prayer
 {
     public record Time(string Name, DateTimeOffset At); public const string Source = "JAKIM e-Solat"; public static readonly string[] Names = ["Subuh", "Syuruk", "Zohor", "Asar", "Maghrib", "Isyak"]; static readonly string[] keys = ["fajr", "syuruk", "dhuhr", "asr", "maghrib", "isha"];
@@ -136,9 +142,13 @@ static class Prayer
     {
         var z = Store.Saved.Zone; if (z == null || Zones.All(x => x.Code != z)) { if (days.Count > 0) { days = []; Changed?.Invoke(); } zone = null; return; }
         if (zone != z) { zone = z; days = []; asked = default; try { if (File.Exists(FileOf(z))) { days = Parse(JsonNode.Parse(File.ReadAllText(FileOf(z)))); Updated = File.GetLastWriteTime(FileOf(z)); } } catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { Log.Error("prayer", e); } Changed?.Invoke(); }
-        if (days.ContainsKey(Today(DateTimeOffset.Now)) || busy || DateTime.Now - asked < TimeSpan.FromMinutes(20)) return; busy = true; asked = DateTime.Now; var n = await Online.Get($"https://www.e-solat.gov.my/index.php?r=esolatApi/TakwimSolat&period=year&zone={z}"); busy = false;
-        var got = Parse(n); if (got.Count > 0 && Store.Saved.Zone == z && ((string?)n!["zone"] ?? z) == z) { days = got; Updated = DateTime.Now; try { Directory.CreateDirectory(Store.Folder); File.WriteAllText(FileOf(z), n.ToJsonString()); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error("prayer", e); } } Changed?.Invoke();
+        var today = Today(DateTimeOffset.Now); bool more = days.ContainsKey(today); if (more && !Ends(today, days) || busy || DateTime.Now - asked < TimeSpan.FromMinutes(20)) return; busy = true; asked = DateTime.Now; int y = today.Year + 1; var n = await Online.Get($"https://www.e-solat.gov.my/index.php?r=esolatApi/TakwimSolat&period={(more ? "duration" : "year")}&zone={z}", more ? new FormUrlEncodedContent([new("datestart", $"{y}-01-01"), new("dateend", $"{y}-12-31")]) : null); busy = false;
+        var got = Parse(n); if (got.Count > 0 && Store.Saved.Zone == z && ((string?)n!["zone"] ?? z) == z) { try { if (more) got = Parse(n = Join(JsonNode.Parse(File.ReadAllText(FileOf(z))), n!, today.Year)); days = got; Updated = DateTime.Now; Directory.CreateDirectory(Store.Folder); File.WriteAllText(FileOf(z), n!.ToJsonString()); } catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { Log.Error("prayer", e); } } Changed?.Invoke();
     }
+    /// <summary>The year is nearly over and the next one is not here yet. After the last Isyak the next prayer is in January.</summary>
+    public static bool Ends(DateOnly today, Dictionary<DateOnly, TimeOnly[]> have) => today is { Month: 12, Day: > 24 } && !have.ContainsKey(new(today.Year + 1, 1, 1));
+    /// <summary>This year's days with the next year's after them. Older ones go.</summary>
+    public static JsonNode Join(JsonNode? old, JsonNode next, int year) { var all = new JsonArray(); foreach (var o in (old?["prayerTime"] as JsonArray ?? []).Where(o => ((string?)o?["date"])?.EndsWith($"-{year}") == true).Concat(next["prayerTime"]!.AsArray())) all.Add(o?.DeepClone()); var n = next.DeepClone(); n["prayerTime"] = all; return n; }
     static DateOnly Today(DateTimeOffset now) => DateOnly.FromDateTime(now.ToOffset(malaysia).DateTime);
     public static Time[]? On(DateTimeOffset now, Dictionary<DateOnly, TimeOnly[]>? from = null) { var d = Today(now); return (from ?? days).TryGetValue(d, out var t) ? [.. t.Select((x, i) => new Time(Names[i], new DateTimeOffset(d.ToDateTime(x), malaysia)))] : null; }
     /// <summary>The next prayer. Sunrise is shown but is not one.</summary>

@@ -1,6 +1,6 @@
 # Changes
 
-## Next
+## 11.0.1
 
 - The slim notch no longer takes clicks meant for the window below. Rest the pointer on it to open it; a click passes through, and a dragged file can still be dropped on it. The top bar no longer wakes over the notch.
 - With several displays, a taskbar comes back when Breakwater leaves its screen, and a preview in Settings no longer hides one.

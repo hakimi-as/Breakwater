@@ -177,6 +177,7 @@ sealed class StartPanel : Panel
     UIElement Recent()
     {
         TextBlock Words(string s) { var t = Ui.Note(s); t.FontSize = 12.5; return t; }
+        if (Scenes.Private) return Words(Lang.S("Hidden while you present."));
         if (Desktop.RecentOff) return Ui.Column(4, Words("Windows is set not to keep track of the apps you open."), Small("Windows settings", () => { CloseActive(false); Catalog.OpenSettings("privacy-general"); }));
         if (Desktop.Recent.Count == 0) return Words("Apps you use show up here. The list is kept only until Breakwater closes.");
         return Ui.Column(2, [.. Desktop.Recent.Select(p => { var b = Line(Ui.AppIcon(p.Target, 26), p.Name, () => Run(p)); Context(b, () => PinMenu(p)); return b; })]);
@@ -184,6 +185,7 @@ sealed class StartPanel : Panel
     static Button Line(UIElement face, string name, Action go) { var b = Ui.Button(Ui.Row(13, face, Ui.Text(name, 13)), name, go, null, 11, new(9, 0, 9, 0)); b.Height = 40; b.HorizontalContentAlignment = HorizontalAlignment.Left; return b; }
     UIElement Files()
     {
+        if (Scenes.Private) return Ui.Note(Lang.S("Hidden while you present."));
         var box = Ui.Column(0, Ui.Sides(Ui.Text("File Shelf", 13, 600), Shelf.Files.Count == 0 ? Ui.Text("Kept for this session", 11, 400, .7) : Small("Clear", Shelf.Clear), new(1, 0, 1, 6)), Shelf.Rows(Win, b => Busy = b, Rebuild, () => CloseActive(false)));
         var add = Ui.Button(Ui.Row(9, Ui.Icon("tray", 17), Ui.Text("Drop files here or choose files", 12.5)), "Choose files", () => Shelf.Choose(Win, b => Busy = b), "#ffffff08", 13, new(5, 18, 5, 18)); add.BorderBrush = Ui.B("#ffffff45"); add.BorderThickness = new(1); add.Margin = new(0, 7, 0, 0); box.Children.Add(add); return box;
     }

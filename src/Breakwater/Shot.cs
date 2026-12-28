@@ -52,9 +52,11 @@ static class Shot
         if (Last is not { } p || Marks.Count == 0) return Last; double w = p.PixelWidth, h = p.PixelHeight; var v = new DrawingVisual(); using (var d = v.RenderOpen()) { d.DrawImage(p, new(0, 0, w, h)); var pen = new Pen(Ui.B("#ffb24c"), Math.Max(3, w / 220)); foreach (var m in Marks) d.DrawEllipse(null, pen, new((m.X + m.Width / 2) * w, (m.Y + m.Height / 2) * h), m.Width / 2 * w, m.Height / 2 * h); } var r = new RenderTargetBitmap((int)w, (int)h, 96, 96, PixelFormats.Pbgra32); r.Render(v); r.Freeze(); return r;
     }
     public static void Changed() => kept = null;
-    public static void Save(string file) { using var f = File.Create(file); var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(Marked()!)); e.Save(f); }
+    /// <summary>Written beside its place and moved there whole, so a full disk leaves neither half a picture nor harms the one before.</summary>
+    public static void Save(string file) => Save(file, Marked()!);
+    public static void Save(string file, BitmapSource b) { var part = file + ".part"; try { using (var f = File.Create(part)) { var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(b)); e.Save(f); } File.Move(part, file, true); } catch { try { File.Delete(part); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } throw; } }
     /// <summary>Puts it in Pictures and on the shelf, once for each version of it.</summary>
-    public static string Stage() { if (kept != null && File.Exists(kept)) return kept; var dir = Path.Combine(Store.Folder == Store.Usual ? Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) : Store.Folder, "Breakwater"); Directory.CreateDirectory(dir); kept = Share.Free(dir, $"Capture {DateTime.Now:yyyy-MM-dd HH.mm.ss}.png"); Save(kept); Shelf.Add([kept]); return kept; }
+    public static string Stage() { if (kept != null && File.Exists(kept)) return kept; var dir = Path.Combine(Store.Folder == Store.Usual ? Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) : Store.Folder, "Breakwater"); Directory.CreateDirectory(dir); var f = Share.Free(dir, $"Capture {DateTime.Now:yyyy-MM-dd HH.mm.ss}.png"); Save(f); kept = f; Shelf.Add([f]); return f; }
 
     /// <summary>A clear sheet over every screen that takes one drag or one click. Escape and the right button leave.</summary>
     sealed class Picker

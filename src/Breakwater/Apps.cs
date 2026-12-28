@@ -145,8 +145,8 @@ static class Desktop
     /// <summary>The last window in front that was not ours: what a dock click should be measured against.</summary>
     public static nint LastApp { get; private set; }
     public static HashSet<nint> Fullscreen { get; private set; } = [];
-    /// <summary>Given over to a full-screen app or to a game.</summary>
-    public static bool Taken(nint screen) => Fullscreen.Contains(screen) || Game.Here(screen);
+    /// <summary>Given over to a full-screen app, or to Game mode started by hand.</summary>
+    public static bool Taken(nint screen) => Fullscreen.Contains(screen) || Game.Holds(screen);
     public static HashSet<nint> Maximized { get; private set; } = [];
     /// <summary>Screens with an app open on them, as opposed to a bare desktop.</summary>
     public static HashSet<nint> Working { get; private set; } = [];

@@ -121,9 +121,10 @@ static class Devices
         if (All.Any(d => d.Active && d.Name == "Audio device") && labels++ < 4) Task.Delay(700 * labels).ContinueWith(_ => Audio.Refresh()); else if (All.All(d => d.Name != "Audio device")) labels = 0;      // Windows can be late with the name
         Learn(mine);
     }
+    static long learned;
     static async void Learn(int mine)
     {
-        bool more = false; foreach (var d in All.Where(d => d.Strong && d.Active)) { var f = await Facts(d.Key); if (mine != generation) return; more |= !facts.TryGetValue(d.Key, out var had) || had != f; facts[d.Key] = f; Verify(d.Key, f.evidence); }
+        learned = Environment.TickCount64; bool more = false; foreach (var d in All.Where(d => d.Strong && d.Active)) { var f = await Facts(d.Key); if (mine != generation) return; more |= !facts.TryGetValue(d.Key, out var had) || had != f; facts[d.Key] = f; Verify(d.Key, f.evidence); }
         if (more) Changed?.Invoke();
     }
 
@@ -156,7 +157,8 @@ static class Devices
     {
         if (evidence != null && Store.Saved.Models.TryGetValue(key, out var m) && m.Evidence != "" && m.Evidence != evidence) Forget(key);
     }
-    public static int? BatteryOf(AudioDevice d) => facts.TryGetValue(d.Key, out var f) ? f.battery : null;
+    /// <summary>Windows does not announce a new charge. Whoever shows it asks here, and what is over a minute old is read again.</summary>
+    public static int? BatteryOf(AudioDevice d) { if (d.Strong && d.Active && Environment.TickCount64 - learned > 60_000) Learn(generation); return facts.TryGetValue(d.Key, out var f) ? f.battery : null; }
     public static string EvidenceOf(AudioDevice d) => facts.TryGetValue(d.Key, out var f) ? f.evidence ?? "" : "";
     /// <summary>The model, but only from a confirmed binding or the vendor's own id.</summary>
     public static string? ModelOf(AudioDevice d) => Store.Saved.Models.TryGetValue(d.Key, out var m) && m.Confirmed ? m.Model : facts.TryGetValue(d.Key, out var f) ? f.model : null;
@@ -182,5 +184,7 @@ static class Devices
         });
         return name;
     }
-    public static string[] Turntable(string dir) => [.. Directory.GetFiles(dir).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".webp").Order(StringComparer.OrdinalIgnoreCase)];
+    public static string[] Turntable(string dir) => [.. Directory.GetFiles(dir).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".webp").OrderBy(f => Path.GetFileName(f), byNumber)];
+    /// <summary>2 comes before 10, whether or not the numbers are padded.</summary>
+    static readonly StringComparer byNumber = StringComparer.Create(System.Globalization.CultureInfo.InvariantCulture, System.Globalization.CompareOptions.NumericOrdering | System.Globalization.CompareOptions.IgnoreCase);
 }

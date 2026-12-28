@@ -11,7 +11,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>11.0.0</Version>
-    <Product>Breakwater Tide</Product>
+    <Product>Breakwater</Product>
     <StartupObject>Breakwater.App</StartupObject>
     <ApplicationIcon>assets\boat.ico</ApplicationIcon>
     <NoWarn>$(NoWarn);CS4014</NoWarn>

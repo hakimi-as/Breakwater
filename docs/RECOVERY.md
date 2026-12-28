@@ -6,7 +6,7 @@ Breakwater takes the Windows taskbar off the screen while it runs, but never clo
 | --- | --- |
 | You want it gone for now | Tray icon, Exit. Or run `Breakwater.exe --exit` |
 | The taskbar is still missing after both programs were ended | Run `Breakwater.exe --restore`. Starting Breakwater again also puts it back |
-| It misbehaves after a settings change | Run `Breakwater.exe --safe`: no auto-hide, no reserved space, no shortcuts, one display. These changes are saved, so set them back in Settings afterwards |
+| It misbehaves after a settings change | Run `Breakwater.exe --safe`, whether or not it is running: the Windows taskbar back, a fixed top bar, no auto-hide, no shortcuts, one display. If Breakwater no longer answers, end it first. These changes are saved, so set them back in Settings afterwards |
 | You can't reach anything | Ctrl+Shift+Esc, end Breakwater.exe, then run `--restore` |
 | The screen flickers and Breakwater closes | Windows' compositor restarted. Breakwater closes itself so it cannot repeat. The time is in `breakwater.log` |
 

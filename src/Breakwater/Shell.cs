@@ -35,8 +35,8 @@ sealed class App : Application
         if (args.Contains("--exit")) { Send(2); return 0; }
         if (!args.Any(a => a is "--data" or "--probe" or "--drag")) Power = new WindowsPower();
         using var one = new Mutex(true, @"Local\Breakwater.Tide.1", out bool first);
-        if (!first) { Send(1); return 0; }
-        if (args.Contains("--safe")) { Taskbar.Restore(); Store.Load(); Store.Set(s => s with { HideTaskbar = false, RailEdge = Edge.Keep, DockEdge = Edge.Float, Shortcuts = false, AllMonitors = false }); }
+        if (!first) { Send(args.Contains("--safe") ? 3 : 1); return 0; }
+        if (args.Contains("--safe")) { Taskbar.Restore(); Store.Load(); Safe(); }
         var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.Resources.MergedDictionaries.Add(new() { Source = new("pack://application:,,,/Breakwater;component/Theme.xaml") });
         app.DispatcherUnhandledException += (_, e) => { if (e.Exception.HResult == unchecked((int)0x88980406)) Bail(); Log.Error("ui", e.Exception); e.Handled = true; if (++faults > 20) Quit(); };
         AppDomain.CurrentDomain.UnhandledException += (_, e) => { if (e.ExceptionObject is Exception x) Log.Error("fatal", x); Taskbar.Restore(); };
@@ -44,6 +44,7 @@ sealed class App : Application
         app.Startup += async (_, _) => { try { await Begin(args); } catch (Exception e) { Log.Error("start", e); MessageBox.Show("Breakwater could not start, and has left your desktop as it was.\n\n" + e.Message, "Breakwater"); Quit(); } };
         Dispatcher.Run(); return 0;                                              // not Application.Run: that quits as soon as Windows asks whether the session may end, even if another app then says no
     }
+    public static void Safe() { Store.Cancel(); Store.Set(s => s with { HideTaskbar = false, RailEdge = Edge.Keep, DockEdge = Edge.Float, Shortcuts = false, AllMonitors = false }); }
     static void Send(int what) { var h = Native.FindWindowW(null!, MessageTitle); if (h == 0) return; Native.PostMessageW(h, command, what, 0); for (int i = 0; what == 2 && i < 40 && Native.IsWindow(h); i++) Thread.Sleep(50); }
 
     static async Task Begin(string[] args)
@@ -74,8 +75,8 @@ sealed class App : Application
     {
         if (m == 0x31E) Bail();
         if (m == 0x16) { if (w != 0) Taskbar.Restore(); else { SessionKept?.Invoke(); if (Store.Now.HideTaskbar) Taskbar.Hide(); Later(); } return 0; }        // the session is ending, or something stopped it
-        if (m == command) { if (w == 2) Ui.BeginInvoke(Quit); else Ui.BeginInvoke(SettingsWindow.Open); }
-        else if (m == taskbarCreated) { tray?.Add(); if (Store.Saved.HideTaskbar) Taskbar.Hide(); Shell?.Forget(); Later(); }
+        if (m == command) { if (w == 2) Ui.BeginInvoke(Quit); else Ui.BeginInvoke(() => { if (w == 3) Safe(); SettingsWindow.Open(); }); }
+        else if (m == taskbarCreated) { tray?.Add(); if (Store.Saved.HideTaskbar) Taskbar.Hide(); else Taskbar.Restore(); Shell?.Forget(); Later(); }
         else if (m is 0x7E or 0x2E0 || m == 0x1A && w == 0x2F || m == 0x218 && w is 7 or 18) { if (m == 0x218) woke = true; Later(); }      // displays, scale, the usable area, waking up
         else if (m == 0x312) { if (w == 1) Shell?.Search(); else if (w == 2) Shell?.Switcher(); else if (w == 4) Shell?.NotchHere().Toggle(); else Shell?.TakeFocus(); }
         else if (m == Tray.Message) tray?.OnMessage(l);
@@ -104,17 +105,17 @@ static class Taskbar
     static int State { get { var d = new Native.AppBar { Size = Marshal.SizeOf<Native.AppBar>() }; return (int)Native.SHAppBarMessage(4, ref d); } set { var d = new Native.AppBar { Size = Marshal.SizeOf<Native.AppBar>(), Hwnd = Native.FindWindowW("Shell_TrayWnd", null), Param = value }; Native.SHAppBarMessage(10, ref d); } }
     public static bool Away => away;
     static Process? guard; static bool away, peeking, visited; static int idle; static DispatcherTimer? timer;
-    /// <summary>The bar on the main screen, and on the others when Breakwater is there too.</summary>
-    static IEnumerable<nint> Bars(bool all)
+    /// <summary>The bar on the main screen, and those on the others.</summary>
+    static IEnumerable<nint> Bars(bool first, bool others)
     {
-        if (Native.FindWindowW("Shell_TrayWnd", null) is var main && main != 0) yield return main;
-        for (nint h = 0; all && (h = Native.FindWindowExW(0, h, "Shell_SecondaryTrayWnd", null)) != 0;) yield return h;
+        if (first && Native.FindWindowW("Shell_TrayWnd", null) is var main && main != 0) yield return main;
+        for (nint h = 0; others && (h = Native.FindWindowExW(0, h, "Shell_SecondaryTrayWnd", null)) != 0;) yield return h;
     }
 /// <summary>Clear and click-through rather than hidden: Explorer keeps showing a hidden bar again, and the two would fight.</summary>
-    static void Show(bool on, bool all)
+    static void Show(bool on, bool others, bool first = true)
     {
         const long clear = 0x80000 | 0x20;                                      // layered, and transparent to the pointer
-        foreach (var h in Bars(all))
+        foreach (var h in Bars(first, others))
         {
             long ex = Native.GetWindowLongPtrW(h, Native.ExStyle); if (on == ((ex & clear) != clear)) continue;
             if (on) { Native.SetLayeredWindowAttributes(h, 0, 255, 2); Native.SetWindowLongPtrW(h, Native.ExStyle, (nint)(ex & ~clear)); Native.RedrawWindow(h, 0, 0, 0x485); }
@@ -144,7 +145,7 @@ static class Taskbar
             visited |= Shell(over); bool bar = front is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd";      // the bar keeps the keyboard after the pointer has gone, which matters only to someone using the keyboard
             idle = Shell(over) || Shell(front) && !(bar && visited) ? 0 : idle + 1; if (idle < 3) return; peeking = false;
         }
-        if (Store.Now.AllMonitors) Show(false, true); else Show(false, false);
+        bool all = Store.Saved.AllMonitors; Show(false, all); if (!all) Show(true, true, false);      // by what was applied, not a preview; a screen we have left gets its bar back
     }
     static bool Shell(string c) => c is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "TopLevelWindowForOverflowXamlIsland" or "NotifyIconOverflowWindow" or "Windows.UI.Core.CoreWindow" or "XamlExplorerHostIslandWindow" or "#32768";
     /// <summary>Other apps' tray icons live only in the Windows bar, so this shows it for as long as it is being used.</summary>
@@ -152,7 +153,8 @@ static class Taskbar
     public static void Restore()
     {
         Tally.Hit("taskbar.restore"); away = peeking = false; timer?.Stop();
-        try { if (!File.Exists(Note)) return; Show(true, true); State = int.TryParse(File.ReadAllText(Note), out var s) ? s & 3 : 0; File.Delete(Note); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error("taskbar", e); }
+        try { if (!File.Exists(Note)) return; if (Native.FindWindowW("Shell_TrayWnd", null) == 0) return;      // Explorer is away: the note stays for when it is back
+            Show(true, true); State = int.TryParse(File.ReadAllText(Note), out var s) ? s & 3 : 0; File.Delete(Note); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error("taskbar", e); }
     }
     /// <summary>Runs in BreakwaterGuard.exe.</summary>
     public static void Guard(int pid) { try { Process.GetProcessById(pid).WaitForExit(); } catch (ArgumentException) { } Restore(); }
@@ -233,17 +235,21 @@ sealed class Shell : IDisposable
     Screen32 ScreenHere() { Native.GetCursorPos(out var p); var m = Native.MonitorFromPoint(p, 2); return rails.FirstOrDefault(r => r.Screen.Handle == m)?.Screen ?? rails[0].Screen; }
 
     readonly Follower follower = new(); readonly DispatcherTimer follow = new() { Interval = TimeSpan.FromMilliseconds(250) };
-    void Follow() { var s = Store.Now; var w = Desktop.Windows.FirstOrDefault(x => x.Hwnd == Desktop.Front); int to = follower.See(w?.Exe == null ? null : Path.GetFileNameWithoutExtension(w.Exe), s.NotchSpace, s.NotchFollow && s.NotchHome, s.NotchFollows, Environment.TickCount64 / 1000.0); if (to >= 0) Store.Set(x => x with { NotchSpace = to }); if (follower.Waiting) follow.Start(); else follow.Stop(); }
+    void Follow() { var s = Store.Now; var w = Desktop.Windows.FirstOrDefault(x => x.Hwnd == Desktop.Front); int to = follower.See(w?.Exe == null ? null : Path.GetFileNameWithoutExtension(w.Exe), s.NotchSpace, s.NotchFollow && s.NotchHome, s.NotchFollows, Environment.TickCount64 / 1000.0); if (to >= 0) Store.Drift(x => x with { NotchSpace = to }); if (follower.Waiting) follow.Start(); else follow.Stop(); }
     public void Tuck() => Tucks();
     void OnWindows() { Follow(); Game.Watch(); foreach (var d in docks) d.Sync(); Tucks(); if (Panel.Active is Fan f) f.Refresh(); }
-    void Tucks() { foreach (var d in docks) d.Settle(); foreach (var r in rails) r.Settle(); player?.Settle(); foreach (var n in notches) n.Settle(); if (docks.Any(d => d.Tucked) || rails.Any(r => r.Tucked) || Store.Now.NotchMode == NotchMode.Invisible) edge.Start(); else edge.Stop(); }
+    void Tucks() { foreach (var d in docks) d.Settle(); foreach (var r in rails) r.Settle(); player?.Settle(); foreach (var n in notches) n.Settle(); if (docks.Any(d => d.Tucked) || rails.Any(r => r.Tucked) || notches.Any(n => n.Leans) || Store.Now.NotchMode == NotchMode.Invisible) edge.Start(); else edge.Stop(); }
     /// <summary>While something is tucked away, looks seven times a second whether the pointer has come to rest on the edge. A strip of our own there would swallow clicks meant for the window below.</summary>
+    Notch? spent; bool pressed;
     void Edge()
     {
-        Native.GetCursorPos(out var p); bool down = Native.GetAsyncKeyState(1) < 0, close = false; foreach (var d in docks) if (d.Folded) { bool n0 = !down && d.Reach(p).near; d.Near(n0); close |= n0; } var pace = TimeSpan.FromMilliseconds(close ? 40 : 140); if (edge.Interval != pace) edge.Interval = pace;      // closer attention only while the pointer is close
-        object? at = down ? null : notches.FirstOrDefault(n => n.Waits(p)) ?? (object?)rails.FirstOrDefault(r => r.Tucked && p.X >= r.Screen.Bounds.L && p.X < r.Screen.Bounds.R && p.Y >= r.Screen.Bounds.T && p.Y <= r.Screen.Bounds.T + 1)
+        Native.GetCursorPos(out var p); int key = Native.GetAsyncKeyState(1); bool down = key < 0, close = false;
+        // A click there was meant for the window below, so the notch waits until the pointer has left and come back. A button already down on arrival is a drag.
+        var lip = notches.FirstOrDefault(n => n.Lip(p)); if (lip == null) spent = null; else if (lip.Open || (key & 1) != 0 || down && !pressed) spent = lip; pressed = down; foreach (var x in notches) x.Hold(down && x == lip && x != spent);
+        foreach (var d in docks) if (d.Folded) { bool n0 = !down && d.Reach(p).near; d.Near(n0); close |= n0; } var pace = TimeSpan.FromMilliseconds(close ? 40 : 140); if (edge.Interval != pace) edge.Interval = pace;      // closer attention only while the pointer is close
+        object? at = down ? null : notches.FirstOrDefault(n => n != spent && n.Waits(p)) ?? (object?)rails.FirstOrDefault(r => r.Tucked && !notches.Any(n => n.Area.Contains(p.X, p.Y)) && p.X >= r.Screen.Bounds.L && p.X < r.Screen.Bounds.R && p.Y >= r.Screen.Bounds.T && p.Y <= r.Screen.Bounds.T + 1)
             ?? (object?)docks.FirstOrDefault(d => { if (d.Folded) return d.Reach(p).on; var b = d.Bounds; var (l, w, _, _) = d.BedNow; return d.Tucked && p.X >= b.L + l * d.Scale && p.X < b.L + (l + w) * d.Scale && p.Y >= b.B - 5 && p.Y < b.B + 1; });
-        long now = Environment.TickCount64; if (at != resting) { resting = at; since = now; } if (at == null || now - since < (at is DockBar { Folded: true } ? 155 : 125)) return; resting = null; if (at is Notch n) n.Peek(); else if (at is Rail r2) r2.Arrive(); else ((DockBar)at!).Arrive();
+        long now = Environment.TickCount64; if (at != resting) { resting = at; since = now; } if (at == null || now - since < (at is DockBar { Folded: true } ? 155 : at is Notch && at == lip ? NotchState.Dwell * 1000 : 125)) return; resting = null; if (at is Notch n) n.Peek(); else if (at is Rail r2) r2.Arrive(); else ((DockBar)at!).Arrive();
     }
     /// <summary>The strips kept at the top and bottom, by what was applied. Each edge has its own rule, and an unchanged strip is left alone.</summary>
     void Strips()
@@ -274,7 +280,7 @@ sealed class Shell : IDisposable
     public Notch NotchHere() { var s = ScreenHere(); return notches.FirstOrDefault(n => n.Screen.Handle == s.Handle) ?? notches[0]; }
     public Notch? NotchOn(Screen32 s) => notches.FirstOrDefault(n => n.Screen.Handle == s.Handle);
     /// <summary>Whether they may be seen, or what they may say, has changed.</summary>
-    public void Notches() { foreach (var n in notches) { n.Settle(); if (Scenes.Private) n.Shut(false); n.Restyle(); } }
+    public void Notches() { foreach (var n in notches) { n.Settle(); if (Scenes.Private) n.Shut(false); n.Restyle(); } if (Scenes.Private) Panel.CloseActive(false); player?.Update(); }
     public void Refresh() { GlassFade = .52; foreach (var d in docks) { d.Restyle(); d.Sync(); } foreach (var r in rails) r.Restyle(); Panel.RestyleAll(); toast?.Restyle(); foreach (var n in notches) n.Restyle(); player?.Restyle(); OnMedia(); Tucks(); }
     string song = ""; void OnMedia()
     {

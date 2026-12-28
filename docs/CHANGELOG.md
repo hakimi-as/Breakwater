@@ -1,5 +1,19 @@
 # Changes
 
+## Next
+
+- The slim notch no longer takes clicks meant for the window below. Rest the pointer on it to open it; a click passes through, and a dragged file can still be dropped on it. The top bar no longer wakes over the notch.
+- With several displays, a taskbar comes back when Breakwater leaves its screen, and a preview in Settings no longer hides one.
+- After Alt+Tab from a game that started Game mode by itself, the dock and top bar are there again. Game mode started by hand still keeps the screen.
+- Presentation also hides names in Search, Start, Control Center, the player, audio devices and window previews.
+- A workspace that follows the app in front no longer replaces what Undo would undo.
+- Headset battery is read again when it is shown and over a minute old.
+- Product models and turntables load without holding up the screen, and photos turn in the order of their numbers.
+- Media buttons follow the player's current session when a browser closes one and opens another.
+- Rewind brings back the exact rules of the dock and the top bar.
+- `--safe` also works while Breakwater is running.
+- A capture that cannot be saved leaves no broken file, and the alert list stays at twelve during a game.
+
 ## 11.0.0
 
 - Adaptive dock, now the default for a new install: the whole dock, top bar and notch on the desktop; a thin handle and a slim notch while an app is open. Move to the handle and the dock opens over the app, which never changes size. An existing choice is kept; pick Adaptive in Settings, Desktop.

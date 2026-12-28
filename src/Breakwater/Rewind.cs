@@ -3,7 +3,11 @@ namespace Breakwater;
 
 record struct Part(double X, double Y, double W, double H);
 record Placed(nint Hwnd, uint Pid, long Created, string? Exe, string Monitor, Part Area, int Show);
-record Layout(string Title, string Scene, string Finish, DateTime At, Placed[] Windows, bool? AutoHide = null);
+record Layout(string Title, string Scene, string Finish, DateTime At, Placed[] Windows, Edge Dock, Edge Rail, Edge Rest)
+{
+    public bool Same(Layout o) => (Scene, Finish, Dock, Rail, Rest) == (o.Scene, o.Finish, o.Dock, o.Rail, o.Rest) && Windows.SequenceEqual(o.Windows);
+    public Settings On(Settings s) => s with { Finish = Finish, DockEdge = Dock, RailEdge = Rail, DockRest = Rest };
+}
 
 /// <summary>The last six window layouts of this session. Positions only: no pictures, no text.</summary>
 static class Rewind
@@ -31,7 +35,7 @@ static class Rewind
             if (screens.FirstOrDefault(s => s.Handle == w.Monitor) is not { } s || !Native.GetWindowPlacement(w.Hwnd, ref p)) continue;
             list.Add(new(w.Hwnd, w.Pid, w.Created, w.Exe, s.Name, p.Show == 1 && Native.GetWindowRect(w.Hwnd, out var seen) ? Normalise(seen, s.Work) : Normalise(p.Normal, Local(s, screens)), p.Show));     // a snapped window's "normal" place is the one it had before
         }
-        return new(title, Scenes.Current, Store.Now.Finish, DateTime.Now, [.. list], Store.Saved.Hides);
+        return new(title, Scenes.Current, Store.Now.Finish, DateTime.Now, [.. list], Store.Saved.DockEdge, Store.Saved.RailEdge, Store.Saved.DockRest);
     }
     /// <summary>WINDOWPLACEMENT counts from the primary work area, not from the screen corner.</summary>
     static Rect32 Local(Screen32 s, Screen32[] all) { var p = all.FirstOrDefault(x => x.Primary) ?? s; int dx = p.Work.L - p.Bounds.L, dy = p.Work.T - p.Bounds.T; return new(s.Work.L - dx, s.Work.T - dy, s.Work.R - dx, s.Work.B - dy); }
@@ -40,7 +44,7 @@ static class Rewind
     {
         if (restoring) return;
         var now = Capture(title);
-        if (now.Windows.Length == 0 || History.Count > 0 && History[0].Finish == now.Finish && History[0].Windows.SequenceEqual(now.Windows)) return;
+        if (now.Windows.Length == 0 || History.Count > 0 && History[0].Same(now)) return;
         History.Insert(0, now); if (History.Count > 6) History.RemoveAt(6); Changed?.Invoke();
     }
     public static void Clear() { History.Clear(); undo = null; Changed?.Invoke(); }
@@ -65,7 +69,7 @@ static class Rewind
             }
         }
         finally { restoring = false; }
-        Store.Set(s => (s with { Finish = l.Finish }).Hiding(l.AutoHide ?? s.Hides)); if (Scenes.Current != l.Scene) { Scenes.Return(l.Scene); _ = Scenes.Tell(l.Scene); } undo = before; Changed?.Invoke();
+        Store.Set(l.On); if (Scenes.Current != l.Scene) { Scenes.Return(l.Scene); _ = Scenes.Tell(l.Scene); } undo = before; Changed?.Invoke();
         return skipped == 0 ? $"Layout restored · {Count(done)}" : $"{Count(done)} restored · {skipped} closed or protected";
     }
     static string Count(int n) => n == 1 ? "1 window" : n + " windows";
@@ -80,7 +84,7 @@ static class Scenes
     public static string Current { get; private set; } = "Personal";
     public static void Return(string name) { Current = name; Comfort.Read(); App.Shell?.Notches(); }
     public static readonly Scene[] All = [
-        new("Studio", "Code & research", "Silk", false, 0, ["code", "chrome", "windowsterminal", "powershell"], ["Silk glass", "Dock stays visible", "Volt may perch"]),
+        new("Studio", "Code & research", "Silk", false, 0, ["code", "chrome", "windowsterminal", "powershell"], ["Silk glass", "Dock stops always hiding", "Volt may perch"]),
         new("Cinema", "Low light", "Obsidian", true, 0, ["msedge", "spotify"], ["Obsidian glass", "Dock hides at the edge", "Volt stays out of the way"]),
         new("Gaming", "Quiet desktop", "Obsidian", true, 0, ["discord", "spotify"], ["Opaque, low-cost glass", "Dock hides at the edge", "No companion effects"]),
         new("Focus", "25 minutes", "Lagoon", null, 2, ["notepad", "code"], ["Lagoon glass", "25-minute timer", "Volt sleeps"]),

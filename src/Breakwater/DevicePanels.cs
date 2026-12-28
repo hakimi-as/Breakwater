@@ -16,7 +16,7 @@ namespace Breakwater;
 /// <summary>Shows the verified picture of a device: its own clip, a real model or a real photo turntable. With none of those, a plain symbol and never a lookalike.</summary>
 sealed class Stage : Border
 {
-    readonly Grid inside = new(); MediaElement? clip; Action<double>? turn; double angle; Point grab; bool wantPlay; readonly double tall;
+    readonly Grid inside = new(); MediaElement? clip; Action<double>? turn; double angle; Point grab; bool wantPlay; readonly double tall; object? job;
     public event Action<string>? Failed;
     public Stage(double height) { tall = height; Height = height; Background = Ui.B("#06091332"); CornerRadius = new(18); BorderBrush = Ui.B("#ffffff10"); BorderThickness = new(1); Child = inside; ClipToBounds = true; }
     public void Show(string kind, string? media)
@@ -26,9 +26,17 @@ sealed class Stage : Border
         try
         {
             var type = Path.GetExtension(media).ToLowerInvariant();
-            if (Directory.Exists(media)) Photos(Devices.Turntable(media)); else if (type == ".glb") Model(Glb.Load(File.ReadAllBytes(media))); else Film(media, kind);
+            if (Directory.Exists(media)) Photos(Devices.Turntable(media)); else if (type == ".glb") Solid(media, kind); else Film(media, kind);
         }
-        catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException or JsonException or KeyNotFoundException or ArgumentException or InvalidOperationException) { Fail(kind, e.Message); }
+        catch (Exception e) when (Unreadable(e)) { Fail(kind, e.Message); }
+    }
+    static bool Unreadable(Exception e) => e is IOException or InvalidDataException or NotSupportedException or JsonException or KeyNotFoundException or ArgumentException or InvalidOperationException or UnauthorizedAccessException or COMException;
+    /// <summary>A model can be large, so it is read off the UI thread, with the symbol in its place until then.</summary>
+    async void Solid(string file, string kind)
+    {
+        Symbol(kind); var mine = job = new object();
+        try { var m = await Task.Run(() => { var g = Glb.Load(File.ReadAllBytes(file)); g.Freeze(); return g; }); if (job != mine) return; inside.Children.Clear(); Model(new() { Children = { m } }); }
+        catch (Exception e) when (Unreadable(e)) { if (job == mine) Fail(kind, e.Message); }
     }
     /// <summary>The fictional headphones of the design package. Only the card marked as a demo shows them.</summary>
     public void Demo() { Stop(); inside.Children.Clear(); try { Photos([.. Enumerable.Range(0, 72).Select(i => $"pack://application:,,,/Breakwater;component/assets/demo/{i:00}.webp")]); } catch (Exception e) when (e is IOException or NotSupportedException or COMException or ArgumentException) { Fail("Headphones", e.Message); } }
@@ -44,11 +52,15 @@ sealed class Stage : Border
     public bool HasClip => clip != null;
     public void Replay() { if (clip == null) return; clip.Position = TimeSpan.Zero; clip.Play(); }
     /// <summary>Nothing keeps decoding once it is out of sight.</summary>
-    public void Stop() { if (clip == null) return; clip.Stop(); clip.Close(); clip.Source = null; clip = null; }
+    public void Stop() { turn = null; job = null; if (clip == null) return; clip.Stop(); clip.Close(); clip.Source = null; clip = null; }
     void Photos(string[] files)
     {
-        if (files.Length < 24) throw new InvalidDataException("A turntable needs at least 24 photos."); var img = new Image { Stretch = Stretch.Uniform, Margin = new(6) }; RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality); inside.Children.Add(img); var cache = new Dictionary<int, BitmapImage>();
-        turn = a => { int i = (int)Math.Round(a / 360 * files.Length); i = (i % files.Length + files.Length) % files.Length; if (!cache.TryGetValue(i, out var b)) { b = new(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelHeight = (int)(tall * 2); b.UriSource = new(files[i]); b.EndInit(); b.Freeze(); cache[i] = b; } img.Source = b; }; Entrance(360, 2.2);
+        if (files.Length < 24) throw new InvalidDataException("A turntable needs at least 24 photos."); var img = new Image { Stretch = Stretch.Uniform, Margin = new(6) }; RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality); inside.Children.Add(img); int n = files.Length, high = (int)(tall * 2); var cache = new System.Collections.Concurrent.ConcurrentDictionary<int, BitmapImage>();
+        BitmapImage Read(int i) { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelHeight = high; b.UriSource = new(files[i]); b.EndInit(); b.Freeze(); return b; }
+        int Of(double a) => ((int)Math.Round(a / 360 * n) % n + n) % n; int rest = Of(35); cache[rest] = Read(rest);
+        Action<double> go = a => { if (cache.TryGetValue(Of(a), out var b)) img.Source = b; }; turn = go; Entrance(360, 2.2);
+        // The others are read in the order they turn past. One that is late is passed over, so the turn never waits for the disk.
+        Task.Run(() => { for (int k = 1; k < n && turn == go; k++) try { int i = (rest + k) % n; cache[i] = Read(i); } catch (Exception e) when (Unreadable(e)) { } Dispatcher.BeginInvoke(() => { if (turn == go) go(angle); }); });
     }
     void Model(Model3DGroup m)
     {
@@ -114,6 +126,7 @@ sealed class DevicesPanel : Panel
     DevicesPanel(Screen32 s) : base("Audio devices", s, 325, 25, new(16)) { Origin = new(.72f, 0); bar = Ui.Slider("Output volume", 0, volume.Set); Devices.Changed += Refresh; Audio.Changed += Level; stage.Failed += w => { trouble = w; if (Active == this) App.Ui.BeginInvoke(() => { if (Active == this) Rebuild(); }); }; }
     public override void Dispose() { Devices.Changed -= Refresh; Audio.Changed -= Level; stage.Stop(); base.Dispose(); }
     public static string Glyph(string kind) => kind switch { "Earbuds" => "pods", "Headphones" or "Headset" => "phones", "Microphone" => "mic", _ => "sound" };
+    static string Called(AudioDevice d) => Scenes.Private ? d.Kind : d.Name;
     public void Show(string k) { key = k; Launch(); }
     void Refresh() { if (Active == this) Rebuild(); } void Level() { if (Visible && !volume.Pending) bar.Show(Audio.Output.Value); }
     protected override void FocusFirst() => Win.MoveFocus(new(FocusNavigationDirection.First)); protected override void Hidden() { stage.Stop(); shown = ""; trial = null; choosing = false; trouble = ""; }
@@ -123,10 +136,10 @@ sealed class DevicesPanel : Panel
         if (stage.Parent is Panel_ old) old.Children.Remove(stage); if (bar.Parent is Panel_ b0) b0.Children.Remove(bar); var d = Picked; int on = Devices.All.Count(x => x.Active); var body = new StackPanel { Children = { Ui.Title("Audio devices", on == 1 ? "1 connected" : $"{on} connected") } };
         if (d == null) { body.Children.Add(Ui.Card(new TextBlock { Text = Audio.Output.Ok ? "Reading your devices…" : Audio.Output.Reason, TextWrapping = TextWrapping.Wrap, FontSize = 12 })); body.Children.Add(Links()); return body; }
         if (trialFor != d.Key) { trial = null; trialFor = d.Key; choosing = false; trouble = ""; }
-        var list = new StackPanel(); foreach (var x in Devices.All) { var row = Ui.Button(Ui.Sides(Ui.Row(10, Ui.Icon(Glyph(x.Kind), 17), new TextBlock { Text = x.Name, FontSize = 12, MaxWidth = 210, TextTrimming = TextTrimming.CharacterEllipsis }), x == d ? Ui.Icon("check", 13, Ui.B("#a9cfff")) : new Border()), $"{x.Name}, {x.Status}", () => { key = x.Key; Rebuild(); }, x == d ? "#ffffff1c" : null, 12, new(10, 8, 10, 8)); row.HorizontalContentAlignment = HorizontalAlignment.Stretch; if (!x.Active) row.Opacity = .65; row.Margin = new(0, 0, 0, 4); list.Children.Add(row); } body.Children.Add(Scroll(list, 122));
+        var list = new StackPanel(); foreach (var x in Devices.All) { var row = Ui.Button(Ui.Sides(Ui.Row(10, Ui.Icon(Glyph(x.Kind), 17), new TextBlock { Text = Called(x), FontSize = 12, MaxWidth = 210, TextTrimming = TextTrimming.CharacterEllipsis }), x == d ? Ui.Icon("check", 13, Ui.B("#a9cfff")) : new Border()), $"{Called(x)}, {x.Status}", () => { key = x.Key; Rebuild(); }, x == d ? "#ffffff1c" : null, 12, new(10, 8, 10, 8)); row.HorizontalContentAlignment = HorizontalAlignment.Stretch; if (!x.Active) row.Opacity = .65; row.Margin = new(0, 0, 0, 4); list.Children.Add(row); } body.Children.Add(Scroll(list, 122));
         string? model = Devices.ModelOf(d), media = trial ?? Devices.MediaOf(d); if (shown != d.Key + media) { shown = d.Key + media; trouble = ""; stage.Show(d.Kind, media); } stage.Margin = new(0, 10, 0, 12); body.Children.Add(stage);
-        var name = new TextBlock { Text = d.Name, FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center }; body.Children.Add(name);
-        var facts = new List<string> { d.Status }; if (Devices.BatteryOf(d) is { } pct && d.Active) facts.Add($"{pct}%"); string line = string.Join(" · ", facts), info = trouble != "" ? trouble : trial != null ? "Preview only. Keep it if this is the exact product." : media != null ? model! : model != null ? Recognise.IsApple(model) ? model + ". Apple's own pairing clip has not been added." : model + ". No matching clip or model yet." : d.Kind == "Earbuds" || d.Kind.StartsWith("Head") ? "Exact model not confirmed." : d.Kind + ".";
+        var name = new TextBlock { Text = Called(d), FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center }; body.Children.Add(name);
+        var facts = new List<string> { d.Status }; if (Devices.BatteryOf(d) is { } pct && d.Active) facts.Add($"{pct}%"); string line = string.Join(" · ", facts), info = Scenes.Private ? "" : trouble != "" ? trouble : trial != null ? "Preview only. Keep it if this is the exact product." : media != null ? model! : model != null ? Recognise.IsApple(model) ? model + ". Apple's own pairing clip has not been added." : model + ". No matching clip or model yet." : d.Kind == "Earbuds" || d.Kind.StartsWith("Head") ? "Exact model not confirmed." : d.Kind + ".";
         body.Children.Add(new TextBlock { Text = line + "\n" + info, FontSize = 11.5, Opacity = .85, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Margin = new(12, 5, 12, 10), LineHeight = 16 });
         if (d.Default && Audio.Output.Ok) { bar.Show(Audio.Output.Value); var i = Ui.Icon("sound", 15); i.Margin = new(4, 0, 9, 0); body.Children.Add(new DockPanel { Margin = new(0, 0, 0, 10), Children = { i, bar } }); }
         if (choosing) Choose(body, d); else Actions(body, d, model, media); body.Children.Add(Links()); return Scroll(body);
@@ -152,7 +165,7 @@ sealed class DevicesPanel : Panel
     void Choose(StackPanel body, AudioDevice d)
     {
         bool pods = d.Name.Contains("airpods", StringComparison.OrdinalIgnoreCase) || Devices.EvidenceOf(d).StartsWith("004C"); if (pods) { var list = new StackPanel(); foreach (var m in Recognise.AppleModels) { var b = Ui.Button(Ui.Text(m, 12), m, () => Take(m), "#ffffff0c", 10, new(10, 7, 10, 7)); b.HorizontalContentAlignment = HorizontalAlignment.Left; b.Margin = new(0, 0, 0, 4); list.Children.Add(b); } body.Children.Add(Scroll(list, 110)); }
-        else { var box = new TextBox { FontSize = 13, MaxLength = 80, Text = d.Name, Padding = new(8) }; AutomationProperties.SetName(box, "Exact model and variant"); body.Children.Add(Ui.Card(box, "#09091247", 12, new(2))); var ok = Ui.Pill("This is the exact model", () => { if (box.Text.Trim() != "") Take(box.Text.Trim()); }); ok.Margin = new(0, 7, 0, 0); body.Children.Add(ok); }
+        else { var box = new TextBox { FontSize = 13, MaxLength = 80, Text = Scenes.Private ? "" : d.Name, Padding = new(8) }; AutomationProperties.SetName(box, "Exact model and variant"); body.Children.Add(Ui.Card(box, "#09091247", 12, new(2))); var ok = Ui.Pill("This is the exact model", () => { if (box.Text.Trim() != "") Take(box.Text.Trim()); }); ok.Margin = new(0, 7, 0, 0); body.Children.Add(ok); }
         var back = Ui.Pill("Back", () => { choosing = false; Rebuild(); }); back.Margin = new(0, 7, 0, 0); body.Children.Add(back); void Take(string m) { choosing = false; Devices.Bind(d, m, null); Rebuild(); }
     }
 }

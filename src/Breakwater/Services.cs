@@ -20,6 +20,9 @@ static class Media
 {
     static GlobalSystemMediaTransportControlsSessionManager? manager; static Session_? session; static int generation; static bool busy, again;
     public static Track? Now { get; private set; }
+    /// <summary>What may be shown of it: while someone else may be looking, only that something plays.</summary>
+    public static Track? Shown => Now is { } t && Scenes.Private ? Veil(t) : Now;
+    public static Track Veil(Track t) { var (tone, lit, pale) = Palette(null); return t with { Title = Lang.S("Hidden"), Artist = Lang.S("Presenting"), Art = null, Tone = tone, Lit = lit, Pale = pale }; }
     public static string? Reason { get; private set; } = "Looking for something playing…";
     public static event Action? Changed;
     /// <summary>Every app that shares its playback. The one the user picks stays until it closes; until then it is the one playing.</summary>
@@ -54,11 +57,11 @@ static class Media
     static async Task ReadOnce()
     {
         var all = manager!.GetSessions(); Players = [.. all.Select(s => s.SourceAppUserModelId).Distinct()]; if (chosen != null && !Players.Contains(chosen)) chosen = null;
-        var next = chosen != null ? all.First(s => s.SourceAppUserModelId == chosen) : all.FirstOrDefault(s => Playing(s)) is { } p && !(manager.GetCurrentSession() is { } c && Playing(c)) ? p : manager.GetCurrentSession();
-        if (next?.SourceAppUserModelId != session?.SourceAppUserModelId || next == null || session == null)
+        var next = chosen != null ? all.Where(s => s.SourceAppUserModelId == chosen).OrderByDescending(Playing).First() : all.FirstOrDefault(s => Playing(s)) is { } p && !(manager.GetCurrentSession() is { } c && Playing(c)) ? p : manager.GetCurrentSession();
+        if (!Equals(next, session))                                              // the session itself, not its app: a browser closes one and opens another under the same name
         {
-            if (session != null) { session.MediaPropertiesChanged -= OnMedia; session.PlaybackInfoChanged -= OnPlay; session.TimelinePropertiesChanged -= OnTime; }
-            session = next; generation++;
+            var old = session; session = next; generation++;
+            if (old != null) try { old.MediaPropertiesChanged -= OnMedia; old.PlaybackInfoChanged -= OnPlay; old.TimelinePropertiesChanged -= OnTime; } catch (COMException) { }      // it may be gone already
             if (session != null) { session.MediaPropertiesChanged += OnMedia; session.PlaybackInfoChanged += OnPlay; session.TimelinePropertiesChanged += OnTime; }
         }
         if (session == null) { Now = null; Reason = "Nothing is playing."; Changed?.Invoke(); return; }

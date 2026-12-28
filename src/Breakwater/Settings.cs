@@ -217,6 +217,12 @@ static class Store
         var before = Saved; var next = edit(before).Clean(); if (Settings.Same(before, next)) return;
         undo = before; Now = Staged ? Settings.Merge(before, next, Now) : next; saved = next; Keep();
     }
+    /// <summary>A change nobody pressed a key for, such as the workspace following an app. It is not a step to undo, and reaches the disk only with the next real one.</summary>
+    public static void Drift(Func<Settings, Settings> edit)
+    {
+        var before = Saved; var next = edit(before).Clean(); if (Settings.Same(before, next)) return;
+        if (undo != null) undo = edit(undo).Clean(); Now = Staged ? Settings.Merge(before, next, Now) : next; saved = next; Tell();
+    }
     static void Keep() { if (!Write(saved!)) App.Notice("Settings could not be saved. They last until Breakwater closes."); Tell(); Committed?.Invoke(); }
     static bool Write(Settings s)
     {

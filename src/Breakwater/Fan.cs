@@ -53,10 +53,10 @@ sealed class Fan : Panel
         ((FrameworkElement)body.Children[0]).Margin = new(4, 0, 4, 11);
         foreach (var win in all.Take(n))
         {
-            int j = shots.Count; var frame = new Border { Height = n > 8 ? 76 : 94, Background = Ui.B("#14141b99"), CornerRadius = new(10), Child = Ui.AppIcon(Tile?.Pin.Target ?? Dock!.Tiles.FirstOrDefault(t => t.Windows.Contains(win))?.Pin.Target ?? win.Exe ?? "", 36) };
+            int j = shots.Count; var title = Scenes.Private ? $"{Catalog.PinOf(win)?.Name ?? "Window"} {j + 1}" : win.Title; var frame = new Border { Height = n > 8 ? 76 : 94, Background = Ui.B("#14141b99"), CornerRadius = new(10), Child = Ui.AppIcon(Tile?.Pin.Target ?? Dock!.Tiles.FirstOrDefault(t => t.Windows.Contains(win))?.Pin.Target ?? win.Exe ?? "", 36) };
             var where = many.Length > 1 ? $"Display {Array.FindIndex(many, m => m.Handle == win.Monitor) + 1}" : null; var note = string.Join(" · ", new[] { win.Minimized ? "Minimized" : null, where }.Where(s => s != null));
-            var label = new StackPanel { Margin = new(4, 7, 4, 2), Children = { Ui.Text(win.Title, 11.5) } }; if (many.Length > 1 || all.Any(a => a.Minimized)) label.Children.Add(Ui.Text(note, 10.5, 400, .7));
-            var b = Ui.Button(new StackPanel { Children = { frame, label } }, win.Title + (note == "" ? "" : ", " + note), () => Pick(j), "#ffffff0c", 14, new(5)); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.VerticalContentAlignment = VerticalAlignment.Top; b.RenderTransform = new TranslateTransform();
+            var label = new StackPanel { Margin = new(4, 7, 4, 2), Children = { Ui.Text(title, 11.5) } }; if (many.Length > 1 || all.Any(a => a.Minimized)) label.Children.Add(Ui.Text(note, 10.5, 400, .7));
+            var b = Ui.Button(new StackPanel { Children = { frame, label } }, title + (note == "" ? "" : ", " + note), () => Pick(j), "#ffffff0c", 14, new(5)); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.VerticalContentAlignment = VerticalAlignment.Top; b.RenderTransform = new TranslateTransform();
             var s = new Shot { Win = win, Key = b, Frame = frame }; shots.Add(s); b.MouseEnter += (_, _) => Mark(j); b.GotKeyboardFocus += (_, _) => Paint(j);
             b.PreviewMouseDown += (_, e) => { if (e.ChangedButton == MouseButton.Middle) { e.Handled = true; Desktop.Close(win); } };
             b.PreviewMouseLeftButtonUp += (_, e) => { Native.GetCursorPos(out var p); if (Native.MonitorFromPoint(p, 2) != Screen.Handle && Native.ScreenOf(Native.MonitorFromPoint(p, 2)) is { } to) { e.Handled = true; b.ReleaseMouseCapture(); Desktop.MoveTo(win, to); CloseActive(); } };
@@ -114,6 +114,7 @@ sealed class Fan : Panel
     // ---- pictures belong to Windows: DWM draws them, nothing is captured
     void Register()
     {
+        if (Scenes.Private) return;                                             // a live picture shows more than a title does
         foreach (var s in shots) if (s.Thumb == 0 && !s.Win.Minimized && Desktop.Same(s.Win) && Native.DwmRegisterThumbnail(Win.Handle(), s.Win.Hwnd, out s.Thumb) == 0) Native.DwmQueryThumbnailSourceSize(s.Thumb, out s.Size);
     }
     void Release() { foreach (var s in shots) if (s.Thumb != 0) Native.DwmUnregisterThumbnail(s.Thumb); shots.Clear(); }

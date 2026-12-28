@@ -13,7 +13,7 @@ static partial class SelfTest
     public static int Run()
     {
         AttachConsole(-1); Console.SetOut(new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true });
-        foreach (var t in new Action[] { Springs, Lens_, Fold, Settings_, Devices_, Pipe, Layouts, Words, Outlines, Models_, Power_, Arriving, Notch_, Daily, Edges, Draft, Damage, Replays, Home_, Grammar, Timer_, Upgrade, Drops, Agendas, Games, Traces, Snaps, Tongue }) try { t(); } catch (Exception e) { bad++; Console.WriteLine($"FAIL  {t.Method.Name}: {e}"); }
+        foreach (var t in new Action[] { Springs, Lens_, Fold, Settings_, Devices_, Pipe, Layouts, Words, Outlines, Models_, Power_, Arriving, Notch_, Daily, Edges, Draft, Damage, Replays, Home_, Grammar, Timer_, Upgrade, Drops, Agendas, Games, Traces, Snaps, Tongue, Audit }) try { t(); } catch (Exception e) { bad++; Console.WriteLine($"FAIL  {t.Method.Name}: {e}"); }
         Console.WriteLine($"{done - bad}/{done} checks passed"); return bad;
     }
     static void Springs()

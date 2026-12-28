@@ -54,7 +54,7 @@ sealed class Notch : IDisposable
         if (disposed) return; disposed = true; Activity.Changed -= Heard; Desk.Changed -= Refresh; Clips.Changed -= Refresh; Shelf.Changed -= Refresh; Weather.Changed -= Refresh; Prayer.Changed -= Refresh; Devices.Changed -= Refresh; Planner.Changed -= Refresh; Activity.Changed -= Refresh; Panel.Switched -= Yield; Store.Changed -= Stored; pulse.Stop(); beat.Stop(); view?.Gone?.Invoke(); Win.Close(); glass.Dispose();
     }
     void Stored() { if ((Store.Touched & (Touch.Notch | Touch.Lens | Touch.Other | Touch.Player | Touch.Widget)) != 0) { if ((Store.Touched & (Touch.Notch | Touch.Widget)) != 0) Restyle(); Refresh(); Lay(); } }
-    public void Restyle() { body.Bare(); fill.Stroke = Comfort.HighContrast ? Brushes.White : null; fill.Fill = Ui.B(Comfort.HighContrast ? "#000000" : Surface); wash.Fill = Home && !Comfort.HighContrast ? Sky(Store.Now.NotchSky) : null; Lay(); }
+    public void Restyle() { body.Bare(); fill.Stroke = Comfort.HighContrast ? Brushes.White : null; fill.Fill = Ui.B(Comfort.HighContrast ? "#000000" : Surface); wash.Fill = Home && !Comfort.HighContrast ? Sky(Store.Now.NotchSky) : null; passed = false; Lay(); }
     /// <summary>The dark light of the open notch: ink at dusk, and a tint of the day, the rain or the night.</summary>
     static Brush Sky(int i) { if (i == 0) return new LinearGradientBrush(Finish.Css("#151518"), Finish.Css("#08080b"), 57); var (a, b, x) = i switch { 1 => ("#3b3230", "#131110", .1), 2 => ("#142938", "#080a0d", .1), _ => ("#271e42", "#0b0911", .15) }; return new RadialGradientBrush(Finish.Css(a), Finish.Css(b)) { Center = new(x, 0), GradientOrigin = new(x, 0), RadiusX = 1, RadiusY = .95 }; }
     /// <summary>A widget is being carried over the notch and would go back into it.</summary>
@@ -63,7 +63,14 @@ sealed class Notch : IDisposable
     // ------------------------------------------------------------ what it shows
     NotchMode Mode => Store.Now.NotchMode;
     /// <summary>With the hybrid dock, while an app is open: a sliver at the edge that keeps title bars clear. News, the microphone, the pointer and the keyboard bring the notch back.</summary>
-    bool Slim => Store.Saved.DockEdge == Edge.Hybrid && Mode != NotchMode.Invisible && Desktop.Working.Contains(Screen.Handle) && !State.Open && !over && !Win.IsKeyboardFocusWithin && first?.Rank is null or Rank.Music or Rank.Focus; bool over, slim;
+    bool Slim => Leans && !State.Open && (!over || !Store.Now.NotchHover) && !Win.IsKeyboardFocusWithin && first?.Rank is null or Rank.Music or Rank.Focus; bool over, slim, held, passed;
+    /// <summary>The sliver lies over other apps' title bars, so clicks go through it; Shell watches for a pointer that rests there. Without opening on hover it has to take the click itself.</summary>
+    bool Through => Slim && Store.Now.NotchHover && !held;
+    /// <summary>The pointer is where the sliver is, or would be.</summary>
+    public bool Lip(Point32 p) => shown && Leans && Math.Abs(p.X - (Screen.Bounds.L + Screen.Bounds.R) / 2) <= 28 * K && p.Y >= Screen.Bounds.T && p.Y < Screen.Bounds.T + 5 * K;
+    public bool Leans => Store.Saved.DockEdge == Edge.Hybrid && Mode != NotchMode.Invisible && Desktop.Working.Contains(Screen.Handle);
+    /// <summary>Something is being dragged over it, perhaps a file: then it is there to be dropped on.</summary>
+    public void Hold(bool on) { if (held == on) return; held = on; Lay(); }
     bool Split => !Slim && other != null && !State.Open && first != null;
     void Heard() { (first, other, rest) = Activity.Acts.See(T, Scenes.Private); if (Activity.Acts.Next < double.PositiveInfinity) pulse.Start(); Refresh(); Lay(); }
     void Pulse()
@@ -146,7 +153,7 @@ sealed class Notch : IDisposable
         x.Target = dual ? NotchShape.Shift : 0; second.Target = dual ? 1 : 0; float_.Target = floats; open.Target = on ? 1 : 0; fly.Target = on && Media.Now != null && !Scenes.Private && (Home ? view?.Art != null : State.Page == "music") ? 1 : 0; hue.Target = on && Media.Now != null && !Scenes.Private && (Home || fly.Target == 1) && Store.Now.AlbumColour ? 1 : 0;
         if (dual) { var icon = other!.Rank switch { Rank.Focus => "timer", Rank.Music => "song", Rank.Mic => "mic", Rank.Device => "phones", Rank.Level => "sound", _ => "bell" }; if (bubbleKey != icon + other.Id) { bubbleKey = icon + other.Id; bubble.Content = Ui.Icon(icon, 16, other.Rank == Rank.Focus ? Ui.B("#ffbe6b") : null); AutomationProperties.SetName(bubble, other.Rank switch { Rank.Focus => "Show the focus timer", Rank.Music => "Show the music", _ => "Show what else is going on" }); } }
         if (App.Shell?.DockOn(Screen) is { } dock) dock.Visit = State.Pinned && State.Page == "today" && Store.Now.NotchVisits && !Scenes.Quiet && !Comfort.Still ? new(at.L + (int)((Window / 2 + w.Target / 2 + 40) * K), at.T + (int)(h.Target * K)) : null;
-        bubble.IsEnabled = dual; cap.IsEnabled = !on; card.IsHitTestVisible = on; card.IsEnabled = on; if (new[] { w, h, x, float_, open, second, fly, hue, turn }.All(p => p.Settled) && !moving && painted) return; painted = moving = true; Region(true); Frame.Run(Step);
+        bubble.IsEnabled = dual; cap.IsEnabled = !on; card.IsHitTestVisible = on; card.IsEnabled = on; if (passed && !Through || Through && !passed && !moving) Region(moving); if (new[] { w, h, x, float_, open, second, fly, hue, turn }.All(p => p.Settled) && !moving && painted) return; painted = moving = true; Region(true); Frame.Run(Step);
     }
     static TextBlock? Find(object? o) => o is DockPanel d ? d.Children.OfType<TextBlock>().FirstOrDefault(t => (string?)t.Tag == "time") : null;
 
@@ -176,8 +183,8 @@ sealed class Notch : IDisposable
     /// <summary>The part of the window that is there for the pointer. While it moves that is the larger of both ends, at rest exactly the outline.</summary>
     void Region(bool wide)
     {
-        nint r;
-        if (wide) { double W = Math.Max(w.X, w.Target) + 90, H = Math.Max(h.X, h.Target) + 14; r = Native.CreateRectRgn((int)((Window - W) / 2 * K), 0, (int)((Window + W) / 2 * K), (int)(H * K)); }
+        nint r; passed = !wide && Through; body.Sliver(passed, Comfort.HighContrast ? "#000000" : Surface, Window / 2 * K, w.X * .52 * K, h.X * K, K);      // the glass is never a mouse target, so there the sliver is seen and not touched
+        if (passed) r = Native.CreateRectRgn(0, 0, 0, 0); else if (wide) { double W = Math.Max(w.X, w.Target) + 90, H = Math.Max(h.X, h.Target) + 14; r = Native.CreateRectRgn((int)((Window - W) / 2 * K), 0, (int)((Window + W) / 2 * K), (int)(H * K)); }
         else
         {
             nint Of(IEnumerable<Vector2> p) { var a = p.Select(v => new Point32((int)Math.Round(v.X * K), (int)Math.Round(v.Y * K))).ToArray(); return Native.CreatePolygonRgn(a, a.Length, 2); }
@@ -192,7 +199,7 @@ sealed class Notch : IDisposable
         glass.Show(true); Win.Show(); Win.Place(at); Native.SetWindowPos(Win.Handle(), -1, 0, 0, 0, 0, Native.NoActivate | Native.NoMove | Native.NoSize); w.Snap(88); h.Snap(2); Heard();
     }
     /// <summary>The pointer rests on the edge where an invisible notch would be.</summary>
-    public bool Waits(Point32 p) => shown && !Open && Mode == NotchMode.Invisible && Math.Abs(p.X - (Screen.Bounds.L + Screen.Bounds.R) / 2) < Strip / 2 * K && p.Y >= Screen.Bounds.T && p.Y <= Screen.Bounds.T + 1;
+    public bool Waits(Point32 p) => Through && Panel.Active == null && Lip(p) || shown && !Open && Mode == NotchMode.Invisible && Math.Abs(p.X - (Screen.Bounds.L + Screen.Bounds.R) / 2) < Strip / 2 * K && p.Y >= Screen.Bounds.T && p.Y <= Screen.Bounds.T + 1;
     public void Peek() { State.Show(Front, T, 2.5); Build(); Lay(); pulse.Start(); }
     public Rect32 Area => new((int)(at.L + (Window / 2 - w.Target / 2) * K), at.T, (int)(at.L + (Window / 2 + w.Target / 2) * K), (int)(at.T + h.Target * K));
 }

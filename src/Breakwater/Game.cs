@@ -14,6 +14,8 @@ static class Game
     public record Report(TimeSpan Time, double? Cpu, double? Memory, double? Gpu, int Queued, Meters.Sample[] Samples); public static Report? Last { get; private set; } public static int Queued { get; private set; } static bool byHand;
     static Game() => beat.Tick += (_, _) => { Meters.Look(); if (window != 0 && !Native.IsWindow(window)) End(); };
     public static bool Here(nint s) => On && s == screen; public static IReadOnlyList<Meters.Sample> Samples => seen;
+    /// <summary>A game that started this by itself has the screen only while it fills it, so Alt+Tab brings the dock back. Started by hand, it stays until ended.</summary>
+    public static bool Holds(nint s) => Here(s) && byHand;
     static void Hear() { if (Meters.Now is not { } m || seen.LastOrDefault() == m) return; seen.Add(m); if (seen.Count > 7200) seen.RemoveAt(0); Changed?.Invoke(); }
     /// <summary>game: its window, so that the end of it, by whatever way, ends this too.</summary>
     public static void Start(nint on, nint game = 0, bool hand = true) { if (On) return; (screen, window, since, Queued, byHand) = (on, game, DateTime.Now, 0, hand); seen.Clear(); if (App.Current != null) { Meters.Changed += Hear; beat.Start(); _ = Scenes.Tell("Gaming"); } Log.Write("game: started"); Settle(); }

@@ -34,7 +34,7 @@ sealed class Player : Sheet
     {
         var b = dock.BedNow; double room = dock.Bounds.W / K - (b.width - dock.Extra) - 40; wide = Math.Clamp(room, 0, 248); if (wide < 80) wide = 0; tall = b.height - 12; bool stay = Here && !floating && wide > 0; dock.Extra = stay ? wide + 7 : 0; fade.Target = stay ? 1 : 0; pad.Visibility = stay ? Visibility.Visible : Visibility.Collapsed;
         if (floating && (!Here || Hidden_)) { if (Open) Dismiss(); if (!Here) floating = homing = false; } else if (floating && !Open) Reveal();
-        if (Media.Now is { } t)
+        if (Media.Shown is { } t)
         {
             bool tiny = wide < 214; for (int i = 0; i < 3; i++) { keys[i].Margin = new(0, 0, tiny ? 5 : 5 + (2 - i) * 26, 0); keys[i].Visibility = tiny && i != 1 ? Visibility.Collapsed : Visibility.Visible; } keys[0].IsEnabled = prev.IsEnabled = t.CanPrevious; keys[1].IsEnabled = play.IsEnabled = t.CanToggle; keys[2].IsEnabled = next.IsEnabled = t.CanNext; foreach (var k in new[] { keys[1], play }) AutomationProperties.SetName(k, t.Playing ? "Pause" : "Play"); play.Content = Ui.Icon(t.Playing ? "pause" : "play", 24);
             title.Text = t.Title; artist.Text = t.Artist; cover.Background = t.Art == null ? Ui.B("#ffffff18") : new ImageBrush(t.Art) { Stretch = Stretch.UniformToFill }; cover.Child = t.Art == null ? Ui.Icon("music", 30) : null; seek.IsEnabled = t.CanSeek; Time(); if (stay) Draw(t, tiny);

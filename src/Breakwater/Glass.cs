@@ -117,6 +117,19 @@ sealed class GlassBody
 
     /// <summary>Only the shadow, for a surface that WPF paints itself. Anything more would run a frame ahead of it.</summary>
     public void Bare() { back.IsVisible = roll.IsVisible = art.IsVisible = false; back.Brush = roll.Brush = null; }
+    ShapeVisual? plain; SpriteVisual? line;
+    /// <summary>The resting notch, drawn here in full while its own window is out of the way of the pointer.</summary>
+    public void Sliver(bool on, string css, double centre, double width, double bottom, double k)
+    {
+        if (plain == null)
+        {
+            if (!on) return;
+            plain = C.CreateShapeVisual(); plain.RelativeSizeAdjustment = Vector2.One; plain.Shapes.Add(C.CreateSpriteShape(outline)); line = C.CreateSpriteVisual(); var shade = C.CreateLinearGradientBrush(); Stops(shade, new(0, 0), new(1, 0), (0, "#e3e5ec00"), (.35, "#e3e5ec"), (.65, "#e3e5ec"), (1, "#e3e5ec00")); line.Brush = shade; Visual.Children.InsertAtTop(plain); Visual.Children.InsertAtTop(line);
+        }
+        plain.IsVisible = line!.IsVisible = on; if (!on) return;
+        var s = (CompositionSpriteShape)plain.Shapes[0]; s.FillBrush = C.CreateColorBrush(Ui(css)); s.StrokeBrush = Comfort.HighContrast ? C.CreateColorBrush(Ui("#ffffff")) : null;
+        line.Size = new((float)width, (float)k); line.Offset = new((float)(centre - width / 2), (float)(bottom - 2 * k), 0);
+    }
     /// <summary>Several pieces cut from one sheet.</summary>
     public void SetPaths(Vector2[][] pieces) => outline.Path = Shapes.Path(true, pieces);
 

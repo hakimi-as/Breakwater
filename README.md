@@ -164,7 +164,7 @@ What was and was not checked is listed row by row for [version 11](docs/evidence
 
 ## Build it yourself
 
-You need the .NET 10 SDK and a POSIX shell such as Git Bash. The scripts use an SDK at `D:\Caches\dotnet` and keep packages in `D:\Caches\nuget`. On another PC, set `DOTNET` to your `dotnet.exe` and change `NUGET_PACKAGES` in `tools/build.sh` and `tools/package.sh`.
+You need the .NET 10 SDK and a POSIX shell such as Git Bash. The scripts use the `dotnet` on your PATH. Set `DOTNET` or `NUGET_PACKAGES` to use another SDK or package folder; if `D:\Caches` exists, those are looked for there first.
 
 | To | Run |
 | --- | --- |

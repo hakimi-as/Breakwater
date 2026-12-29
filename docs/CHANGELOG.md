@@ -1,5 +1,13 @@
 # Changes
 
+## 11.1.0-rc.7
+
+- Rest the pointer on a playing song in the notch and it grows into live lyrics: five lines, the cover, the buttons and the position. It folds back when the pointer leaves.
+- Click a line to jump there. The wheel or the arrow keys look around in the song, and Return to live goes back. Click the cover for the full player.
+- Over apps the notch still steps aside for a pointer that passes or clicks. Only one that stays still for a third of a second opens the lyrics.
+- The very top edge still opens Home.
+- Clicking in the notch no longer keeps it from stepping aside afterwards.
+
 ## 11.1.0-rc.6
 
 - Weather, Prayer and Focus can stand on the dock. Drag a card from Home or the desktop onto it: the dock opens, makes room, and the card shrinks into a small live tile. Drag the tile out and it grows back.

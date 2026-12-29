@@ -39,14 +39,16 @@ sealed class NotchState
     double since = -1, left = -1, until; bool over;
     public void Hover(double now, bool on) { if (over == on) return; over = on; if (on) { since = now; left = -1; } else { since = -1; left = now; if (until > 0) until = Math.Max(until, now + 1.2); } }
     /// <summary>peek: hovering may open it. hold: something in it is being dragged, typed in or menu-picked from.</summary>
-    public bool Tick(double now, bool peek, bool hold, string front)
+    public bool Tick(double now, bool peek, bool hold, string front, double dwell = Dwell)
     {
-        if (over && !Open && peek && since >= 0 && now - since >= Dwell) { Peek = true; Go(front); return true; }
+        if (over && !Open && peek && since >= 0 && now - since >= dwell) { Peek = true; Go(front); return true; }
         if (hold || over) { if (until > 0 && until < now + .1) until = now + .1; return false; }
         if (Peek && left >= 0 && now - left >= Leave) { Peek = false; if (!Pinned) Generation++; return true; }
         if (until > 0 && now >= until) { until = 0; if (!Pinned && !Peek) Generation++; return true; }
         return false;
     }
+    /// <summary>Opened for a pointer that rests where the notch stepped aside. It closes by itself if the pointer turns out to be gone.</summary>
+    public bool Look(string page, double now) { if (Open) return false; Peek = true; left = over ? -1 : now; Go(page); return true; }
     public bool Moving => over && !Open || Peek && !over || until > 0;
     void Go(string page) { if (Page == page) return; Page = page; Generation++; }
     public void Click(string page, string? behind = null) { Pinned = true; Peek = false; until = 0; Behind = behind; Go(page); }
@@ -55,6 +57,23 @@ sealed class NotchState
     /// <summary>One level back: a page inside a page first, then the whole notch.</summary>
     public void Back() { if (Behind is { } b) { Behind = null; Go(b); } else Close(); }
     public void Close() { Pinned = Peek = false; until = 0; Behind = null; since = -1; Generation++; }
+}
+
+/// <summary>
+/// Tells a pointer that comes to rest on a place from one that passes, clicks what lies under it, or was parked there all along.
+/// After a click, and after it was used, the pointer has to leave and come back.
+/// </summary>
+sealed class Linger(double after, double slack)
+{
+    (double x, double y)? spot; double since = -1; bool spent;
+    public void Forget() { spot = null; since = -1; }
+    public void Spend() => spent = true;
+    public bool See(double now, double x, double y, bool inside, bool pressed)
+    {
+        if (!inside) { spot = (x, y); since = -1; spent = false; return false; }
+        if (pressed) spent = true; if (spot is not { } s) spot = (x, y); else if (Math.Max(Math.Abs(x - s.x), Math.Abs(y - s.y)) > slack) { spot = (x, y); since = now; }
+        return !spent && since >= 0 && now - since >= after;
+    }
 }
 
 /// <summary>Pausing the music while an app uses the microphone, for those who ask for it, and what may be resumed afterwards.</summary>

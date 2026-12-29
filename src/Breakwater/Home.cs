@@ -27,9 +27,9 @@ static class Runner
 
 static partial class Pages
 {
-    static readonly HashSet<string> eleven = ["turntable", "pair", "home", "boards", "widgets", "organize", "planner", "clocks", "photos", "audio", "commands", "alert", "studio", "dock", "capture", "shot", "drop", "game", "hud", "summary"];
+    static readonly HashSet<string> eleven = ["turntable", "sing", "pair", "home", "boards", "widgets", "organize", "planner", "clocks", "photos", "audio", "commands", "alert", "studio", "dock", "capture", "shot", "drop", "game", "hud", "summary"];
     static readonly Dictionary<string, Func<Notch, PageView>> twelve = new() { ["music"] = Player_, ["weather"] = Forecast, ["timer"] = Session_, ["more"] = Explore, ["bin"] = n => Stored(n, Bin(n), 0), ["clips"] = n => Stored(n, Clip(n), 1), ["prayer"] = n => { var v = Pray(n); ((StackPanel)v.View).Children.Insert(1, Gap(Two(n, 1), 12)); return v; } };
-    public static bool Eleven(string id) => eleven.Contains(id); public static string New(string id) => id == "spaces" || all.ContainsKey(id) ? id : "home"; public static bool Thin(string id) => id is "alert" or "hud"; public static double Across(string id) => id == "home" ? 626 : Thin(id) ? 482 : id == "music" ? 452 : 466;
+    public static bool Eleven(string id) => eleven.Contains(id); public static string New(string id) => id == "spaces" || all.ContainsKey(id) ? id : "home"; public static bool Thin(string id) => id is "alert" or "hud"; public static double Across(string id) => id == "home" ? 626 : Thin(id) ? 482 : id == "music" ? 452 : id == "sing" ? 512 : 466;
 
     // ------------------------------------------------------------ pieces
     static T Gap<T>(T e, double top) where T : FrameworkElement { e.Margin = new(e.Margin.Left, top, e.Margin.Right, e.Margin.Bottom); return e; }

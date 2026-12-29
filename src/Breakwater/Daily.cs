@@ -274,16 +274,18 @@ static class Lyrics
     /// <summary>Only what Spotify plays is ever looked up: a browser would send the names of videos.</summary>
     public static bool Asks(Track t) => Store.Now.NotchLyrics && t.AppId.Contains("spotify", StringComparison.OrdinalIgnoreCase);
     /// <summary>Asks once for a song that is not on this PC. "Not found" is believed for a day; without an answer it asks again after two minutes.</summary>
+    static string? asking; public static bool Looking(Track t) => asking != null && asking == FileOf(t);
     public static async void Look(Track t)
     {
-        if (!Asks(t)) return; var f = FileOf(t); var web = Web(f); long now = Environment.TickCount64; if (asked.TryGetValue(f, out var last) && now - last < 120_000) return; asked[f] = now;
+        if (!Asks(t)) return; var f = FileOf(t); var web = Web(f); long now = Environment.TickCount64; if (asked.TryGetValue(f, out var last) && now - last < 120_000) return; asked[f] = now; asking = f;
         try
         {
             if (File.Exists(f) || new FileInfo(web) is { Exists: true } had && (had.Length > 0 || DateTime.UtcNow - had.LastWriteTimeUtc < TimeSpan.FromDays(1))) return;
             await Task.Delay(500); if (Media.Now is not { } n || FileOf(n) != f || !Asks(n) || n.Length <= n.Start) { asked.Remove(f); return; }      // skipped past, or its length is not known yet
-            if (await Online.Song(n.Title, n.Artist, (n.Length - n.Start).TotalSeconds) is not { } lrc || !Store.Now.NotchLyrics) return; Directory.CreateDirectory(Path.GetDirectoryName(web)!); File.WriteAllText(web, lrc); kept = null; Changed?.Invoke();
+            if (await Online.Song(n.Title, n.Artist, (n.Length - n.Start).TotalSeconds) is not { } lrc || !Store.Now.NotchLyrics) return; Directory.CreateDirectory(Path.GetDirectoryName(web)!); File.WriteAllText(web, lrc); kept = null; asking = null; Changed?.Invoke();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error("lyrics", e); }
+        finally { if (asking == f) asking = null; }
     }
     /// <summary>Returns why it was not kept.</summary>
     public static string? Keep(Track t, string file) { try { if (new FileInfo(file).Length > 500_000) return "That file is too large for lyrics."; var s = File.ReadAllText(file); if (Parse(s).Length == 0) return "That file has no timed lines."; var f = FileOf(t); Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllText(f, s); kept = null; return null; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "That file could not be read."; } }

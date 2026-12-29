@@ -116,7 +116,7 @@ static class Activity
     }
     static void Music()
     {
-        bool had = Acts.Has("music"), focus = Acts.Has("focus"); if (Media.Now is { } t && (!Store.Now.MiniPlayer || Lyrics.Asks(t)) && App.Shell?.Detached != true) { if (!had) Acts.Put(new("music", Rank.Music, "music", Private: true)); } else Acts.Drop("music");
+        bool had = Acts.Has("music"), focus = Acts.Has("focus"); if (Media.Now is { } t && (!Store.Now.MiniPlayer || Store.Now.NotchLyrics) && App.Shell?.Detached != true) { if (!had) Acts.Put(new("music", Rank.Music, "music", Private: true)); } else Acts.Drop("music");
         if (Focus.On) { if (!focus) { Acts.Chosen = null; Acts.Put(new("focus", Rank.Focus, "timer")); } } else Acts.Drop("focus"); Changed?.Invoke();
     }
     static void Show(string icon, string text, double? value) { if (!Store.Now.NotchLevels || Clock < ours || Panel.Active is ControlPanel) return; Level = new(icon, text, "", value); Acts.Put(new("level", Rank.Level, "device", Clock + 1.6)); Changed?.Invoke(); }

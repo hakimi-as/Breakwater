@@ -79,7 +79,7 @@ sealed class Notch : IDisposable
         grip = Ui.Button(new Border { Width = 38.4, Height = 3.2, CornerRadius = new(1.6), Background = Ui.B("#ffffff3d") }, "Close the notch", () => Shut(), null, 6, new(12, 5, 12, 7)); grip.HorizontalAlignment = HorizontalAlignment.Center; Ui.SetHover(grip, Brushes.Transparent);
         KeyboardNavigation.SetDirectionalNavigation(tabs, KeyboardNavigationMode.Cycle); KeyboardNavigation.SetTabNavigation(tabs, KeyboardNavigationMode.Once); foreach (UIElement e in new UIElement[] { page, line, tabs, grip }) card.Children.Add(e);
         ink.Children.Add(fill); ink.Children.Add(wash); ink.Children.Add(light); root.Children.Add(ink); root.Children.Add(lip); root.Children.Add(cap); root.Children.Add(face); root.Children.Add(verse); root.Children.Add(card); air.Children.Add(past); air.Children.Add(ghost); foreach (var e in new UIElement[] { comes, leaves, gone, born }) ghost.Children.Add(e); root.Children.Add(air); root.Children.Add(cover); root.Children.Add(bubble); Win.Content = root;
-        Win.MouseEnter += (_, _) => { if (Sung && Leans) { if (!aside) { aside = true; Lay(); } return; } over = true; State.Hover(T, true); pulse.Start(); Lay(); }; Win.MouseLeave += (_, _) => { over = false; State.Hover(T, false); pulse.Start(); Lay(); }; Win.IsKeyboardFocusWithinChanged += (_, _) => Lay();
+        Win.MouseEnter += (_, _) => { if (Shows && Leans) { if (!aside) { aside = true; Lay(); } return; } over = true; State.Hover(T, true); pulse.Start(); Lay(); }; Win.MouseLeave += (_, _) => { over = false; State.Hover(T, false); pulse.Start(); Lay(); }; Win.IsKeyboardFocusWithinChanged += (_, _) => Lay();
         Win.PreviewMouseLeftButtonDown += (_, e) => { from = Inside(e.OriginalSource) ? null : e.GetPosition(root); dragged = false; }; Win.PreviewMouseMove += (_, e) => { if (from is { } f && e.LeftButton == MouseButtonState.Pressed && !dragged) Drag(e.GetPosition(root) - f); }; Win.PreviewMouseLeftButtonUp += (_, e) => { bool was = dragged; from = null; dragged = false; if (was) { e.Handled = true; cap.ReleaseMouseCapture(); } };
         card.MouseLeftButtonUp += (_, _) => { if (!State.Pinned && Open) Go(State.Page); }; Win.MouseWheel += (_, e) => { if (Environment.TickCount - lastWheel < 260) return; lastWheel = Environment.TickCount; e.Handled = true; Cycle(-Math.Sign(e.Delta)); };
         Win.Deactivated += (_, _) => { if (State.Pinned && !Busy) Shut(false); }; Win.PreviewKeyDown += Keys; Win.AllowDrop = true; Win.DragEnter += (_, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop) && !State.Pinned) { State.Show("bin", T, 6); Build(); Lay(); } }; Shelf.Accept(root);
@@ -101,7 +101,7 @@ sealed class Notch : IDisposable
     // ------------------------------------------------------------ what it shows
     NotchMode Mode => Store.Now.NotchMode;
     /// <summary>With the hybrid dock, while an app is open: a sliver at the edge that keeps title bars clear. News, the microphone, the pointer and the keyboard bring the notch back.</summary>
-    bool Slim => Leans && !State.Open && (!over || !Store.Now.NotchHover) && !Win.IsKeyboardFocusWithin && first?.Rank is null or Rank.Music or Rank.Focus && (aside || !Sung); bool over, slim, held, passed;
+    bool Slim => Leans && !State.Open && (!over || !Store.Now.NotchHover) && !Win.IsKeyboardFocusWithin && first?.Rank is null or Rank.Music or Rank.Focus && (aside || !Shows); bool over, slim, held, passed;
     /// <summary>The sliver lies over other apps' title bars, so clicks go through it; Shell watches for a pointer that rests there. Without opening on hover it has to take the click itself.</summary>
     bool Through => Slim && Store.Now.NotchHover && !held;
     /// <summary>The pointer is where the sliver is, or would be.</summary>
@@ -122,10 +122,12 @@ sealed class Notch : IDisposable
     void Press() { if (dragged) return; if (Sung && Home) { Go("music", "home", true); return; } Go(Front); }
 
     // ------------------------------------------------------------ live lyrics
-    readonly Verse verse = new(); readonly DispatcherTimer tune = new(DispatcherPriority.Render); Lyrics.Line[] lines = []; string song = ""; bool singing, aside; double stopped = -1, kept = -1, left = -1;
+    readonly Verse verse = new(); readonly DispatcherTimer tune = new(DispatcherPriority.Render); Lyrics.Line[] lines = []; string song = ""; bool singing, playing, aside; double stopped = -1, kept = -1, left = -1, began = -9;
     double Full => Math.Min(448, Screen.Bounds.W / K * .7);
     /// <summary>The cap is wide and holds a line of the song.</summary>
     bool Sung => singing && first?.Rank == Rank.Music && !State.Open;
+    /// <summary>With live lyrics on, a song that plays stays in sight over apps as well: its words, or else the small cap with cover and waves.</summary>
+    bool Shows => (singing || playing) && first?.Rank == Rank.Music && !State.Open;
     /// <summary>How much lower than one row the middle of the closed cap sits.</summary>
     double Mid => (Math.Clamp(h.X, 32, Math.Max(low, 32)) - 32) / 2;
     void Found() { Sing(); Refresh(); }
@@ -133,22 +135,24 @@ sealed class Notch : IDisposable
     void Sing()
     {
         tune.Stop(); if (disposed) return; var t = shown && Store.Now.NotchLyrics && !Scenes.Private ? Media.Now : null; if (t != null) Lyrics.Look(t); var l = t == null ? [] : Lyrics.For(t); var name = t == null ? "" : t.Title + "\n" + t.Artist;
-        if (name != song || l != lines) { if (name != song) { kept = singing && t != null ? T + .35 : -1; stopped = -1; } song = name; lines = l; verse.Fit(l, Full - 102); }
-        bool on = false; double wait = double.PositiveInfinity;
+        if (name != song || l != lines) { if (name != song) { kept = singing && t != null ? T + .35 : -1; stopped = -1; began = T; } song = name; lines = l; verse.Fit(l, Full - 102, t == null ? "" : t.Artist == "" ? t.Title : t.Title + "  ·  " + t.Artist); }
+        bool on = false, was = playing; double wait = double.PositiveInfinity;
+        if (t is { Playing: true }) { if (stopped >= 0) began = T; stopped = -1; playing = true; } else { if (stopped < 0) stopped = T; playing &= t != null && T - stopped < 2; if (playing) wait = stopped + 2 - T; }
         if (t != null && l.Length > 0)
         {
             double here = Lyrics.Here(t).TotalSeconds; if (t.Playing && verse.Line is >= 0 and var v && v < l.Length && here < l[v].At.TotalSeconds && here > l[v].At.TotalSeconds - .35) here = l[v].At.TotalSeconds;       // the player corrected itself a little: no line twice
             var cue = Lyrics.Play(l, here); on = cue.Open; int word = cue.Line >= 0 && l[cue.Line].Words is { } w ? Array.FindLastIndex(w, x => x.At.TotalSeconds <= here) : -1; double next = cue.Next; if (cue.Line >= 0 && l[cue.Line].Words is { } w2 && word + 1 < w2.Length) next = Math.Min(next, w2[word + 1].At.TotalSeconds);
             if (on) verse.Show(cue.Line, cue.Note, word, next - here < .45, t.Pale); verse.Hush(!t.Playing);
-            if (t.Playing) { stopped = -1; wait = next - here; } else { if (stopped < 0) stopped = T; double rest = stopped + 2 - T; if (rest <= 0) on = false; else if (on) wait = rest; }
+            if (t.Playing) wait = next - here; else on &= playing;
         }
+        if (!on && t is { Playing: true } && began + 5 - T is > 0 and var more) { on = true; verse.Show(Verse.Title, false, -1, false, default); verse.Hush(false); wait = Math.Min(wait, more); }       // who is playing, until the first words
         if (!on && kept > T) { on = true; verse.Show(-1, false, -1, true, default); wait = Math.Min(wait, kept - T); }       // the next song may sing too: no closing and opening again
-        if (wait < 3600) { tune.Interval = TimeSpan.FromSeconds(Math.Max(.01, wait)); tune.Start(); } if (on != singing) { singing = on; if (!on) aside = false; Lay(); }
+        if (wait < 3600) { tune.Interval = TimeSpan.FromSeconds(Math.Max(.01, wait)); tune.Start(); } if (on != singing || playing != was) { singing = on; if (!on && !playing) aside = false; Lay(); }
     }
     /// <summary>Over an app the lyrics step aside for the pointer, so what lies under them can be reached. True while it is close enough to watch closely.</summary>
     public bool Duck(Point32 p)
     {
-        if (!singing || !Leans || State.Open) { left = -1; return false; } double dx = Math.Abs(p.X - (Screen.Bounds.L + Screen.Bounds.R) / 2) / K - Full / 2, dy = (p.Y - Screen.Bounds.T) / K - verse.Tall, far = p.X < Screen.Bounds.L || p.X >= Screen.Bounds.R || p.Y < Screen.Bounds.T ? 999 : Math.Max(dx, dy); bool was = aside;
+        if (!singing && !playing || !Leans || State.Open) { left = -1; return false; } double dx = Math.Abs(p.X - (Screen.Bounds.L + Screen.Bounds.R) / 2) / K - (singing ? Full : 166) / 2, dy = (p.Y - Screen.Bounds.T) / K - (singing ? verse.Tall : 32), far = p.X < Screen.Bounds.L || p.X >= Screen.Bounds.R || p.Y < Screen.Bounds.T ? 999 : Math.Max(dx, dy); bool was = aside;
         if (far < 24) { aside = true; left = -1; } else if (aside) { if (left < 0) left = T; else if (T - left > .35) aside = false; } if (aside != was) Lay(); return far < 180 || aside;
     }
     public void Go(string id, string? behind = null, bool verses = false) { Pages.Verses = verses; if (Home) { id = Pages.New(id); if (id != "home") behind ??= "home"; } else if (Pages.Eleven(id)) id = Store.Now.NotchPages[0]; if (id == "spaces") { Shut(false); SpacesPanel.For(Screen).Launch(); return; } bool was = State.Pinned; if (!was) { before = Native.GetForegroundWindow(); Panel.CloseActive(false); } State.Click(id, behind); if (!was) { Native.SetForegroundWindow(Win.Handle()); Win.Activate(); } Build(); Lay(); if (Home) Win.Dispatcher.BeginInvoke(() => { if (view?.First is { } f) { f.Focus(); Keyboard.Focus(f); } else if (!was || !Win.IsKeyboardFocusWithin) page.MoveFocus(new(FocusNavigationDirection.First)); }, DispatcherPriority.Loaded); else if (!was) Win.Dispatcher.BeginInvoke(() => (tabs.Children.OfType<Button>().FirstOrDefault(b => (string)b.Tag == Pages.Tab(State.Page)) ?? tabs.Children.OfType<Button>().LastOrDefault())?.Focus(), DispatcherPriority.Loaded); }
@@ -278,7 +282,7 @@ sealed class Notch : IDisposable
     /// <summary>Off a screen that is given over to a full-screen app, and off all of them while the PC is locked.</summary>
     public void Settle()
     {
-        dead = Desktop.Fullscreen.Contains(Screen.Handle) || App.Locked; if (dead == !shown && !disposed) { if (slim != Slim) Lay(); return; } shown = !dead; if (dead) { State.Close(); open.Snap(0); fly.Snap(0); second.Snap(0); tune.Stop(); singing = aside = false; view?.Gone?.Invoke(); view = null; page.Child = null; built = ""; pulse.Stop(); beat.Stop(); Win.Hide(); glass.Show(false); return; }
+        dead = Desktop.Fullscreen.Contains(Screen.Handle) || App.Locked; if (dead == !shown && !disposed) { if (slim != Slim) Lay(); return; } shown = !dead; if (dead) { State.Close(); open.Snap(0); fly.Snap(0); second.Snap(0); tune.Stop(); singing = playing = aside = false; view?.Gone?.Invoke(); view = null; page.Child = null; built = ""; pulse.Stop(); beat.Stop(); Win.Hide(); glass.Show(false); return; }
         glass.Show(true); Win.Show(); Win.Place(at); Native.SetWindowPos(Win.Handle(), -1, 0, 0, 0, 0, Native.NoActivate | Native.NoMove | Native.NoSize); w.Snap(88); h.Snap(2); Heard();
     }
     /// <summary>The pointer rests on the edge where an invisible notch would be.</summary>

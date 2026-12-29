@@ -145,6 +145,8 @@ abstract class Panel(string title, Screen32 screen, double width, double radius,
     public static void RestyleAll() { foreach (var p in made.Values) p.Restyle(); }
     /// <summary>The press on the button that opened a panel already takes the panel out of front, which closes it. The click that follows must not open it again.</summary>
     public void Toggle() { if (Active == this) CloseActive(); else if (left != this || Environment.TickCount64 - leftAt > 400) Launch(); left = null; } static Panel? left; static long leftAt;
+    /// <summary>The press of this very click has just closed it.</summary>
+    protected bool JustLeft { get { bool was = left == this && Environment.TickCount64 - leftAt < 400; left = null; return was; } }
     public void Launch(bool focus = true, Panel? behind = null)
     {
         if (behind != null && Active == behind) behind.spot = Keyboard.FocusedElement is DependencyObject o ? AutomationProperties.GetName(o) : null; Behind = behind; Fresh(); Go(focus);

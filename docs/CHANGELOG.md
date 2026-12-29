@@ -1,5 +1,11 @@
 # Changes
 
+## 11.1.0-rc.10
+
+- Icons on a crowded dock no longer shrink below 40. The apps that do not fit stand in a folder before the bin, with small pictures of the first four and a light when one of them runs.
+- Rest on the folder, click it or press Up to see them. An app opened from it moves onto the dock and stays there until another one does. The app in front always has a place.
+- Moving a pin on the dock keeps the order of the ones in the folder.
+
 ## 11.1.0-rc.9
 
 - The wheel over the song in the notch, or over its cover and title in the open lyrics, changes the volume. Over the lyrics it still looks around in the song.

@@ -123,7 +123,7 @@ sealed class StartPanel : Panel
     /// <summary>Brings an app forward or starts it. Start stays, with the reason, when that fails.</summary>
     async void Run(Pin p)
     {
-        if (p.Target != Catalog.Bin && App.Shell!.DockOn(Screen)?.Tiles.FirstOrDefault(t => t.Pin.Target.Equals(p.Target, StringComparison.OrdinalIgnoreCase)) is { } t && (t.Windows.Length > 0 || p.Target == Catalog.Boat)) { CloseActive(false); App.Shell.DockOn(Screen)!.Click(t); return; }
+        if (p.Target != Catalog.Bin && App.Shell!.DockOn(Screen)?.All.FirstOrDefault(t => t.Pin.Target.Equals(p.Target, StringComparison.OrdinalIgnoreCase)) is { } t && (t.Windows.Length > 0 || p.Target == Catalog.Boat)) { CloseActive(false); App.Shell.DockOn(Screen)!.Click(t); return; }
         if (Catalog.Missing(p) || await Catalog.Launch(p.Target) is not { } why) { if (!Catalog.Missing(p)) { CloseActive(false); return; } why = "It is no longer where it was."; }
         if (Active != this) { App.Notice($"{p.Name} did not open. {why}"); return; }
         trouble = ($"{p.Name} did not open. {why}", () => Run(p), IsPinned(p) ? () => Repair(p) : null); Rebuild();

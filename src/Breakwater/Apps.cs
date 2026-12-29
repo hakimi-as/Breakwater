@@ -44,7 +44,7 @@ static class Catalog
     public static AppInfo? ByExe(string exe) => Apps.FirstOrDefault(a => exe.Equals(a.Exe, StringComparison.OrdinalIgnoreCase));
     public static AppInfo? Named(string name) => Apps.FirstOrDefault(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
-    public const string Start = "breakwater:start", Boat = "breakwater:", Bin = "shell:RecycleBinFolder", Settings = "shell:AppsFolder\\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel";
+    public const string Start = "breakwater:start", Boat = "breakwater:", Bin = "shell:RecycleBinFolder", More = "breakwater:more", Settings = "shell:AppsFolder\\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel";
     /// <summary>The reference row, limited to what is really installed.</summary>
     public static Pin[] Defaults()
     {

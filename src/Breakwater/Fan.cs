@@ -15,7 +15,7 @@ sealed class Fan : Panel
     static Fan Of(Screen32 s) => Get(s, x => new Fan(x));
     readonly GlassBody neck; readonly DispatcherTimer grace = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(160) };
     sealed class Shot { public AppWindow Win = null!; public Button Key = null!; public Border Frame = null!; public nint Thumb; public Point32 Size; }
-    readonly List<Shot> shots = []; int chosen; (double x, double top) anchor;
+    readonly List<Shot> shots = []; readonly List<Button> cells = []; string held = ""; int chosen; (double x, double top) anchor;
     public DockBar? Dock { get; private set; }
     public Tile? Tile { get; private set; }
     /// <summary>Opened by resting on an icon, so it leaves by itself.</summary>
@@ -30,11 +30,12 @@ sealed class Fan : Panel
     public static void Show(DockBar d, Tile t, bool keep)
     {
         var f = Of(d.Screen); if (Active == f && f.Tile == t) { if (keep && f.Hovering) f.Keep(); else if (keep) CloseActive(); return; }
+        if (keep && t.Folder && f.Tile == t && f.JustLeft) return;
         f.Dock = d; f.Tile = t; f.Hovering = !keep; var (x, top) = d.Anchor(t); f.anchor = (d.Bounds.L + x * d.Scale, d.Bounds.T + top * d.Scale); f.Launch(keep);
     }
     /// <summary>Every window, most recent first.</summary>
     public static void OpenSwitcher(DockBar d) { var f = Of(d.Screen); if (Active == f && f.Tile == null) { f.Mark(f.chosen + 1); return; } f.Dock = d; f.Tile = null; f.Hovering = false; f.anchor = ((d.Bounds.L + d.Bounds.R) / 2.0, d.Bounds.B - 110 * d.Scale); f.Launch(); f.Mark(1); }
-    void Keep() { Hovering = false; grace.Stop(); Native.SetForegroundWindow(Win.Handle()); Win.Focus(); Mark(chosen); }
+    void Keep() { Hovering = false; grace.Stop(); Native.SetForegroundWindow(Win.Handle()); Win.Focus(); if (cells.Count > 0) cells[0].Focus(); else Mark(chosen); }
     public void Linger(bool on) { if (!Hovering) return; if (on) grace.Stop(); else if (!grace.IsEnabled) grace.Start(); }
     /// <summary>The path from the icon to the previews counts as staying.</summary>
     bool OnTheWay()
@@ -48,12 +49,12 @@ sealed class Fan : Panel
     AppWindow[] List => Tile?.Windows ?? Desktop.Windows;
     protected override UIElement Build()
     {
-        Release(); var all = List; int n = Math.Min(all.Length, 15), cols = Math.Clamp(n, 1, n > 8 ? 5 : n > 3 ? 4 : 3); Width = n == 0 ? 270 : Math.Min(Math.Max(270, cols * 171 + 28), cols > 3 ? 760 : 540); var many = Native.Screens();
+        Release(); cells.Clear(); if (Tile is { Folder: true }) return Apps(); var all = List; int n = Math.Min(all.Length, 15), cols = Math.Clamp(n, 1, n > 8 ? 5 : n > 3 ? 4 : 3); Width = n == 0 ? 270 : Math.Min(Math.Max(270, cols * 171 + 28), cols > 3 ? 760 : 540); var many = Native.Screens();
         var body = new StackPanel { Children = { Ui.Title(Tile?.Pin.Name ?? "All windows", all.Length == 0 ? "Not running" : all.Length == 1 ? "1 window" : $"{all.Length} windows") } };
         ((FrameworkElement)body.Children[0]).Margin = new(4, 0, 4, 11);
         foreach (var win in all.Take(n))
         {
-            int j = shots.Count; var title = Scenes.Private ? $"{Catalog.PinOf(win)?.Name ?? "Window"} {j + 1}" : win.Title; var frame = new Border { Height = n > 8 ? 76 : 94, Background = Ui.B("#14141b99"), CornerRadius = new(10), Child = Ui.AppIcon(Tile?.Pin.Target ?? Dock!.Tiles.FirstOrDefault(t => t.Windows.Contains(win))?.Pin.Target ?? win.Exe ?? "", 36) };
+            int j = shots.Count; var title = Scenes.Private ? $"{Catalog.PinOf(win)?.Name ?? "Window"} {j + 1}" : win.Title; var frame = new Border { Height = n > 8 ? 76 : 94, Background = Ui.B("#14141b99"), CornerRadius = new(10), Child = Ui.AppIcon(Tile?.Pin.Target ?? Dock!.All.FirstOrDefault(t => t.Windows.Contains(win))?.Pin.Target ?? win.Exe ?? "", 36) };
             var where = many.Length > 1 ? $"Display {Array.FindIndex(many, m => m.Handle == win.Monitor) + 1}" : null; var note = string.Join(" · ", new[] { win.Minimized ? "Minimized" : null, where }.Where(s => s != null));
             var label = new StackPanel { Margin = new(4, 7, 4, 2), Children = { Ui.Text(title, 11.5) } }; if (many.Length > 1 || all.Any(a => a.Minimized)) label.Children.Add(Ui.Text(note, 10.5, 400, .7));
             var b = Ui.Button(new StackPanel { Children = { frame, label } }, title + (note == "" ? "" : ", " + note), () => Pick(j), "#ffffff0c", 14, new(5)); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.VerticalContentAlignment = VerticalAlignment.Top; b.RenderTransform = new TranslateTransform();
@@ -65,6 +66,21 @@ sealed class Fan : Panel
         if (all.Length > n) body.Children.Add(Ui.Note($"{all.Length - n} more windows are open."));
         if (Tile is { } tile) { Mixer(body, tile); Actions(body, tile, many); }
         return body;
+    }
+    /// <summary>The apps the dock has no room for.</summary>
+    string Held => string.Join("|", Dock!.Spare.Select(t => t.Pin.Target + t.Running));
+    UIElement Apps()
+    {
+        held = Held; var all = Dock!.Spare; int cols = Math.Clamp(all.Count, 1, 4); Width = cols * 84 + 28;
+        foreach (var t in all)
+        {
+            var icon = Ui.AppIcon(t.Pin.Target, 44); var name = Ui.Text(t.Pin.Name, 11.5, 500); name.TextTrimming = TextTrimming.CharacterEllipsis; name.TextWrapping = TextWrapping.NoWrap; name.HorizontalAlignment = HorizontalAlignment.Center;
+            var dot = new Border { Width = 3.2, Height = 3.2, CornerRadius = new(1.6), Margin = new(0, 2, 0, 2), Background = Comfort.HighContrast ? SystemColors.WindowTextBrush : Ui.B("#f2f5ffcc"), Opacity = t.Running ? 1 : 0 };
+            var b = Ui.Button(new StackPanel { Children = { icon, dot, name } }, t.Pin.Name + (t.Windows.Length > 1 ? $", {t.Windows.Length} windows" : t.Running ? ", running" : ""), () => { var d = Dock!; var p = icon.PointToScreen(new(22, 22)); CloseActive(false); d.Lift(t, p, 44); }, null, 14, new(5));
+            b.Height = 80; b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.RenderTransform = new TranslateTransform(); void More() => Show(Dock!, t, true);
+            b.MouseRightButtonUp += (_, e) => { e.Handled = true; More(); }; b.KeyDown += (_, e) => { if (e.Key == Key.Apps || (e.Key == Key.System ? e.SystemKey : e.Key) == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift) { e.Handled = true; More(); } }; cells.Add(b);
+        }
+        var grid = Ui.Grid(cols, 0, [.. cells]); KeyboardNavigation.SetDirectionalNavigation(grid, KeyboardNavigationMode.Contained); return new ScrollViewer { MaxHeight = 240, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = grid, Focusable = false };
     }
     void Mixer(StackPanel body, Tile t)
     {
@@ -88,12 +104,12 @@ sealed class Fan : Panel
         var g = Ui.Grid(Math.Min(4, keys.Count), 7, [.. keys]); g.Margin = new(-3.5, 6.5, -3.5, -3.5); body.Children.Add(g);
         async Task Start() { if (await Catalog.Launch(t.Pin.Target) is { } why) App.Notice($"{t.Pin.Name} did not open. {why}"); }
     }
-    protected override void FocusFirst() { Win.Focus(); if (shots.Count > 0) Mark(0); }
+    protected override void FocusFirst() { Win.Focus(); if (shots.Count > 0) Mark(0); else cells.FirstOrDefault()?.Focus(); }
     void Mark(int j) { if (shots.Count == 0) return; chosen = (j % shots.Count + shots.Count) % shots.Count; Paint(chosen); if (!Hovering) shots[chosen].Key.Focus(); }
     void Paint(int j) { chosen = j; for (int i = 0; i < shots.Count; i++) shots[i].Key.Background = Ui.B(i == j ? "#ffffff2b" : "#ffffff0c"); }
     void Pick(int j)
     {
-        if (j >= shots.Count) return; var w = shots[j].Win; var d = Dock; var t = Tile ?? d?.Tiles.FirstOrDefault(x => x.Windows.Contains(w)); CloseActive(false);
+        if (j >= shots.Count) return; var w = shots[j].Win; var d = Dock; var t = Tile ?? d?.All.FirstOrDefault(x => x.Windows.Contains(w)); CloseActive(false);
         if (t != null && d != null) d.Raise(t, w); else if (!Desktop.Activate(w)) App.Notice("Windows kept focus where it was.");
     }
     void Keys(object s, KeyEventArgs e)
@@ -106,7 +122,8 @@ sealed class Fan : Panel
     /// <summary>Windows came or went while it is open.</summary>
     public void Refresh()
     {
-        if (Tile != null && Dock != null && !Dock.Tiles.Contains(Tile)) { CloseActive(false); return; }
+        if (Tile != null && Dock != null && !Dock.All.Contains(Tile)) { CloseActive(false); return; }
+        if (Tile is { Folder: true }) { if (Held != held) Rebuild(); return; }
         var now = List; if (now.Length == shots.Count && now.Select(w => (w.Hwnd, w.Minimized)).ToHashSet().SetEquals(shots.Select(s => (s.Win.Hwnd, s.Win.Minimized)))) return;
         if (now.Length == 0) CloseActive(false); else { Rebuild(); if (chosen >= shots.Count) chosen = 0; }
     }
@@ -124,6 +141,7 @@ sealed class Fan : Panel
     protected override bool Extra(double dt, double now)
     {
         Register(); double t = Comfort.Still ? 9 : now - OpenedAt; bool more = Open && t < .36 + shots.Count * .026; double fade = M.Clamp(Shown.X * 1.6 - .2);
+        for (int j = 0; j < cells.Count; j++) { double p = Open ? M.Clamp((t - .09 - j / 4 * .015) / .12) : 1; cells[j].Opacity = p; ((TranslateTransform)cells[j].RenderTransform).Y = 5 * (1 - M.Ease(p)); }
         for (int j = 0; j < shots.Count; j++)
         {
             var s = shots[j]; double p = Open ? M.Clamp((t - .05 - j * .026) / .26) : 1; p = 1 - Math.Pow(1 - p, 3); s.Key.Opacity = p; ((TranslateTransform)s.Key.RenderTransform).Y = 18 * (1 - p); if (s.Thumb == 0 || s.Size.X == 0 || !s.Frame.IsVisible || s.Frame.ActualWidth < 10) continue;

@@ -20,9 +20,13 @@ sealed class Tile(Pin pin, bool pinned)
     public readonly SpriteVisual Icon = Compose.C.CreateSpriteVisual(), Dot = Compose.C.CreateSpriteVisual();
     public CompositionSurfaceBrush? Large, Rest; public double LargePx, RestPx; public bool Crisp;
     public Button Key = null!; public double X, S = 1; public bool Attention, Asks;
-    public bool Running => Windows.Length > 0 || Pin.Target == Catalog.Boat;
-    /// <summary>The Windows tile and the bin stand at the ends and are nobody's pins.</summary>
-    public bool Fixed => Pin.Target is Catalog.Start or Catalog.Bin;
+    public bool Running => Windows.Length > 0 || Pin.Target == Catalog.Boat || Lit;
+    /// <summary>The Windows tile and the bin stand at the ends and are nobody's pins. Nor is the folder.</summary>
+    public bool Fixed => Pin.Target is Catalog.Start or Catalog.Bin or Catalog.More;
+    /// <summary>Holds the apps the dock has no room for. Lit: one of them runs. On: it stands in the row.</summary>
+    public bool Folder => Pin.Target == Catalog.More; public bool Lit, On; public string Face = "";
+    /// <summary>The way out of the folder: from where, how large, and since when. -2 is with the next frame.</summary>
+    public Point From; public double FromSize, FlyAt = -1; public long Lifted = -9999;
 }
 
 /// <summary>
@@ -34,7 +38,7 @@ sealed partial class DockBar : IDisposable
     readonly Screen32 screen; readonly double k; readonly Overlay glassWin; readonly Window input; readonly Canvas keys = new() { Background = Brushes.Transparent };
     readonly ContainerVisual root = Compose.C.CreateContainerVisual(), row = Compose.C.CreateContainerVisual(), dots = Compose.C.CreateContainerVisual();
     readonly GlassBody bed, tag; readonly SpriteVisual split = Compose.C.CreateSpriteVisual(), split0 = Compose.C.CreateSpriteVisual(), tagText = Compose.C.CreateSpriteVisual(), meter = Compose.C.CreateSpriteVisual(), meterBack = Compose.C.CreateSpriteVisual();
-    readonly List<Tile> tiles = []; readonly DispatcherTimer dwell = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(320) }, leave = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(420) }, raise = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(550) };
+    readonly List<Tile> tiles = [], spare = []; string? guest; int most; readonly DispatcherTimer dwell = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(320) }, leave = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(420) }, raise = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(550) };
     readonly DispatcherTimer refine = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(160) }; readonly double h; double w, shade; double u, dh, gap; double px = -999, axis; bool inside, engaged; Spring spread = new(0), slide = new(1), extra = new(0), tagFade = new(0);
     /// <summary>The app in front has a wider light under it, which crosses the dock when another one takes over.</summary>
     readonly ShapeVisual lamp = Compose.C.CreateShapeVisual(); readonly CompositionRoundedRectangleGeometry[] lampShape = [Compose.C.CreateRoundedRectangleGeometry(), Compose.C.CreateRoundedRectangleGeometry(), Compose.C.CreateRoundedRectangleGeometry()]; static readonly double[] halo = [4, 2, 0]; static readonly System.Windows.Media.Animation.KeySpline glide = new(.22, .78, .2, 1);
@@ -78,7 +82,7 @@ sealed partial class DockBar : IDisposable
         input.MouseRightButtonUp += (_, e) => { if (!tucked && At(e.GetPosition(keys).X) is { } t) OpenFan(t, true); }; input.MouseWheel += OnWheel;
         input.DragOver += OnDragOver; input.DragLeave += (_, _) => { raise.Stop(); App.Shell?.Hint(false); Leave(); }; input.Drop += OnDrop;
         input.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { FocusLeave(); e.Handled = true; } };
-        dwell.Tick += (_, _) => { dwell.Stop(); if (inside && hot >= 0 && !dragging && held == null && tiles[hot].Windows.Length > 0 && Panel.Active is null or Fan { Hovering: true }) OpenFan(tiles[hot], false); };
+        dwell.Tick += (_, _) => { dwell.Stop(); if (inside && hot >= 0 && !dragging && held == null && (tiles[hot].Windows.Length > 0 || tiles[hot].Folder) && Panel.Active is null or Fan { Hovering: true }) OpenFan(tiles[hot], false); };
         leave.Tick += (_, _) => { if (Folds && !tucked && !Hidden && Over()) return; leave.Stop(); leave.Interval = TimeSpan.FromMilliseconds(420); Settle(); };
         refine.Tick += (_, _) => Refine(); raise.Tick += (_, _) => { raise.Stop(); if (hot >= 0 && tiles[hot].Windows.FirstOrDefault() is { } win) Desktop.Activate(win); };
         Space = new(input.Handle(), s, false); Restyle(); Refine(); Sync(); slide.Snap(1.25); Settle();
@@ -125,6 +129,7 @@ sealed partial class DockBar : IDisposable
     public void Restyle(Touch what = Touch.All)
     {
         var s = Store.Now;
+        if ((what & Touch.Size) != 0 && tiles.Count > 0 && Limit != most) { Sync(); }
         if ((what & Touch.Size) != 0) { u = Shrunk(Side(s, w, screen.Bounds.H / k, k, Math.Max(11, tiles.Count))); dh = BedOf(u); gap = s.Gap; if (tagKey != "") shown = null; }
         if ((what & (Touch.Size | Touch.Lens)) != 0) { refine.Stop(); refine.Start(); }
         if ((what & Touch.Glass) != 0) { bed.SetFinish(Shell.Glass, Shell.GlassFade); tag.SetFinish(Shell.Glass); }
@@ -147,27 +152,55 @@ sealed partial class DockBar : IDisposable
             if (Catalog.PinOf(g.First()) is { } p) want.Add((p, false, [.. g]));
         }
         want.Add((new("Recycle Bin", Catalog.Bin), true, []));
-        var old = tiles.ToList(); bool count = false; bool first = tiles.Count == 0; tiles.Clear();
+        most = Limit; int seen = want.Count;
+        if (want.Count > most)
+        {
+            var apps = want[1..^1]; int keep = most - 3, front = apps.FindIndex(a => a.Item3.Any(x => x.Hwnd == Desktop.LastApp)); if (front >= keep) guest = apps[front].Item1.Target;
+            var on = Pick(apps.Count, keep, apps.FindIndex(a => a.Item1.Target == guest)); var off = apps.Where((_, i) => !on.Contains(i)).ToArray(); int run = off.Count(a => a.Item3.Length > 0);
+            want = [want[0], .. on.Select(i => apps[i]), (new($"{off.Length} {Lang.S("more apps")}" + (run > 0 ? $"  ·  {run} {Lang.S("running")}" : ""), Catalog.More), true, []), want[^1], .. off]; seen = want.Count - off.Length;
+        }
+        var old = All.ToList(); bool count = false; bool first = tiles.Count == 0; double foldX = tiles.Find(t => t.Folder)?.X ?? 0; tiles.Clear(); spare.Clear(); int at = 0;
         foreach (var (p, pinned, mine) in want)
         {
             var t = old.FirstOrDefault(o => o.Pin.Target.Equals(p.Target, StringComparison.OrdinalIgnoreCase));
-            if (t == null) { t = Make(p, pinned); count = true; if (first) t.Grow.Snap(1); } else old.Remove(t);
-            t.Pin = p; t.Pinned = pinned; if (mine.Length > 0) t.Pending = -1; if (mine.Any(m => m.Hwnd == Desktop.Front)) t.Attention = false; t.Windows = mine; tiles.Add(t);
-            AutomationProperties.SetName(t.Key, p.Name + (mine.Length == 0 ? t.Running ? ", running" : "" : mine.Length == 1 ? ", running" : $", {mine.Length} windows"));
+            bool was = t != null; if (t == null) { t = Make(p, pinned); count = true; if (first) t.Grow.Snap(1); } else old.Remove(t);
+            t.Pin = p; t.Pinned = pinned; if (mine.Length > 0) t.Pending = -1; if (mine.Any(m => m.Hwnd == Desktop.Front)) t.Attention = false; t.Windows = mine; bool stands = at++ < seen; (stands ? tiles : spare).Add(t);
+            if (stands != t.On)
+            {
+                count = true; if (!stands) Take(t);
+                else
+                {
+                    Put(t); if (was && !Comfort.Still) { t.Grow.Snap(0); t.Grow.Target = 1; t.FlyAt = -2; if (Environment.TickCount64 - t.Lifted > 2500) (t.From, t.FromSize) = (new(foldX, h - Foot - u / 2), u * .35); }
+                }
+            }
+            AutomationProperties.SetName(t.Key, p.Name + (t.Folder ? "" : mine.Length == 0 ? t.Running ? ", running" : "" : mine.Length == 1 ? ", running" : $", {mine.Length} windows"));
         }
-        foreach (var t in old) { row.Children.Remove(t.Icon); dots.Children.Remove(t.Dot); keys.Children.Remove(t.Key); count = true; if (shown == t) shown = null; if (held == t) { held = null; dragging = false; } }
+        if (tiles.Find(t => t.Folder) is { } fold0) { fold0.Lit = spare.Any(t => t.Running); var face = string.Join("|", spare.Take(4).Select(t => t.Pin.Target)); if (face != fold0.Face) { fold0.Face = face; fold0.Large = null; count = true; } }
+        foreach (var t in old) { Take(t); count = true; if (shown == t) shown = null; if (held == t) { held = null; dragging = false; } }
         Follow(); if (count) Restyle(Touch.Size);
         dirty = true; Wake();
     }
+    void Put(Tile t) { t.On = true; row.Children.InsertAtTop(t.Icon); dots.Children.InsertAtTop(t.Dot); keys.Children.Add(t.Key); }
+    void Take(Tile t) { if (!t.On) return; t.On = false; row.Children.Remove(t.Icon); dots.Children.Remove(t.Dot); keys.Children.Remove(t.Key); }
+    /// <summary>The first ones that fit. One from further back that was in front has the last place, until another one is.</summary>
+    public static int[] Pick(int n, int keep, int guest) => guest < keep || guest >= n ? [.. Enumerable.Range(0, Math.Min(n, keep))] : [.. Enumerable.Range(0, keep - 1), guest];
+    /// <summary>The new order of what is seen, with every pin in the folder still behind the one it stood behind.</summary>
+    public static Pin[] Merge(Pin[] old, IEnumerable<Pin> seen, Func<Pin, bool> hidden)
+    {
+        var all = seen.ToList(); int Of(Pin p) => all.FindIndex(x => x.Target.Equals(p.Target, StringComparison.OrdinalIgnoreCase));
+        for (int i = 0; i < old.Length; i++) if (hidden(old[i])) { int j = i - 1; while (j >= 0 && Of(old[j]) < 0) j--; all.Insert(j < 0 ? 0 : Of(old[j]) + 1, old[i]); }
+        return [.. all];
+    }
+    /// <summary>What was chosen in the folder, and where it was, in pixels of the screen.</summary>
+    public void Lift(Tile t, Point p, double size) { (t.From, t.FromSize, t.Lifted) = (new((p.X - glassWin.Bounds.L) / k, (p.Y - glassWin.Bounds.T) / k), size, Environment.TickCount64); Click(t); }
     Tile Make(Pin p, bool pinned)
     {
         var t = new Tile(p, pinned); t.Icon.AnchorPoint = new(.5f, 0);
-        row.Children.InsertAtTop(t.Icon); dots.Children.InsertAtTop(t.Dot);
         Mark(t, false); t.Dot.Opacity = 0;
         if (p.Target == Catalog.Start) { t.Key = new Opener("", p.Name); t.Key.Click += (_, _) => Click(t); } else t.Key = Ui.Button("", p.Name, () => Click(t)); t.Key.IsHitTestVisible = false; t.Key.Tag = t;
         t.Key.GotKeyboardFocus += (_, _) => { focus = t; dirty = true; Wake(); }; t.Key.LostKeyboardFocus += (_, _) => { if (focus == t) focus = null; dirty = true; Wake(); };
         t.Key.KeyDown += (_, e) => { if (e.Key is Key.Apps or Key.Up || e.Key == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift) { OpenFan(t, true); e.Handled = true; } };
-        keys.Children.Add(t.Key); return t;
+        return t;
     }
     /// <summary>The light under a running app, wider and warm while it asks for something.</summary>
     void Mark(Tile t, bool asks)
@@ -177,15 +210,26 @@ sealed partial class DockBar : IDisposable
     /// <summary>Two copies of each icon: one at the largest size it reaches, one exactly at resting size so it sits on the pixel grid.</summary>
     async Task Draw(Tile t)
     {
-        double large = LargePx, rest = RestPx; var src = await Catalog.Icon(t.Pin.Target); if (disposed || large != LargePx || rest != RestPx || rest <= 0 || !tiles.Contains(t)) return;       // resized or unpinned meanwhile
+        double large = LargePx, rest = RestPx; var face = t.Face; var minis = t.Folder ? await Task.WhenAll(spare.Take(4).Select(s => Catalog.Icon(s.Pin.Target))) : []; var src = t.Folder ? null : await Catalog.Icon(t.Pin.Target); if (disposed || face != t.Face || large != LargePx || rest != RestPx || rest <= 0 || !tiles.Contains(t)) return;       // resized or unpinned meanwhile
         CompositionSurfaceBrush At(double px)
         {
             Tally.Hit("raster");
-            double pad = px * .1; FrameworkElement e = src != null ? Ui.Picture(src, px) : new Border { Width = px, Height = px, CornerRadius = new(px * .25), Background = Ui.B("#ffffff24"), Child = Ui.Icon("file", px * .55) };
+            double pad = px * .1; FrameworkElement e = t.Folder ? Folder(minis, px) : src != null ? Ui.Picture(src, px) : new Border { Width = px, Height = px, CornerRadius = new(px * .25), Background = Ui.B("#ffffff24"), Child = Ui.Icon("file", px * .55) };
             e.Effect = new DropShadowEffect { Direction = 270, ShadowDepth = px * .045, BlurRadius = px * .07, Opacity = .33, RenderingBias = RenderingBias.Quality };
             return Compose.Brush(Ui.Render(new Border { Padding = new(pad), Child = e }, 1, px + 2 * pad, px + 2 * pad));
         }
         t.Large = At(large); t.Rest = At(rest); (t.LargePx, t.RestPx) = (large, rest); t.Crisp = false; t.Icon.Brush = t.Large; dirty = true; Wake();
+    }
+
+    /// <summary>A small glass box with the first four of the apps in it.</summary>
+    static FrameworkElement Folder(BitmapSource?[] minis, double px)
+    {
+        double mini = px * .345, gap = px * .07; var g = new Canvas { Width = mini * 2 + gap, Height = mini * 2 + gap };
+        for (int i = 0; i < minis.Length; i++) { var p = Ui.Picture(minis[i], mini); Canvas.SetLeft(p, i % 2 * (mini + gap)); Canvas.SetTop(p, i / 2 * (mini + gap)); g.Children.Add(p); }
+        var round = new CornerRadius(px * .24); bool hc = Comfort.HighContrast;
+        return new Border { Width = px, Height = px, Padding = new(px * .02), Child = new Grid { Children = {
+            new Border { CornerRadius = round, Background = hc ? SystemColors.WindowBrush : Ui.B("#1922389e") },
+            new Border { CornerRadius = round, Background = hc ? null : new RadialGradientBrush(Finish.Css("#ffffff14"), Finish.Css("#ffffff00")) { Center = new(.85, .1), GradientOrigin = new(.85, .1), RadiusX = .8, RadiusY = .8 }, BorderThickness = new(Math.Max(1, px * .016)), BorderBrush = hc ? SystemColors.WindowTextBrush : new LinearGradientBrush(Finish.Css("#ffffff3d"), Finish.Css("#ffffff17"), 90) }, g } } };
     }
 
     // ------------------------------------------------------------ frame
@@ -202,7 +246,7 @@ sealed partial class DockBar : IDisposable
         if (!Hidden) glassWin.Show(true);
         move |= fold.Step(dt, still ? 200 : fold.Target > 0 ? 17 : 14, 1, .002); move |= near.Step(dt, still ? 200 : 20, 1, .005);
         move |= slide.Step(dt, still ? 200 : 19); move |= extra.Step(dt, still ? 200 : 17, 1, .05); move |= Shelve(dt);
-        foreach (var t in tiles) { move |= t.Grow.Step(dt, 20); move |= t.Shift.Step(dt, 26, 1, .05); move |= t.Press.Step(dt, 44, .9); if (t.Bounce >= 0) { if (now - t.Bounce > .485) t.Bounce = -1; else move = true; } if (t.Pending >= 0) { if (now - t.Pending > 8) t.Pending = -1; move = true; } }
+        foreach (var t in tiles) { if (t.FlyAt == -2) t.FlyAt = now; if (t.FlyAt >= 0) { if (now - t.FlyAt > .28) t.FlyAt = -1; else move = true; } move |= t.Grow.Step(dt, 20); move |= t.Shift.Step(dt, 26, 1, .05); move |= t.Press.Step(dt, 44, .9); if (t.Bounce >= 0) { if (now - t.Bounce > .485) t.Bounce = -1; else move = true; } if (t.Pending >= 0) { if (now - t.Pending > 8) t.Pending = -1; move = true; } }
         move |= lampOn.Step(dt, 28, 1, .004); if (lampGo) { if (lampAt < 0) lampAt = now; if (now - lampAt >= lampFor) { lampGo = false; lampFrom = 0; } move = true; }
         bool lens = goal && Math.Abs(Target() - axis) > .05;
         bool glow = s.AlbumColour && Media.Now?.Playing == true && !Focus.On && !Comfort.Saver; glowNow += ((glow ? 1 : 0) - glowNow) * (1 - Math.Exp(-dt * 8)); if (Math.Abs(glowNow - (glow ? 1 : 0)) < .003) glowNow = glow ? 1 : 0;
@@ -242,12 +286,14 @@ sealed partial class DockBar : IDisposable
             double foot = h - Foot - (sc[i] - 1) * u * .15 + drop, lift = 0, size = u * t.S * t.Press.X * M.Mix(1, .48, f);
             if (t.Bounce >= 0) { double q = (now - t.Bounce) / .485; lift = q < .4 ? 15 * Math.Sin(q / .4 * Math.PI / 2) : q < .76 ? 15 * Math.Cos((q - .4) / .36 * Math.PI / 2) : 2 * Math.Sin((q - .76) / .24 * Math.PI); }
             double ix = w / 2 + (cx + t.Shift.X - w / 2) * pull, iy = foot - size - lift + 15 * f;
+            if (t.FlyAt >= 0) { double q = M.Clamp((now - t.FlyAt) / .28), e = q >= 1 ? 1 : glide.GetSplineProgress(q); size = M.Mix(t.FromSize, u * sc[i], e); ix = M.Mix(t.From.X, ix, e); iy = M.Mix(t.From.Y - t.FromSize / 2, foot - size, e) - 12 * Math.Sin(q * Math.PI); }
             if (dragging && t == held) { ix = dragX; iy = Math.Min(iy, dragY - size / 2); }
-            bool crisp = f == 0 && spread.X == 0 && t.Press.Settled && t.Press.X == 1 && t.Grow.X == 1 && !dragging && t.Bounce < 0 && t.Shift.Settled && t.RestPx == Math.Round(u * k);
+            bool crisp = f == 0 && t.FlyAt < 0 && spread.X == 0 && t.Press.Settled && t.Press.X == 1 && t.Grow.X == 1 && !dragging && t.Bounce < 0 && t.Shift.Settled && t.RestPx == Math.Round(u * k);
             if (crisp != t.Crisp && t.Rest != null) { t.Crisp = crisp; t.Icon.Brush = crisp ? t.Rest : t.Large; }
             double pad = crisp ? Math.Round(u * k) * .1 : size * k * .1, side = (crisp ? Math.Ceiling(Math.Round(u * k) * 1.2) : size * k * 1.2);
             t.Icon.Size = new((float)side); var top = iy * k - pad; t.Icon.AnchorPoint = Vector2.Zero;
             t.Icon.Offset = crisp ? new((float)Math.Round(ix * k - side / 2), (float)Math.Round(top), 0) : new((float)(ix * k - side / 2), (float)top, 0);
+            if (t.Folder) { t.Attention = spare.Any(o => o.Attention); foreach (var o in spare) (o.X, o.S) = (cx, 1); }
             if (t.Asks != t.Attention) Mark(t, t.Attention); t.Dot.Offset = new((float)Math.Round(cx * k - t.Dot.Size.X / 2), (float)Math.Round((h - gap - 7.2 + drop) * k), 0);
             t.Dot.Opacity = !s.Indicators ? 0 : t.Pending >= 0 ? (float)(.35 + .35 * Math.Sin((now - t.Pending) * 6)) : t.Running || t.Attention ? 1 : 0;
             Canvas.SetLeft(t.Key, cx - u * t.S / 2); Canvas.SetTop(t.Key, foot - u * t.S); t.Key.Width = t.Key.Height = Math.Max(1, u * t.S);
@@ -358,7 +404,7 @@ sealed partial class DockBar : IDisposable
     void Drag(Point p)
     {
         dragX = p.X; dragY = p.Y; int from = tiles.IndexOf(held!), to = from;
-        for (int i = 1; i < tiles.Count - 1; i++) if (i != from && (i < from ? p.X < tiles[i].X : p.X > tiles[i].X)) { to = i < from ? Math.Min(to, i) : i; }
+        int last = tiles.Count - (tiles[^2].Folder ? 2 : 1); for (int i = 1; i < last; i++) if (i != from && (i < from ? p.X < tiles[i].X : p.X > tiles[i].X)) { to = i < from ? Math.Min(to, i) : i; }
         if (to != from && p.Y > h - gap - dh - u) { var t = held!; tiles.RemoveAt(from); tiles.Insert(to, t); int dir = to > from ? 1 : -1; for (int i = Math.Min(from, to); i <= Math.Max(from, to); i++) if (tiles[i] != t) tiles[i].Shift.X += dir * u * Lens.Pitch; }
         Hud(held!, p.Y < h - gap - dh - 1.6 * u && held!.Pinned ? "Unpin " + held.Pin.Name : held!.Pin.Name, -1);
     }
@@ -369,7 +415,7 @@ sealed partial class DockBar : IDisposable
         if (was)
         {
             t.Shift.X = dragX - t.X; bool away = dragY < h - gap - dh - 1.6 * u;
-            if (commit) { var pins = tiles.Where(x => x.Pinned && !x.Fixed && !(away && x == t) || x == t && !away).Select(x => x.Pin).ToArray(); Store.Set(s => s with { Pins = pins }); }   // dragging a running app into the row pins it; nothing is ever uninstalled
+            if (commit) { var pins = Merge(Store.Now.Pins ?? Catalog.Defaults(), tiles.Where(x => x.Pinned && !x.Fixed && !(away && x == t) || x == t && !away).Select(x => x.Pin), p => spare.Any(x => x.Pin.Target.Equals(p.Target, StringComparison.OrdinalIgnoreCase))); Store.Set(s => s with { Pins = pins }); }   // dragging a running app into the row pins it; nothing is ever uninstalled
             Sync();
         }
         Wake();
@@ -389,6 +435,7 @@ sealed partial class DockBar : IDisposable
     // ------------------------------------------------------------ what a click means
     public async void Click(Tile t)
     {
+        if (t.Folder) { OpenFan(t, true); return; }
         var front = Desktop.LastApp; bool another = Keyboard.Modifiers == ModifierKeys.Shift; if (Panel.Active is Fan) Panel.CloseActive();
         if (t.Pin.Target == Catalog.Start) { StartPanel.For(screen).Toggle(); return; }
         if (t.Pin.Target == Catalog.Boat) { Bounce(t); SettingsWindow.Open(); return; }
@@ -410,7 +457,7 @@ sealed partial class DockBar : IDisposable
     public Point32 ToScreen(Tile t) => new((int)(glassWin.Bounds.L + t.X * k), (int)(glassWin.Bounds.T + (h - Foot - u / 2) * k));
     public void Bounce(Tile t) { if (!Store.Now.Bounce || Comfort.Still) return; Frame.Run(Go); Wake(); bool Go(double d, double now) { t.Bounce = now; return false; } }
     public Tile? Find(string target) => tiles.FirstOrDefault(t => t.Pin.Target == target);
-    public IReadOnlyList<Tile> Tiles => tiles;
+    public IReadOnlyList<Tile> Tiles => tiles; public IReadOnlyList<Tile> Spare => spare; public IEnumerable<Tile> All => tiles.Concat(spare);
     void OpenFan(Tile t, bool keep) { if (t.Pin.Target == Catalog.Start) { if (keep) OptionsPanel.For(screen).Toggle(); return; } if (t.Pin.Target == Catalog.Bin) { if (keep) _ = Catalog.Launch(Catalog.Bin); return; } dwell.Stop(); Fan.Show(this, t, keep); }
     public void TakeFocus() { Tuck(false); Native.SetForegroundWindow(input.Handle()); tiles.FirstOrDefault()?.Key.Focus(); Keyboard.Focus(tiles.FirstOrDefault()?.Key); }
     void FocusLeave() { focus = null; Keyboard.ClearFocus(); if (Desktop.LastApp != 0) Native.SetForegroundWindow(Desktop.LastApp); dirty = true; Wake(); }

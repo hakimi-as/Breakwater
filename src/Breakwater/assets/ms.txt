@@ -520,3 +520,5 @@ Sends the song title, artist and length from Spotify to LRCLIB. The lyrics are k
 No lyrics for this song. Live lyrics finds them for Spotify: it sends the song title, artist and length to LRCLIB, and keeps the lyrics on this PC. A timed .lrc file of your own works too. = Tiada lirik untuk lagu ini. Lirik langsung mencarinya untuk Spotify: tajuk, artis dan tempoh lagu dihantar ke LRCLIB, dan lirik disimpan pada PC ini. Fail .lrc anda sendiri juga boleh digunakan.
 No synced lyrics were found for this song. A timed .lrc file of your own works too. = Tiada lirik berserta masa ditemui untuk lagu ini. Fail .lrc anda sendiri juga boleh digunakan.
 Live lyrics looks up songs from Spotify only. A timed .lrc file of your own works too. = Lirik langsung hanya mencari lagu dari Spotify. Fail .lrc anda sendiri juga boleh digunakan.
+more apps = apl lagi
+running = berjalan

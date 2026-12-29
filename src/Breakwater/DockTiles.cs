@@ -89,7 +89,11 @@ sealed partial class DockBar
     /// <summary>The player is wanted here, whether or not there is room for it.</summary>
     public bool Sings; public int Stands => slots.Count(s => s.Room.Target > 0);
     /// <summary>Icons and widgets shrink together until the shelf keeps 72 DIPs on both sides.</summary>
-    double Shrunk(double side) { var ids = slots.Where(s => s.Room.Target > 0).Select(s => s.Id).ToArray(); return ids.Length == 0 ? side : Math.Min(side, Math.Floor(Share(w, tiles.Count, ids, Sings) * k) / k); }
+    double Shrunk(double side) { var ids = Ids; return Math.Min(side, Math.Floor(Share(w, tiles.Count, ids, Sings && ids.Length > 0) * k) / k); }
+    int[] Ids => [.. slots.Where(s => s.Room.Target > 0).Select(s => s.Id)];
+    /// <summary>How many icons stand here before the rest goes into the folder. Someone who chose smaller ones gets more of them.</summary>
+    int Limit { get { var ids = Ids; return Most(w, Math.Min(40, Side(Store.Now, w, screen.Bounds.H / k, k, 11)), ids, Sings && ids.Length > 0); } }
+    public static int Most(double w, double least, int[] ids, bool sings) { double wide = ids.Sum(Compact.Wide) / Compact.Tall; return Math.Max(6, (int)Math.Floor(((w - 144 - (sings ? 255 : 0) - 8 * ids.Length - 10 * wide) / least - .88 - wide) / Lens.Pitch)); }
     /// <summary>Not below 40: from there on the player gives up its room first, and only then the icons go on.</summary>
     public static double Share(double w, int icons, int[] ids, bool sings)
     {

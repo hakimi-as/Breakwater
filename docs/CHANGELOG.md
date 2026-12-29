@@ -1,5 +1,10 @@
 # Changes
 
+## 11.1.0-rc.8
+
+- A song in the notch no longer collapses when the pointer comes near. It stays, and opens into live lyrics when the pointer rests on it or clicks it.
+- Hold Ctrl near it to make it step aside and reach the app underneath.
+
 ## 11.1.0-rc.7
 
 - Rest the pointer on a playing song in the notch and it grows into live lyrics: five lines, the cover, the buttons and the position. It folds back when the pointer leaves.

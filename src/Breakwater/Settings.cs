@@ -59,7 +59,7 @@ record Settings
     public int PairPercent { get; init; } = 50;
     public bool? PairOnHome { get; init; }
     // Keep a configured prayer zone or a customized Personal layout visible after the upgrade.
-    [JsonIgnore] public bool ShowPair => PairOnHome ?? (Zone == null && NotchSlots is [1, 2, ..] && !WidgetsOut.Any(w => w.Id == 2));
+    [JsonIgnore] public bool ShowPair => PairOnHome ?? (Zone == null && NotchSlots is [1, 2, ..] && !WidgetsOut.Any(w => w.Id == 2) && !WidgetsDocked.Contains(2));
     /// <summary>Two widgets for each of the six workspaces; -1 is an empty slot.</summary>
     public int[] NotchSlots { get; init; } = Boards.First;
     /// <summary>The workspace follows the app in front, by the program names in NotchFollows.</summary>
@@ -69,6 +69,10 @@ record Settings
     /// <summary>Dusk, Day, Rain or Night: the light on Breakwater's own surfaces.</summary>
     public int NotchSky { get; init; }
     public Float[] WidgetsOut { get; init; } = [];
+    /// <summary>The widgets that stand on the dock. Each one is in one place only.</summary>
+    public int[] WidgetsDocked { get; init; } = [];
+    /// <summary>One widget put somewhere: on the desktop, on the dock, or else back into the notch. Music stands on the dock as the player.</summary>
+    public Settings Put(int id, Float? desk = null, bool dock = false) => this with { WidgetsOut = [.. WidgetsOut.Where(w => w.Id != id), .. desk is { } f ? [f] : Array.Empty<Float>()], WidgetsDocked = Compact.Order.Where(i => i == id ? dock : WidgetsDocked.Contains(i)).ToArray(), MiniPlayer = MiniPlayer || dock && id == 0 };
     public int WidgetGlass { get; init; } = 1;
     public double WidgetBlur { get; init; } = 22;
     public double WidgetTint { get; init; } = 42;
@@ -158,7 +162,7 @@ record Settings
     Settings Ranged() => this with
     {
         Version = Current, NotchMode = Enum.IsDefined(NotchMode) ? NotchMode : NotchMode.Notch, NotchPages = Pages.Known(NotchPages), NotchWidgets = Pages.Pair(NotchWidgets), FocusMinutes = Math.Clamp(FocusMinutes, 1, 180), PairPercent = AppPair.Clean(PairPercent), NotchSpace = Math.Clamp(NotchSpace, 0, 5), NotchSlots = Boards.Clean(NotchSlots), NotchLook = Math.Clamp(NotchLook, 0, 4), NotchLyricsShift = Fix(NotchLyricsShift, -1.5, 1.5, 0), NotchSky = Math.Clamp(NotchSky, 0, 3), NotchFollows = NotchFollows ?? Boards.Follows(),
-        WidgetsOut = Boards.Clean(WidgetsOut), WidgetGlass = Math.Clamp(WidgetGlass, 0, 2), WidgetBlur = Fix(WidgetBlur, 0, 40, 22), WidgetTint = Fix(WidgetTint, 10, 95, 42), WidgetRound = Fix(WidgetRound, 15, 34, 25), WidgetClocks = [.. (WidgetClocks ?? []).Where(z => z != null && TimeZoneInfo.TryFindSystemTimeZoneById(z, out _)).Take(4)], Groups = Group.Clean(Groups), GameApps = [.. (GameApps ?? []).Where(g => !string.IsNullOrWhiteSpace(g)).Take(40)], StandbyAfter = Math.Clamp(StandbyAfter, 0, 240), Language = Language is "en" or "ms" ? Language : "auto",
+        WidgetsOut = Boards.Clean(WidgetsOut), WidgetsDocked = [.. Compact.Order.Where(i => WidgetsDocked?.Contains(i) == true && WidgetsOut?.Any(w => w?.Id == i) != true)], WidgetGlass = Math.Clamp(WidgetGlass, 0, 2), WidgetBlur = Fix(WidgetBlur, 0, 40, 22), WidgetTint = Fix(WidgetTint, 10, 95, 42), WidgetRound = Fix(WidgetRound, 15, 34, 25), WidgetClocks = [.. (WidgetClocks ?? []).Where(z => z != null && TimeZoneInfo.TryFindSystemTimeZoneById(z, out _)).Take(4)], Groups = Group.Clean(Groups), GameApps = [.. (GameApps ?? []).Where(g => !string.IsNullOrWhiteSpace(g)).Take(40)], StandbyAfter = Math.Clamp(StandbyAfter, 0, 240), Language = Language is "en" or "ms" ? Language : "auto",
         City = City is { Name: not null, Lat: >= -90 and <= 90, Lon: >= -180 and <= 180 } ? City : null, RailEdge = Known(RailEdge, Edge.Keep) is Edge.Float ? Edge.Keep : Known(RailEdge, Edge.Keep), DockEdge = Known(DockEdge, Edge.Float), DockRest = Known(DockRest, Edge.Float) is Edge.Auto ? Edge.Float : Known(DockRest, Edge.Float), Finish = Breakwater.Finish.Named(Finish).Name,
         Size = Fix(Size, .64, 1.36, 1), Magnification = Fix(Magnification, 0, 1, .69), Gap = Fix(Gap, 0, 24, 7), Corner = Fix(Corner, .1, .5, .32),
         Tint = Fix(Tint, 0, 2, 1), Clarity = Fix(Clarity, 0, 1.6, 1), Models = Models ?? [],

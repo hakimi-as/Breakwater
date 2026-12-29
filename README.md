@@ -41,8 +41,9 @@ A black shape in the middle of the top bar shows what is going on: music, a runn
 <img src="docs/pictures/notch-vinyl.png" width="400" alt="Now playing as a vinyl record"> <img src="docs/pictures/notch-studio.png" width="400" alt="Studio, with light, widget glass and notch shape">
 
 - **Desktop widgets.** Pull a tile out of the notch, or pick one of 15 under **Edit your layout**. They sit under your windows. Drag one back onto the notch to return it.
+- **Dock widgets.** Drag Weather, Prayer or Focus onto the dock and it becomes a small live tile. Music becomes the dock's player.
 - **Now playing** as a cover, a record, a cassette or lyrics.
-- **Live lyrics** in the closed notch while Spotify plays. Off by default: it sends the song title, artist and length to LRCLIB.
+- **Live lyrics** in the closed notch while Spotify plays, or the song's title and cover where there are none. Off by default: it sends the song title, artist and length to LRCLIB.
 - **Commands** such as `focus 25`, `volume 35` or `open Spotify`, here and in Search. None of them can switch off the PC.
 - **Capture** a region, a display, a window or a colour, draw on it and read its text. Breakwater leaves itself out of the picture.
 - **Game mode** clears one display and holds alerts until you finish. **Standby** is a full-screen clock.

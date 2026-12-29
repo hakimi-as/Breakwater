@@ -10,7 +10,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>11.1.0-rc.5</Version>
+    <Version>11.1.0-rc.6</Version>
     <Product>Breakwater</Product>
     <StartupObject>Breakwater.App</StartupObject>
     <ApplicationIcon>assets\boat.ico</ApplicationIcon>

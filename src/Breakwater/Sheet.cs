@@ -24,6 +24,10 @@ class Sheet : IDisposable
     public bool Visible => visible;
     /// <summary>How far it still has to travel, in pixels.</summary>
     protected double Travel => Math.Abs(x.X - x.Target) + Math.Abs(y.X - y.Target) + Math.Abs(w.X - w.Target);
+    /// <summary>Where it is at this moment, in pixels.</summary>
+    protected Rect Now => new(x.X, y.X, Math.Max(0, w.X), Math.Max(0, h.X));
+    /// <summary>Pace and damping of its place, and of its size.</summary>
+    protected virtual (double w, double z, double sw, double sz) Flow => (19, 1, 19, 1);
     public Rect32 Target => new((int)x.Target, (int)y.Target, (int)(x.Target + w.Target), (int)(y.Target + h.Target));
 
     public Sheet(string title, double scale, double radius, bool activates, Thickness pad)
@@ -75,9 +79,11 @@ class Sheet : IDisposable
         int pad = (int)(82 * K); Glass.Move(new(winAt.L - pad, winAt.T - pad, winAt.R + pad, winAt.B + pad));
     }
     /// <summary>Carries both windows together, for a drag.</summary>
-    public void Carry(double left, double top)
+    public void Carry(double left, double top) => Nudge(Math.Round(left) - x.X, Math.Round(top) - y.X);
+    /// <summary>The same by a distance, which leaves a change of size that is under way alone.</summary>
+    public void Nudge(double dx, double dy)
     {
-        double dx = Math.Round(left) - x.X, dy = Math.Round(top) - y.X; if (dx == 0 && dy == 0) return;
+        if (dx == 0 && dy == 0) return;
         x.X += dx; x.Target += dx; y.X += dy; y.Target += dy; winAt = new(winAt.L + (int)dx, winAt.T + (int)dy, winAt.R + (int)dx, winAt.B + (int)dy);
         var g = Glass.Bounds; Glass.Moved(new(g.L + (int)dx, g.T + (int)dy, g.R + (int)dx, g.B + (int)dy)); var d = Native.BeginDeferWindowPos(2); const uint f = Native.NoActivate | Native.NoZ | Native.NoSize;
         d = Native.DeferWindowPos(d, Glass.Hwnd, 0, Glass.Bounds.L, Glass.Bounds.T, 0, 0, f); d = Native.DeferWindowPos(d, Win.Handle(), 0, winAt.L, winAt.T, 0, 0, f); Native.EndDeferWindowPos(d);
@@ -94,7 +100,7 @@ class Sheet : IDisposable
     {
         if (disposed) return false; if (OpenedAt < 0) OpenedAt = now;
         bool still = Comfort.Still, more = Shown.Step(dt, still ? 80 : Open ? 19 : 32);
-        double pace = still ? 200 : 19; more |= x.Step(dt, pace, 1, .1) | y.Step(dt, pace, 1, .1) | w.Step(dt, pace, 1, .1) | h.Step(dt, pace, 1, .1);
+        var f = still ? (200, 1, 200, 1) : Flow; more |= x.Step(dt, f.w, f.z, .1) | y.Step(dt, f.w, f.z, .1) | w.Step(dt, f.sw, f.sz, .1) | h.Step(dt, f.sw, f.sz, .1);
         Paint(now); more |= Extra(dt, now);
         if (more) return true;
         if (!Open) { visible = false; Win.Hide(); Glass.Show(false); Hidden(); return false; }

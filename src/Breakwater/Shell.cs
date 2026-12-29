@@ -215,7 +215,7 @@ sealed class Shell : IDisposable
     {
         Tally.Hit("build"); building = true; look = Shape; var s = Store.Saved; var use = Native.Screens().Where(x => s.AllMonitors || x.Primary).ToArray(); feet.Clear();
         foreach (var x in use) rails.Add(new(x)); foreach (var x in use) docks.Add(new(x)); Strips();
-        toast = new(use[0]); player = new(docks[0]); foreach (var x in use) notches.Add(new(x, rails.First(r => r.Screen.Handle == x.Handle).Hwnd)); building = false;
+        toast = new(use[0]); player = new(docks[0]); docks[0].Carries = true; docks[0].Stock(true); foreach (var x in use) notches.Add(new(x, rails.First(r => r.Screen.Handle == x.Handle).Hwnd)); building = false;
     }
     void Clear()
     {
@@ -272,22 +272,24 @@ sealed class Shell : IDisposable
         if ((t & Touch.Glass) != 0) { GlassFade = glass == Glass.Name ? .07 : .52; glass = Glass.Name; foreach (var r in rails) r.Restyle(); Panel.RestyleAll(); toast?.Restyle(); foreach (var n in notches) n.Restyle(); player?.Restyle(); }
         if ((t & dock) != 0) foreach (var d in docks) d.Restyle(t);
         if ((t & Touch.Pins) != 0) foreach (var d in docks) d.Sync();
-        if ((t & (Touch.Player | Touch.Lens)) != 0) player?.Update();
+        if ((t & (Touch.Widget | Touch.Notch)) != 0) foreach (var d in docks) d.Stock(); if ((t & (Touch.Player | Touch.Lens)) != 0) player?.Update();
         if ((t & Touch.Lens) != 0) foreach (var r in rails) r.Restyle();
     }
     string glass = "";
+    /// <summary>The dock has another amount of room for the player.</summary>
+    public void Song() => player?.Update();
     public bool Detached => player?.Floating == true;
     public Notch NotchHere() { var s = ScreenHere(); return notches.FirstOrDefault(n => n.Screen.Handle == s.Handle) ?? notches[0]; }
     public Notch? NotchOn(Screen32 s) => notches.FirstOrDefault(n => n.Screen.Handle == s.Handle);
     /// <summary>Whether they may be seen, or what they may say, has changed.</summary>
-    public void Notches() { foreach (var n in notches) { n.Settle(); if (Scenes.Private) n.Shut(false); n.Restyle(); } if (Scenes.Private) Panel.CloseActive(false); player?.Update(); }
-    public void Refresh() { GlassFade = .52; foreach (var d in docks) { d.Restyle(); d.Sync(); } foreach (var r in rails) r.Restyle(); Panel.RestyleAll(); toast?.Restyle(); foreach (var n in notches) n.Restyle(); player?.Restyle(); OnMedia(); Tucks(); }
+    public void Notches() { foreach (var n in notches) { n.Settle(); if (Scenes.Private) n.Shut(false); n.Restyle(); } if (Scenes.Private) Panel.CloseActive(false); foreach (var d in docks) d.Stock(); player?.Update(); }
+    public void Refresh() { GlassFade = .52; foreach (var d in docks) { d.Restyle(); d.Sync(); d.Fill(); } foreach (var r in rails) r.Restyle(); Panel.RestyleAll(); toast?.Restyle(); foreach (var n in notches) n.Restyle(); player?.Restyle(); OnMedia(); Tucks(); }
     string song = ""; void OnMedia()
     {
         var t = Media.Now; if (t != null) foreach (var d in docks) { d.Bed.Album(t.Tone, t.Lit, t.Pale); }
         foreach (var d in docks) d.Wake(); player?.Update(); foreach (var r in rails) r.Update(); if (t is { Playing: true } && song != t.Title) { song = t.Title; Bridge.Event("playback.started"); }
     }
-    void OnFocus() { player?.Update(); foreach (var r in rails) r.Update(); foreach (var d in docks) d.Wake(); }
+    void OnFocus() { player?.Update(); foreach (var r in rails) r.Update(); foreach (var d in docks) { d.Wake(); if (!d.Tucked) d.Fill(); } }
     string? post; string town = ""; void OnBridge()
     {
         foreach (var r in rails) r.Update(); var g = Glass.Name; if (g != town) { town = g; GlassFade = 1.8; foreach (var d in docks) d.Restyle(); Panel.RestyleAll(); }

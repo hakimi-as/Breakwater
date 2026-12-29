@@ -1,5 +1,14 @@
 # Changes
 
+## 11.1.0-rc.6
+
+- Weather, Prayer and Focus can stand on the dock. Drag a card from Home or the desktop onto it: the dock opens, makes room, and the card shrinks into a small live tile. Drag the tile out and it grows back.
+- Click Weather or Prayer on the dock for its page, or Focus to start and pause. The right mouse button, or Shift F10, moves a widget without dragging.
+- With widgets on the dock, icons shrink a little so everything fits. Icons stay at a comfortable size, and the player gives up its room first.
+- The cover in the dock's player is a record that turns while the song plays.
+- The light behind the player's buttons sits exactly behind the icon, and the icon grows a little.
+- With live lyrics on, a song stays in sight in the notch, over apps too: its title when it starts, its lyrics if there are any, and otherwise the cover and waves. This works with every player; lyrics are still looked up for Spotify only.
+
 ## 11.1.0-rc.5
 
 - Resting the pointer at the top edge opens the notch again while lyrics show over an app. It used to waver and stay shut.

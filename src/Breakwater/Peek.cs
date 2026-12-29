@@ -72,13 +72,13 @@ static partial class Pages
         void Look() { back.Visibility = reel.Browsing ? Visibility.Visible : Visibility.Collapsed; seek.Opacity = reel.Browsing ? 0 : 1; seek.IsHitTestVisible = !reel.Browsing; } reel.Looked += Look; string shown = "", song = ""; ImageSource? pic = first.Art;
         void Tick()
         {
-            if (Media.Now is not { } t) return; if (song != t.Title + "\n" + t.Artist) { bool swap = song != ""; song = t.Title + "\n" + t.Artist; title.Text = t.Title; who.Text = t.Artist; if (swap) words.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(Comfort.Still ? 90 : 180)) { FillBehavior = FillBehavior.Stop }); }
-            if (pic != t.Art) { pic = t.Art; var c = Ui.Cover(t.Art, 44, 10); art.Background = c.Background; var note = c.Child; c.Child = null; art.Child = note; }
+            if (Media.Now is not { } t) return; if (song != t.Title + "\n" + t.Artist) { bool swap = song != ""; song = t.Title + "\n" + t.Artist; title.Text = t.Title; if (swap) words.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(Comfort.Still ? 90 : 180)) { FillBehavior = FillBehavior.Stop }); }
+            who.Text = Tiles.Loudness ?? t.Artist; if (pic != t.Art) { pic = t.Art; var c = Ui.Cover(t.Art, 44, 10); art.Background = c.Background; var note = c.Child; c.Child = null; art.Child = note; }
             var state = $"{t.Pale}{t.Playing}{t.CanPrevious}{t.CanNext}{t.CanToggle}"; if (state != shown) { shown = state; dot.Fill = new SolidColorBrush(t.Pale); int had = keys.Child is StackPanel o ? o.Children.Cast<UIElement>().ToList().FindIndex(x => x.IsKeyboardFocusWithin) : -1; var k = Tiles.Keys(t, 20, 36, 4); keys.Child = k; if (had >= 0) k.Dispatcher.BeginInvoke(() => k.Children[had].Focus()); }
             var l = Lyrics.For(t); bool some = l.Length > 0, looking = !some && Lyrics.Looking(t); reel.Visibility = some ? Visibility.Visible : Visibility.Collapsed; none.Visibility = some ? Visibility.Collapsed : Visibility.Visible; none.Text = Lang.S(looking ? "Looking for lyrics…" : "No synced lyrics"); if (some || looking) mid.MinHeight = Reel.Tall;       // once tall it stays, or the next song could shrink it away from under the pointer
              reel.Update(t, l); Look(); tick();
         }
-        var body = new StackPanel { Background = Brushes.Transparent, Children = { head, mid, foot } }; int turned = 0; body.PreviewMouseWheel += (_, e) => { e.Handled = true; turned += e.Delta; int by = turned / 120; turned %= 120; if (by != 0) reel.Browse(-by); };
+        var body = new StackPanel { Background = Brushes.Transparent, Children = { head, mid, foot } }; int turned = 0; body.PreviewMouseWheel += (_, e) => { e.Handled = true; if (e.GetPosition(mid).Y < 0 || reel.Visibility != Visibility.Visible) { Tiles.Louder(e.Delta / 120.0); Tick(); return; } turned += e.Delta; int by = turned / 120; turned %= 120; if (by != 0) reel.Browse(-by); };
         return new(body, Tick, Key, Holds: held, Art: art, First: Lyrics.For(first).Length > 0 ? reel : cover, Parts: [head, mid, foot]);
     }
 }

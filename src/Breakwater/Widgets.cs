@@ -46,7 +46,7 @@ sealed class Widget : Sheet
         double w = Wide(Id, At.Wide), h = Fill(all, w); bool was = mini != null; (mini, big, small, toned, q, full, high) = (null, null, false, false, 0, w, h); Radius = Round; if (was) Restyle(); var a = Screen.Work; double W = Math.Round(w * K), H = Math.Round(h * K); if (!Carried) Place(Math.Round(a.L + At.X * Math.Max(0, a.W - W)), Math.Round(a.T + At.Y * Math.Max(0, a.H - H)), W, H); tick();
     }
     static readonly HashSet<int> quiet = [2, 3, 6, 8, 9, 13]; string Key() => Tiles.Key(Id) + At.Wide + (quiet.Contains(Id) ? Tiles.Say(Id) : ""); public void Rebuild() { if (mini == null && held?.Invoke() != true) Build(); } public void Tick() { if (mini != null || held?.Invoke() == true) return; if (Key() != key) Build(); else tick?.Invoke(); }
-    void Act() { if (Id == 4) { Tiles.Toggle(); return; } if (Id == 9) { Standby.Show(Screen); return; } App.Shell?.NotchOn(Screen)?.Go(Tiles.Opens[Id]); }
+    void Act() { if (Id == 4) { Tiles.Press(); return; } if (Id == 9) { Standby.Show(Screen); return; } App.Shell?.NotchOn(Screen)?.Go(Tiles.Opens[Id]); }
     /// <summary>Under every app, or just above the desktop itself while Windows is showing that.</summary>
     public void Sink(bool raised) { const uint f = Native.NoActivate | Native.NoMove | Native.NoSize; Native.SetWindowPos(Glass.Hwnd, raised ? -1 : 1, 0, 0, 0, 0, f); Native.SetWindowPos(Win.Handle(), raised ? -1 : 1, 0, 0, 0, 0, f); if (!raised) Native.SetWindowPos(Glass.Hwnd, Win.Handle(), 0, 0, 0, 0, f); }
     public nint Hwnd => Win.Handle();

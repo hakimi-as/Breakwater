@@ -1,5 +1,11 @@
 # Changes
 
+## 11.1.0-rc.9
+
+- The wheel over the song in the notch, or over its cover and title in the open lyrics, changes the volume. Over the lyrics it still looks around in the song.
+- A double-click on the Focus timer, on the dock, on the desktop or on its page, adds five minutes.
+- With a song and a timer together the notch floats, and the very top edge did nothing. It opens Home again.
+
 ## 11.1.0-rc.8
 
 - A song in the notch no longer collapses when the pointer comes near. It stays, and opens into live lyrics when the pointer rests on it or clicks it.

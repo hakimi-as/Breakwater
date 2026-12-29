@@ -177,5 +177,13 @@ static class Tiles
         return (narrow && app.Name.Length > 9 ? Lang.S("Open player") : $"{Lang.S("Open")} {app.Name}", async () => { if (await Catalog.Launch(app.Target) is { } why) App.Notice($"{app.Name} did not open. {why}"); });
     }
     static readonly string[] Players = ["Spotify", "Apple Music", "YouTube Music", "TIDAL", "Deezer", "Media Player"];
+    static long pressed;
+    /// <summary>A press on the small timer starts and pauses it. Twice in a row adds five minutes.</summary>
+    public static void Press() { long now = Environment.TickCount64; bool twice = now - pressed < Native.GetDoubleClickTime(); pressed = twice ? 0 : now; if (twice) Focus.More(5); else Toggle(); }
+    static readonly Live loud = new(() => Audio.Output, (t, v) => Audio.SetVolume(false, t, v), App.Notice); static long scrolled = -9999;
+    /// <summary>The wheel over the song: as much as Windows' own volume keys for each step.</summary>
+    public static void Louder(double steps) { var r = Audio.Output; if (!r.Ok) return; if (r.Muted && steps > 0) _ = Audio.SetMute(false, r.Target, false); scrolled = Environment.TickCount64; loud.Set(M.Clamp(loud.Shown + steps * .02)); }
+    /// <summary>The volume, for a moment after the wheel changed it.</summary>
+    public static string? Loudness => Environment.TickCount64 - scrolled > 1200 ? null : Audio.Output.Muted ? Lang.S("Muted") : $"{Lang.S("Volume")} {loud.Shown * 100:0}%";
     public static void Toggle() { if (!Focus.On) Focus.Start(kind: Focus.Kind); else Focus.Pause(!Focus.Paused); }
 }

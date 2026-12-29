@@ -307,6 +307,11 @@ static class Focus
     public static void Start(int? minutes = null, int kind = 0) { Kind = kind; snooze = 0; Length = TimeSpan.FromMinutes(minutes ?? Minutes); On = true; Paused = false; end = Clock() + (long)Length.TotalMilliseconds; tick.Start(); Keep(); Bridge.Event("focus.started"); Changed?.Invoke(); }
     public static void Stop() { On = Paused = false; if (snooze == 0) tick.Stop(); Keep(); Changed?.Invoke(); }
     public static void Pause(bool on) { if (!On || on == Paused) return; if (on) left = Math.Max(0, end - Clock()); else end = Clock() + left; Paused = on; Keep(); Changed?.Invoke(); }
+    /// <summary>More time for this session, which then runs. Three hours at most.</summary>
+    public static void More(int minutes)
+    {
+        if (!On) Start(kind: Kind); var add = TimeSpan.FromMinutes(minutes); if (Length + add <= TimeSpan.FromMinutes(180)) { Length += add; if (Paused) left += (long)add.TotalMilliseconds; else end += (long)add.TotalMilliseconds; } if (Paused) Pause(false); else { Keep(); Changed?.Invoke(); }
+    }
     /// <summary>Another kind of session. A running one ends without counting as finished.</summary>
     public static void Choose(int kind) { if (On) Stop(); Kind = kind; Changed?.Invoke(); }
 

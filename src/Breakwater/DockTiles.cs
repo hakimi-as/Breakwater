@@ -112,7 +112,7 @@ sealed partial class DockBar
         s.Pad.MouseLeftButtonDown += (_, e) => e.Handled = true; s.Pad.MouseRightButtonUp += (_, e) => { e.Handled = true; Menu(); }; s.Pad.KeyDown += (_, e) => { if (e.Key == Key.Apps || (e.Key == Key.System ? e.SystemKey : e.Key) == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift) { e.Handled = true; Menu(); } };
         s.Pad.LostKeyboardFocus += (_, _) => Leave(); Widgets.Grab(s.Pad, () => Take(id), null, this); return s; void Menu() => PlacePanel.Show(screen, id, Rest(id) is { } r ? (r.X + r.Width / 2 - screen.Bounds.L) / k : w / 2, null);
     }
-    void Use(int id) { if (id == 4) Breakwater.Tiles.Toggle(); else App.Shell?.NotchOn(screen)?.Go(Breakwater.Tiles.Opens[id]); }
+    void Use(int id) { if (id == 4) Breakwater.Tiles.Press(); else App.Shell?.NotchOn(screen)?.Go(Breakwater.Tiles.Opens[id]); }
     /// <summary>New pictures, only for what says something else than before.</summary>
     public void Fill()
     {

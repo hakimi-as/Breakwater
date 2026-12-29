@@ -7,6 +7,7 @@ namespace Breakwater;
 record Finish(string Name, string Tint, string Surface, string Rim, string Shadow, double Blur)
 {
     public static readonly Finish[] All = [
+        new("Keel", "#111518", "#111518e8", "#dfe4e8", "#111518", 14),
         new("Silk", "#999ba01f", "#24242ab8", "#bbbbc5", "#37373e", 1.45), new("Crystal", "#bed9ff0c", "#29313c96", "#e2f6ff", "#59829a", .5),
         new("Obsidian", "#0a0b10a6", "#13141bd9", "#5a5c69", "#07080a", 7), new("Frost", "#d9e8ff42", "#4b5566bc", "#ffffff", "#8295aa", 13),
         new("Lagoon", "#05747c61", "#102c32c9", "#73e3de", "#00545d", 3), new("Cobalt", "#1943a25c", "#192740c6", "#69bcff", "#243396", 4),
@@ -34,14 +35,14 @@ enum Edge { Float, Maximized, Keep, Auto, Hybrid }
 
 record Settings
 {
-    public const int Current = 11;
+    public const int Current = 12;
     public int Version { get; init; } = Current;
-    public string Finish { get; init; } = "Silk";
+    public string Finish { get; init; } = "Keel";
     public bool AutoGlass { get; init; }
     public double Size { get; init; } = 1;
     public double Magnification { get; init; } = .69;
-    public double Gap { get; init; } = 7;
-    public double Corner { get; init; } = .32;
+    public double Gap { get; init; } = 10;
+    public double Corner { get; init; } = .28;
     public double Tint { get; init; } = 1;
     public double Clarity { get; init; } = 1;
     public bool Contour { get; init; } = true;
@@ -157,14 +158,16 @@ record Settings
     }
 
     /// <summary>Anything read from disk is brought into range, whatever wrote it.</summary>
-    public Settings Clean() => Moved().Ranged();
+    public Settings Clean() => Moved().Relit().Ranged();
+    /// <summary>Silk was what everyone began with. Whoever still had it gets the glass of version 12, once; it stays in the list.</summary>
+    Settings Relit() => Version is > 0 and < 12 && Finish == "Silk" ? this with { Finish = "Keel" } : this;
     static Edge Known(Edge e, Edge d) => Enum.IsDefined(e) ? e : d;
     Settings Ranged() => this with
     {
         Version = Current, NotchMode = Enum.IsDefined(NotchMode) ? NotchMode : NotchMode.Notch, NotchPages = Pages.Known(NotchPages), NotchWidgets = Pages.Pair(NotchWidgets), FocusMinutes = Math.Clamp(FocusMinutes, 1, 180), PairPercent = AppPair.Clean(PairPercent), NotchSpace = Math.Clamp(NotchSpace, 0, 5), NotchSlots = Boards.Clean(NotchSlots), NotchLook = Math.Clamp(NotchLook, 0, 4), NotchLyricsShift = Fix(NotchLyricsShift, -1.5, 1.5, 0), NotchSky = Math.Clamp(NotchSky, 0, 3), NotchFollows = NotchFollows ?? Boards.Follows(),
         WidgetsOut = Boards.Clean(WidgetsOut), WidgetsDocked = [.. Compact.Order.Where(i => WidgetsDocked?.Contains(i) == true && WidgetsOut?.Any(w => w?.Id == i) != true)], WidgetGlass = Math.Clamp(WidgetGlass, 0, 2), WidgetBlur = Fix(WidgetBlur, 0, 40, 22), WidgetTint = Fix(WidgetTint, 10, 95, 42), WidgetRound = Fix(WidgetRound, 15, 34, 25), WidgetClocks = [.. (WidgetClocks ?? []).Where(z => z != null && TimeZoneInfo.TryFindSystemTimeZoneById(z, out _)).Take(4)], Groups = Group.Clean(Groups), GameApps = [.. (GameApps ?? []).Where(g => !string.IsNullOrWhiteSpace(g)).Take(40)], StandbyAfter = Math.Clamp(StandbyAfter, 0, 240), Language = Language is "en" or "ms" ? Language : "auto",
         City = City is { Name: not null, Lat: >= -90 and <= 90, Lon: >= -180 and <= 180 } ? City : null, RailEdge = Known(RailEdge, Edge.Keep) is Edge.Float ? Edge.Keep : Known(RailEdge, Edge.Keep), DockEdge = Known(DockEdge, Edge.Float), DockRest = Known(DockRest, Edge.Float) is Edge.Auto ? Edge.Float : Known(DockRest, Edge.Float), Finish = Breakwater.Finish.Named(Finish).Name,
-        Size = Fix(Size, .64, 1.36, 1), Magnification = Fix(Magnification, 0, 1, .69), Gap = Fix(Gap, 0, 24, 7), Corner = Fix(Corner, .1, .5, .32),
+        Size = Fix(Size, .64, 1.36, 1), Magnification = Fix(Magnification, 0, 1, .69), Gap = Fix(Gap, 0, 24, 10), Corner = Fix(Corner, .1, .5, .28),
         Tint = Fix(Tint, 0, 2, 1), Clarity = Fix(Clarity, 0, 1.6, 1), Models = Models ?? [],
         Pins = Pins?.Where(p => p != null && !string.IsNullOrWhiteSpace(p.Name) && !string.IsNullOrWhiteSpace(p.Target)).DistinctBy(p => p.Target.ToLowerInvariant()).Take(40).ToArray(),
     };

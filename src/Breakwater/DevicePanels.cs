@@ -157,7 +157,7 @@ sealed class DevicesPanel : Panel
     void Actions(StackPanel body, AudioDevice d, string? model, string? media)
     {
         if (!d.Strong) return; var keys = new List<UIElement>();                                     // jacks and built-in speakers have no product to match
-        if (trial != null) { keys.Add(Ui.Button(Ui.Text("Keep for this device", 12, 600), "Keep for this device", async () => { try { var name = await Devices.Import(trial); trial = null; Devices.Bind(d, model!, name); Rebuild(); } catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { trouble = e.Message; Rebuild(); } }, "#087eff", 12, new(6, 9, 6, 9))); keys.Add(Ui.Pill("Discard", () => { trial = null; Rebuild(); })); }
+        if (trial != null) { keys.Add(Ui.Button(Ui.Text("Keep for this device", 12, 600), "Keep for this device", async () => { try { var name = await Devices.Import(trial); trial = null; Devices.Bind(d, model!, name); Rebuild(); } catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { trouble = e.Message; Rebuild(); } }, "#ffffff24", 12, new(6, 9, 6, 9))); keys.Add(Ui.Pill("Discard", () => { trial = null; Rebuild(); })); }
         else
         {
             keys.Add(Ui.Pill(model == null ? "Choose model" : "Change model", () => { choosing = true; Rebuild(); })); if (model != null) keys.Add(Ui.Pill(media == null ? "Add product clip" : "Replace clip", () => Browse(d, model))); if (media != null && stage.HasClip) keys.Add(Ui.Pill("Replay", stage.Replay)); if (Store.Saved.Models.ContainsKey(d.Key)) keys.Add(Ui.Pill("Forget match", () => { Devices.Forget(d.Key); Rebuild(); }));

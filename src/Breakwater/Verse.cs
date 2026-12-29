@@ -14,12 +14,12 @@ sealed class Verse : Grid
     /// <summary>The line on show, -1 for none, -2 when it was cleared.</summary>
     public int Line { get; private set; } = -2;
     /// <summary>One row for the whole song, or two if a line does not fit one even a little smaller: the height never changes between lines.</summary>
-    public double Tall { get; private set; } = 32;
-    static readonly Color bright = Finish.Css("#f7f8fc");
+    public double Tall { get; private set; } = 36;
+    static readonly Color bright = Finish.Css("#fff4dc");
     public Verse() { IsHitTestVisible = false; note.Opacity = 0; note.HorizontalAlignment = HorizontalAlignment.Center; note.VerticalAlignment = VerticalAlignment.Center; stage.Children.Add(note); Children.Add(stage); }
     static TextBlock Say(string s, double size = 14) { var t = Ui.Data(s, size, 600); t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; t.LineHeight = 20; t.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; t.HorizontalAlignment = HorizontalAlignment.Center; t.Foreground = new SolidColorBrush(bright); return t; }
     double Height_(TextBlock t) { t.Measure(new(Width, double.PositiveInfinity)); return t.DesiredSize.Height; }
-    public void Fit(Lyrics.Line[] l, double width, string name) { if (Line != Title || name != title) Clear(); (lines, title) = (l, name); Width = width; Tall = l.Any(x => Height_(Say(x.Text, 12.5)) > 30) ? 52 : 32; }
+    public void Fit(Lyrics.Line[] l, double width, string name) { if (Line != Title || name != title) Clear(); (lines, title) = (l, name); Width = width; Tall = l.Any(x => Height_(Say(x.Text, 12.5)) > 30) ? 52 : 36; }
     public void Clear() { if (now != null) stage.Children.Remove(now); now = null; glow = null; Line = -2; Note(false); }
     void Note(bool on) { if (on == noted) return; noted = on; To(note, OpacityProperty, on ? .42 : 0, 160); }
     /// <summary>Paused: dimmer.</summary>

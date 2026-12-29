@@ -41,34 +41,33 @@ sealed class GlassBody
     public readonly ContainerVisual Visual = C.CreateContainerVisual();
     readonly SpriteVisual shadow = C.CreateSpriteVisual(), back = C.CreateSpriteVisual(), roll = C.CreateSpriteVisual();
     readonly ShapeVisual art = C.CreateShapeVisual();
-    readonly CompositionPathGeometry outline = C.CreatePathGeometry(), ring = C.CreatePathGeometry(), wave = C.CreatePathGeometry(), crest = C.CreatePathGeometry();
-    readonly CompositionColorBrush tint = C.CreateColorBrush(), solid = C.CreateColorBrush();
-    readonly CompositionLinearGradientBrush rim = C.CreateLinearGradientBrush(), wash = C.CreateLinearGradientBrush(), lip = C.CreateLinearGradientBrush(), band = C.CreateLinearGradientBrush();
+    readonly CompositionPathGeometry core = C.CreatePathGeometry(), fold = C.CreatePathGeometry(), bevel = C.CreatePathGeometry(), outline = C.CreatePathGeometry(), ring = C.CreatePathGeometry(), wave = C.CreatePathGeometry(), crest = C.CreatePathGeometry();
+    readonly CompositionColorBrush tint = C.CreateColorBrush(), deep = C.CreateColorBrush(), turn = C.CreateColorBrush();
+    readonly CompositionLinearGradientBrush sheen = C.CreateLinearGradientBrush(), slope = C.CreateLinearGradientBrush(), facet = C.CreateLinearGradientBrush(), rim = C.CreateLinearGradientBrush(), wash = C.CreateLinearGradientBrush(), lip = C.CreateLinearGradientBrush(), band = C.CreateLinearGradientBrush();
     readonly CompositionRadialGradientBrush shine = C.CreateRadialGradientBrush(), inner = C.CreateRadialGradientBrush();
     readonly CompositionBrush live = Compose.LiveBackdrop(), live2 = Compose.LiveBackdrop();
-    readonly bool dock; readonly double k;
+    CompositionBrush? pane, edge; readonly bool dock; readonly double k; readonly int level; bool keel;
     readonly CompositionSpriteShape shineShape, waveShape, crestShape; readonly CompositionSpriteShape? bandShape;
     int shadowPad;
 
-    public GlassBody(bool dock, double scale, float radius)
+    /// <summary>level: how high it floats. 1 the dock, 2 panels, 3 tags and menus; 4 is a piece of the dock that carries words.</summary>
+    public GlassBody(bool dock, double scale, float radius, int level = 2)
     {
-        (this.dock, k) = (dock, scale);
+        (this.dock, k, this.level) = (dock, scale, dock && level == 2 ? 1 : level);
         foreach (var v in new Visual[] { back, roll, art }) v.RelativeSizeAdjustment = Vector2.One;
         // A clip whose path is still empty makes DWM itself fail (0x88982F04) and takes the desktop down with it. Every geometry starts with a real path.
-        foreach (var g in new[] { outline, ring, wave, crest }) g.Path = Shapes.Path(true, Shapes.RoundRect(0, 0, 1, 1, .1f));
+        foreach (var g in new[] { outline, ring, wave, crest, core, fold, bevel }) g.Path = Shapes.Path(true, Shapes.RoundRect(0, 0, 1, 1, .1f));
         back.Clip = C.CreateGeometricClip(outline); roll.Clip = C.CreateGeometricClip(ring);
-        Stops(rim, new(0, 0), new(.15f, 1), (0, "#ffffffba"), (.48, "#f1f9ff5e"), (1, "#e6e9ff2e"));
-        var sheen = C.CreateLinearGradientBrush();
-        if (dock) Stops(sheen, new(.2f, 0), new(.8f, 1), (0, "#ffffff16"), (.35, "#ffffff02"), (.54, "#0608120c"), (1, "#ffffff0e"));
-        else Stops(sheen, new(0, 0), new(1, 1), (0, "#ffffff11"), (.52, "#ffffff00"), (1, "#ffffff05"));
+        Light();
         CompositionSpriteShape Add(CompositionGeometry g, CompositionBrush? fill, CompositionBrush? stroke = null, double width = 1)
         {
             var s = C.CreateSpriteShape(g); s.FillBrush = fill; s.StrokeBrush = stroke; s.StrokeThickness = (float)width; art.Shapes.Add(s); return s;
         }
-        Add(outline, tint); Add(outline, sheen);
+        Add(outline, tint); Add(ring, slope); Add(core, deep); Add(outline, sheen);
         if (dock) { band.MappingMode = CompositionMappingMode.Absolute; Stops(band, new(0, 0), new(0, 1), foot); bandShape = Add(outline, band); }
         waveShape = Add(wave, wash);
         Add(outline, null, rim, Math.Max(1, Math.Floor(k)));                                     // one physical pixel catches the light
+        Add(fold, null, turn, px); Add(bevel, null, facet, 2 * px);
         crestShape = Add(crest, null, lip, k);
         shine.MappingMode = CompositionMappingMode.Absolute;
         foreach (var (at, _) in fall) shine.ColorStops.Add(C.CreateColorGradientStop(at, Ui("#e5f0ff00")));
@@ -79,6 +78,32 @@ sealed class GlassBody
     }
 
     public static Windows.UI.Color Ui(string css) { var c = Finish.Css(css); return Windows.UI.Color.FromArgb(c.A, c.R, c.G, c.B); }
+    float px => Math.Max(1, (float)Math.Floor(k));
+    /// <summary>What does not depend on the colour: how light lies on the pane and along its edge.</summary>
+    void Light()
+    {
+        string W(double a) => $"#ffffff{(int)Math.Round(255 * a):x2}"; string B(double a) => $"#000000{(int)Math.Round(255 * a):x2}";
+        if (!keel)
+        {
+            Stops(rim, new(0, 0), new(.15f, 1), (0, "#ffffffba"), (.48, "#f1f9ff5e"), (1, "#e6e9ff2e")); Stops(slope, new(0, 0), new(0, 1), (0, W(0)), (1, W(0))); Stops(facet, new(0, 0), new(0, 1), (0, W(0)), (1, W(0))); turn.Color = Ui(B(0));
+            if (dock) Stops(sheen, new(.2f, 0), new(.8f, 1), (0, "#ffffff16"), (.35, "#ffffff02"), (.54, "#0608120c"), (1, "#ffffff0e"));
+            else Stops(sheen, new(0, 0), new(1, 1), (0, "#ffffff11"), (.52, "#ffffff00"), (1, "#ffffff05")); return;
+        }
+        // A cut edge: polished outside, a dark return, then a bevel. The light stands above, to the left.
+        bool hc = Comfort.HighContrast; double m = level switch { 1 or 4 => 1, 2 => .76, _ => .68 }, up = level == 1 ? .07 : .03;
+        if (hc) Stops(rim, new(0, 0), new(1, 1), (0, "#ffffff"), (1, "#ffffff")); else Stops(rim, new(0, 0), new(1, 1), (0, W(.62 * m)), (.18, W(.36 * m)), (.48, W(.16 * m)), (.75, W(.1 * m)), (1, W(.26 * m)));
+        if (hc) m = up = 0; turn.Color = Ui(B(.42 * m)); Stops(facet, new(0, 0), new(0, 1), (0, W(.14 * m)), (.28, W(0)), (.78, B(.15 * m)), (1, W(.16 * m)));
+        Stops(slope, new(0, 0), new(0, 1), (0, W(.08 * m)), (.5, W(0)), (.5, B(0)), (1, B(.18 * m))); Stops(sheen, new(0, 0), new(.7f, 1), (0, W(up)), (.3, W(up * .3)), (.65, W(0)), (.65, B(0)), (1, B(hc ? 0 : .1)));
+    }
+    /// <summary>One material at every height. Text always has nine tenths of ink under it; behind the icons more of the desktop comes through.</summary>
+    void Keel(Settings s, double seconds)
+    {
+        bool hc = Comfort.HighContrast, opaque = Comfort.Opaque; Windows.UI.Color Ink(double a) => Windows.UI.Color.FromArgb((byte)Math.Round(255 * M.Clamp(a)), 0x11, 0x15, 0x18);
+        double all = level switch { 1 => M.Clamp(.6 * s.Tint, 0, .97), 3 => .93, _ => .91 }, rim0 = Math.Min(.58, all);
+        Fade(tint, hc ? Ui("#000000") : opaque ? Ui(dock ? "#101317" : "#191d21") : Ink(rim0), seconds); Fade(deep, Ink(opaque ? 0 : 1 - (1 - all) / (1 - rim0)), seconds);
+        pane ??= Compose.LiveBackdrop(level switch { 1 => .85f, 4 => .42f, 2 => .2f, _ => .16f }); edge ??= Compose.LiveBackdrop(.9f);
+        back.Brush = opaque ? null : pane; roll.Brush = opaque ? null : edge; back.Opacity = roll.Opacity = 1; back.IsVisible = roll.IsVisible = !opaque;
+    }
     static void Stops(CompositionLinearGradientBrush b, Vector2 from, Vector2 to, params (double at, string css)[] stops)
     {
         b.StartPoint = from; b.EndPoint = to; b.ColorStops.Clear();
@@ -94,18 +119,19 @@ sealed class GlassBody
 
     public void SetFinish(Finish f, double seconds = .52, float soft = 1)
     {
-        var s = Store.Now;
+        var s = Store.Now; bool cut = f.Name == "Keel"; if (cut || keel != cut) { bool other = keel != cut; keel = cut; Light(); if (other) { SetShadow(round); Again(); } } if (keel) { Keel(s, seconds); return; } deep.Color = Ui("#00000000");
+        if (level == 4) f = f with { Tint = f.Surface[..7] + "e8", Blur = 14 };
         var c = Ui(dock ? f.Tint : f.Surface);
         bool opaque = Comfort.Opaque;
         if (opaque) c = Comfort.HighContrast ? Windows.UI.Color.FromArgb(255, 0, 0, 0) : Ui(f.Surface[..7]);
-        else if (dock) c.A = (byte)Math.Min(255, c.A * s.Tint);
+        else if (dock && level != 4) c.A = (byte)Math.Min(255, c.A * s.Tint);
         Fade(tint, c, seconds);
         // The clear finishes let the sharp desktop through and keep the blur to the rim; the milky ones are blurred right across.
         back.Brush = opaque ? null : live;
         back.Opacity = (float)(dock ? Math.Min(1, f.Blur * s.Clarity / 7) : soft);
         roll.Brush = opaque || !dock || back.Opacity >= .95f ? null : live2;
         roll.Opacity = .85f; roll.IsVisible = roll.Brush != null; back.IsVisible = !opaque;
-        rim.ColorStops[0].Color = Comfort.HighContrast ? Ui("#ffffff") : dock ? Ui(f.Blur < 14 && Array.IndexOf(Finish.All, f) < 4 ? "#ffffff9b" : f.Rim + "9b") : Ui("#ffffff40");
+        rim.ColorStops[0].Color = Comfort.HighContrast ? Ui("#ffffff") : dock ? Ui(f.Blur < 14 && Array.IndexOf(Finish.All, f) < 5 ? "#ffffff9b" : f.Rim + "9b") : Ui("#ffffff40");
         rim.ColorStops[1].Color = Comfort.HighContrast ? Ui("#ffffff") : dock ? Ui("#f1f9ff4e") : Ui("#ffffff1e");
         rim.ColorStops[2].Color = Comfort.HighContrast ? Ui("#ffffff") : dock ? Ui("#e6e9ff22") : Ui("#ffffff14");
     }
@@ -113,12 +139,22 @@ sealed class GlassBody
     /// <summary>Outline in physical pixels, clockwise. inner: the same outline pulled in by the width of the rim roll, or null.</summary>
     public void SetPath(Vector2[] pts, Vector2[]? inner = null)
     {
+        last = [pts]; if (keel) { Cut(); return; }
         outline.Path = Shapes.Path(true, pts);
         if (inner != null && roll.IsVisible) ring.Path = Shapes.Path(true, pts, inner);
     }
 
+    Vector2[][]? last;
+    void Again() { if (last is { } p && !bare) { if (keel) Cut(); else SetPaths(p); } }
+    /// <summary>The pane and the three lines of its edge. The outline runs through the middle of the outermost pixel.</summary>
+    void Cut()
+    {
+        var p = last!; Vector2[][] In(float d) => [.. p.Select(f => Shapes.Inset(f, d * px))]; var c = In(level switch { 1 or 4 => 5, 2 => 4, _ => 3 });
+        outline.Path = Shapes.Path(true, p); core.Path = Shapes.Path(true, c); ring.Path = Shapes.Path(true, [.. p, .. c]); fold.Path = Shapes.Path(true, In(1)); bevel.Path = Shapes.Path(true, In(2.5f));
+    }
+    bool bare;
     /// <summary>Only the shadow, for a surface that WPF paints itself. Anything more would run a frame ahead of it.</summary>
-    public void Bare() { back.IsVisible = roll.IsVisible = art.IsVisible = false; back.Brush = roll.Brush = null; }
+    public void Bare() { bare = true; back.IsVisible = roll.IsVisible = art.IsVisible = false; back.Brush = roll.Brush = null; }
     ShapeVisual? plain; SpriteVisual? line;
     /// <summary>The resting notch, drawn here in full while its own window is out of the way of the pointer.</summary>
     public void Sliver(bool on, string css, double centre, double width, double bottom, double k)
@@ -135,12 +171,12 @@ sealed class GlassBody
         line.Size = new((float)width, (float)k); line.Offset = new((float)(centre - width / 2), (float)(bottom - 2 * k), 0);
     }
     /// <summary>Several pieces cut from one sheet.</summary>
-    public void SetPaths(Vector2[][] pieces) => outline.Path = Shapes.Path(true, pieces);
+    public void SetPaths(Vector2[][] pieces) { last = pieces; if (keel && !bare) Cut(); else outline.Path = Shapes.Path(true, pieces); }
 
     /// <summary>Shade along the foot of the dock, in pixels, so the lights there show over a bright wallpaper.</summary>
     public void Band(double top, double bottom)
     {
-        if (bandShape == null) return; band.StartPoint = new(0, (float)top); band.EndPoint = new(0, (float)bottom); bandShape.FillBrush = band; if (shaded == Comfort.HighContrast) { shaded = !Comfort.HighContrast; Stops(band, band.StartPoint, band.EndPoint, shaded ? foot : [(0, "#00000000"), (1, "#00000000")]); }
+        if (bandShape == null) return; band.StartPoint = new(0, (float)top); band.EndPoint = new(0, (float)bottom); bandShape.FillBrush = band; bool dim = !keel && !Comfort.HighContrast; if (shaded != dim) { shaded = dim; Stops(band, band.StartPoint, band.EndPoint, shaded ? foot : [(0, "#00000000"), (1, "#00000000")]); }
     }
     static readonly (double, string)[] foot = [(0, "#080d1900"), (.3, "#080d191a"), (.68, "#080d194a"), (1, "#080d196b")]; bool shaded = true, unlit = true;
     static readonly (float at, double part)[] fall = [(0, 1), (.22f, .86), (.52f, .42), (.8f, .12), (1, 0)];
@@ -173,7 +209,7 @@ sealed class GlassBody
     public void SetWave(Vector2[] body, Vector2[] line) { wave.Path = Shapes.Path(true, body); crest.Path = Shapes.Path(false, line); }
 
     // ---- contact shadow: computed once per radius, stretched as a nine-grid, hollow so the glass never darkens itself
-    (double dy, double blur, double alpha)[] Layers => dock ? [(5, 15, .333), (1, 3, .4)] : [(20, 58, .333), (4, 10, .2)];
+    (double dy, double blur, double alpha)[] Layers => keel ? level switch { 1 or 4 => [(7, 22, .36), (2, 4, .42)], 2 => [(14, 38, .42), (2, 6, .36)], _ => [(10, 28, .4), (2, 4, .38)] } : dock ? [(5, 15, .333), (1, 3, .4)] : [(20, 58, .333), (4, 10, .2)];
     readonly Dictionary<double, CompositionBrush> soft = []; float round; double worn = -1;
     public void SetShadow(float radius) { round = radius; soft.Clear(); worn = -1; Wear(double.MaxValue); }
     /// <summary>The corner and the fixed margin inside it. A surface too low for the full fall-off gets a smaller margin: the hole would otherwise be taller than the surface and show below it.</summary>

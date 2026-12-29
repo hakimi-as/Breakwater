@@ -103,8 +103,8 @@ static partial class SelfTest
             for (int i = 0; i < 9; i++) Store.Preview(s => s with { Magnification = .1 * i }); Store.Tell(); Store.Tell(); Is(told == 1 && kept == 0 && Store.Touched == Touch.None, "F02 many moves in one frame are drawn once");
             Store.Cancel(); told = 0; Store.Tell(); Is(told == 0 && !Store.Staged, "F04 a frame after Cancel brings nothing back");
             Store.Preview(_ => new()); Store.Cancel(); Is(Store.Now.Size == 1 && Settings.Same(Store.Now, Store.Read(path)!), "F04 Reset then Cancel leaves the file's own values");
-            Store.Preview(s => s with { Gap = 12 }); Store.Apply(); Is(kept == 1 && Store.Read(path)!.Gap == 12, "F04 Apply keeps"); Store.Undo(); Is(kept == 2 && Store.Read(path)!.Gap == 7, "F04 Undo goes back on disk as well"); Store.Apply(); Is(kept == 2, "F03 nothing new, nothing laid out");
-            Store.Preview(s => s with { Gap = 15 }); Store.Set(s => s with { Finish = "Rose" }); Is(Store.Now is { Gap: 15, Finish: "Rose" } && Store.Saved is { Gap: 7, Finish: "Rose" } && Store.Staged, "F05 a change from elsewhere does not drop the draft");
+            Store.Preview(s => s with { Gap = 12 }); Store.Apply(); Is(kept == 1 && Store.Read(path)!.Gap == 12, "F04 Apply keeps"); Store.Undo(); Is(kept == 2 && Store.Read(path)!.Gap == 10, "F04 Undo goes back on disk as well"); Store.Apply(); Is(kept == 2, "F03 nothing new, nothing laid out");
+            Store.Preview(s => s with { Gap = 15 }); Store.Set(s => s with { Finish = "Rose" }); Is(Store.Now is { Gap: 15, Finish: "Rose" } && Store.Saved is { Gap: 10, Finish: "Rose" } && Store.Staged, "F05 a change from elsewhere does not drop the draft");
             var before = File.ReadAllText(path); using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read)) { kept = 0; Is(!Store.Apply() && Store.Staged && kept == 0, "F05 a refused write leaves the draft open"); } Is(File.ReadAllText(path) == before && Store.Apply() && Store.Read(path)!.Gap == 15, "F05 and it can be applied again");
         }
         finally { Store.Changed -= T; Store.Committed -= K; }

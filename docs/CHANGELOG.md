@@ -1,5 +1,19 @@
 # Changes
 
+## 11.1.0-rc.11
+
+The first part of Keel, a new look for the whole of Breakwater.
+
+- Keel is a new glass: neutral and smoked, clear at a cut edge and deeper towards the middle, darker wherever there are words. It takes the place of Silk once; any other glass you chose stays, and Silk is still in the list.
+- The dock stands in two pieces: the apps on one, the live widgets and the player on a strip beside it. The icons are a little closer together.
+- One sign for a position everywhere: an amber line with an ivory mark. It stands under the app in front, under an open menu, on sliders and along the foot of the notch while a song plays.
+- An app you open presses down, jumps once and lands. The top edge of the dock rises gently under the pointer instead of swelling.
+- When Breakwater starts, the dock puts itself together once: glass, icons, strip, light. Not with reduced motion.
+- The top bar and the closed notch are 36 high, and one light follows the pointer along the bar.
+- Folded away, the dock is a dark handle with a silver line.
+- Buttons, switches and sliders are neutral and amber instead of blue.
+- With Keel the dock no longer takes the colour of the album. The other glasses still do.
+
 ## 11.1.0-rc.10
 
 - Icons on a crowded dock no longer shrink below 40. The apps that do not fit stand in a folder before the bin, with small pictures of the first four and a light when one of them runs.

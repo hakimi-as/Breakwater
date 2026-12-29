@@ -84,13 +84,13 @@ static class Scenes
     public static string Current { get; private set; } = "Personal";
     public static void Return(string name) { Current = name; Comfort.Read(); App.Shell?.Notches(); }
     public static readonly Scene[] All = [
-        new("Studio", "Code & research", "Silk", false, 0, ["code", "chrome", "windowsterminal", "powershell"], ["Silk glass", "Dock stops always hiding", "Volt may perch"]),
+        new("Studio", "Code & research", "Keel", false, 0, ["code", "chrome", "windowsterminal", "powershell"], ["Keel glass", "Dock stops always hiding", "Volt may perch"]),
         new("Cinema", "Low light", "Obsidian", true, 0, ["msedge", "spotify"], ["Obsidian glass", "Dock hides at the edge", "Volt stays out of the way"]),
         new("Gaming", "Quiet desktop", "Obsidian", true, 0, ["discord", "spotify"], ["Opaque, low-cost glass", "Dock hides at the edge", "No companion effects"]),
         new("Focus", "25 minutes", "Lagoon", null, 2, ["notepad", "code"], ["Lagoon glass", "25-minute timer", "Volt sleeps"]),
         new("After Hours", "Lanterns & music", "Ember", null, 2, ["spotify", "discord"], ["Ember glass", "Player on the dock", "Lantern light"]),
         new("Morning", "The 7 am Post", "Crystal", null, 1, ["explorer", "breakwater"], ["Crystal glass", "Daylight palette"]),
-        new("Presentation", "Hide distractions", "Silk", null, 0, ["powerpnt", "chrome"], ["Names, notes and clips are hidden", "Notices stay quiet", "Volt stays out of the way"])];
+        new("Presentation", "Hide distractions", "Keel", null, 0, ["powerpnt", "chrome"], ["Names, notes and clips are hidden", "Notices stay quiet", "Volt stays out of the way"])];
     public static bool Quiet => Game.On || Current is "Gaming" or "Cinema" or "Presentation";
     /// <summary>Someone else may be looking: no names, notes, clips or tasks.</summary>
     public static bool Private => Current == "Presentation" || App.Locked;

@@ -83,9 +83,9 @@ Seven scenes change the glass and how the dock behaves. Each lists what it will 
 
 ### Glass and settings
 
-<img src="docs/pictures/finish.jpg" width="420" alt="Eight glass finishes">
+<img src="docs/pictures/finish.jpg" width="420" alt="Glass finishes">
 
-Eight finishes. In Settings, every change shows at once but is kept only when you press Apply, and the last change can be undone.
+Nine finishes, with Keel, a neutral smoked glass, as the first. In Settings, every change shows at once but is kept only when you press Apply, and the last change can be undone.
 
 <img src="docs/pictures/settings.jpg" width="640" alt="Settings window on the Dock page">
 

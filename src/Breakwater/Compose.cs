@@ -102,6 +102,16 @@ static unsafe class Shapes
 
     public static bool Sound(Vector2[][] figures) => figures.Length > 0 && figures.All(f => f.Length > 2 && f.All(p => float.IsFinite(p.X) && float.IsFinite(p.Y)));
 
+    /// <summary>The same outline pulled inwards by d along its own normals, whichever way round it runs. Never by more than a low shape has.</summary>
+    public static Vector2[] Inset(Vector2[] p, float d)
+    {
+        int n = p.Length; float area = 0; for (int i = 0; i < n; i++) { var (a, b) = (p[i], p[(i + 1) % n]); area += a.X * b.Y - b.X * a.Y; }
+        d = Math.Min(d, .3f * Math.Min(p.Max(v => v.X) - p.Min(v => v.X), p.Max(v => v.Y) - p.Min(v => v.Y))) * (area < 0 ? -1 : 1); var r = new Vector2[n];
+        Vector2 Edge(int i, int by) { for (int j = i, s = 0; s < n; s++) { int to = ((j + by) % n + n) % n; var e = (p[to] - p[j]) * by; if (e.LengthSquared() > 1e-4f) return Vector2.Normalize(e); j = to; } return default; }
+        for (int i = 0; i < n; i++) { var (a, b) = (Edge(i, -1), Edge(i, 1)); var m = new Vector2(-a.Y - b.Y, a.X + b.X); float l = m.Length(); r[i] = l < .01f ? p[i] : p[i] + m / l * d / Math.Max(.5f, l / 2); }
+        return r;
+    }
+
     public static Vector2[] RoundRect(float x, float y, float w, float h, float r)
     {
         w = Math.Max(1, w); h = Math.Max(1, h);
@@ -195,11 +205,11 @@ static unsafe class Compose
     /// <summary>After sleep or a driver reset, forget the device so the next upload opens a new one.</summary>
     public static void DropDevice() { Tally.Hit("dropdevice"); graphics = null; }
 
-    static CompositionEffectFactory? saturate;
-    public static CompositionBrush LiveBackdrop()
+    static readonly Dictionary<float, CompositionEffectFactory> saturate = [];
+    public static CompositionBrush LiveBackdrop(float colour = 1.3f)
     {
-        saturate ??= C.CreateEffectFactory(Shapes.Saturate(1.3f, "b"));
-        var e = saturate.CreateBrush();
+        if (!saturate.TryGetValue(colour, out var f)) saturate[colour] = f = C.CreateEffectFactory(Shapes.Saturate(colour, "b"));
+        var e = f.CreateBrush();
         e.SetSourceParameter("b", C.CreateHostBackdropBrush());
         return e;
     }

@@ -66,7 +66,8 @@ static class Frame
 /// <summary>The magnifying row. Pure arithmetic on resting slots, ported from the reference; everything is in DIPs.</summary>
 static class Lens
 {
-    public const double Pitch = 1.30, Influence = 2.18;
+    /// <summary>In icon sides: between two icons, and from an end of the shelf to the first one.</summary>
+    public const double Air = 1 / 6.0, Pad = .25, Pitch = 1 + Air, Ends = 2 * Pad + Air, Influence = 2.18;
     public static double Weight(double i, double pivot)
     {
         double distance = Math.Abs(i - pivot);
@@ -76,15 +77,15 @@ static class Lens
     /// <summary>Lays the row out around pivot. x receives icon centres from the row's left edge, s the scales. A divider stands before index 1, after the Windows tile, and before index gap, the bin.</summary>
     public static double Arrange(double u, double pivot, double spread, double mag, int gap, ReadOnlySpan<double> grow, Span<double> x, Span<double> s)
     {
-        double total = u * .33;
+        double total = u * Pad;
         for (int i = 0; i < x.Length; i++)
         {
             s[i] = spread == 0 ? 1 : 1 + mag * Weight(i, pivot) * spread;
-            if (i == 1 || i == gap) total += u * .26;
+            if (i == 1 || i == gap) total += u * Air;
             x[i] = total + s[i] * u * grow[i] / 2;
-            total += u * (s[i] + .30) * grow[i];
+            total += u * (s[i] + Air) * grow[i];
         }
-        return total + u * .03;
+        return total + u * (Pad - Air);
     }
 
     /// <summary>Finds the pivot that keeps the point under the cursor where it is while the row widens.</summary>
@@ -122,8 +123,8 @@ static class Lumen
     public static double Grown(double height, double low, double high) => high - low < 1 ? 1 : M.Clamp((height - low) / (high - low));
     /// <summary>Seconds the active light takes over a distance in DIPs.</summary>
     public static double Travel(double distance) => M.Clamp(145 + Math.Abs(distance) * .28, 165, 270) / 1000;
-    static readonly (double at, double wide, double high)[] body = [(0, 14.4, 3.2), (.2, 20.8, 3.2), (.48, 25.6, 2.4), (.78, 17.6, 3.2), (1, 14.4, 3.2)];
-    /// <summary>Its size on the way: longest and thinnest near the middle.</summary>
+    static readonly (double at, double wide, double high)[] body = [(0, 24, 1.6), (.48, 32, 1.6), (1, 24, 1.6)];
+    /// <summary>Its size on the way: longest near the middle.</summary>
     public static (double wide, double high) Stretch(double t)
     {
         t = M.Clamp(t); int i = 1; while (i < body.Length - 1 && t > body[i].at) i++; var (a, b) = (body[i - 1], body[i]); double e = Ramp(t, a.at, b.at); return (M.Mix(a.wide, b.wide, e), M.Mix(a.high, b.high, e));

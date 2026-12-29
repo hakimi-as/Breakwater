@@ -51,9 +51,9 @@ static partial class SelfTest
     }
     static void Settings_()
     {
-        var s = Store.Parse("""{"Finish":"nonsense","Size":99,"Gap":-4,"Pins":[{"Name":"A","Target":"a"},{"Name":"A2","Target":"A"},{"Name":"","Target":"x"}],"Old":1}""")!; Is(s is { Finish: "Silk", Size: 1.36, Gap: 0, Version: 11, Pins.Length: 1 }, "settings from disk are brought into range");
+        var s = Store.Parse("""{"Finish":"nonsense","Size":99,"Gap":-4,"Pins":[{"Name":"A","Target":"a"},{"Name":"A2","Target":"A"},{"Name":"","Target":"x"}],"Old":1}""")!; Is(s is { Finish: "Keel", Size: 1.36, Gap: 0, Version: 12, Pins.Length: 1 }, "settings from disk are brought into range");
         var keep = Store.Folder; Store.Folder = Path.Combine(Path.GetTempPath(), "bw-test-" + Guid.NewGuid().ToString("N"));
-        try { Store.Load(); Store.Set(x => x with { Finish = "Rose" }); Store.Set(x => x with { Finish = "Ember" }); Store.Preview(x => x with { Gap = 20 }); Is(Store.Staged && Store.Saved.Gap == 7, "a preview is not saved"); Store.Cancel(); Is(Store.Now.Gap == 7 && Store.Now.Finish == "Ember", "Cancel returns the last kept values"); Store.Undo(); Is(Store.Now.Finish == "Rose", "Undo steps back once"); File.WriteAllText(Path.Combine(Store.Folder, "settings.json"), "{broken"); Store.Load(); Is(Store.Now.Finish == "Ember", "a damaged file falls back to the copy"); }
+        try { Store.Load(); Store.Set(x => x with { Finish = "Rose" }); Store.Set(x => x with { Finish = "Ember" }); Store.Preview(x => x with { Gap = 20 }); Is(Store.Staged && Store.Saved.Gap == 10, "a preview is not saved"); Store.Cancel(); Is(Store.Now.Gap == 10 && Store.Now.Finish == "Ember", "Cancel returns the last kept values"); Store.Undo(); Is(Store.Now.Finish == "Rose", "Undo steps back once"); File.WriteAllText(Path.Combine(Store.Folder, "settings.json"), "{broken"); Store.Load(); Is(Store.Now.Finish == "Ember", "a damaged file falls back to the copy"); }
         finally { Directory.Delete(Store.Folder, true); Store.Folder = keep; }
     }
     static void Devices_()

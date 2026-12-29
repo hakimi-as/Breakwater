@@ -14,10 +14,10 @@ namespace Breakwater;
 /// <summary>A Home card as small as the dock needs it. The dock paints it, and a widget in the hand turns into it.</summary>
 static class Compact
 {
-    public const double Tall = 63, Round = 15;
+    public const double Tall = 64, Round = 16;
     /// <summary>What can stand on the dock, in its order. Music does so as the player.</summary>
     public static readonly int[] Order = [1, 2, 4];
-    public static double Wide(int id) => id switch { 1 => 122, 2 => 132, 4 => 116, _ => 248 };
+    public static double Wide(int id) => id switch { 1 => 112, 2 => 116, 4 => 116, _ => DockBar.Song };
     public static bool Takes(int id) => Order.Contains(id) || id == 0 && Media.Now != null;
     static bool Soon => Prayer.Next(DateTimeOffset.Now) is { } p && p.At - DateTimeOffset.Now < TimeSpan.FromMinutes(5);
     static double Part => Focus.On ? M.Clamp(Focus.Left / Focus.Length) : 1;
@@ -44,23 +44,20 @@ static class Compact
     }
     static FrameworkElement Ring()
     {
-        bool rest = Focus.On && Focus.Paused; var ink = Comfort.HighContrast ? SystemColors.HighlightBrush : Ui.B(rest ? "#ffd394" : "#93e4d2"); const double c = 17, r = 15.8; double part = Part; Geometry g = new EllipseGeometry(new(c, c), r, r);
+        bool rest = Focus.On && Focus.Paused; var ink = Comfort.HighContrast ? SystemColors.HighlightBrush : Ui.B(rest ? "#caced3" : "#ffcb78"); const double c = 16, r = 14.8; double part = Part; Geometry g = new EllipseGeometry(new(c, c), r, r);
         if (part < .9999) { double a = part * Math.PI * 2; var s = new StreamGeometry(); using (var o = s.Open()) { o.BeginFigure(new(c, c - r), false, false); if (part > .001) o.ArcTo(new(c + r * Math.Sin(a), c - r * Math.Cos(a)), new(r, r), 0, part > .5, SweepDirection.Clockwise, true, false); } g = s; }
         var icon = Ui.Icon(Focus.On && !Focus.Paused ? "pause" : "play", 14, Comfort.HighContrast ? SystemColors.WindowTextBrush : null); icon.HorizontalAlignment = HorizontalAlignment.Center; icon.VerticalAlignment = VerticalAlignment.Center;
-        return new Grid { Width = 34, Height = 34, Children = { new Ellipse { Stroke = Ui.B("#ffffff26"), StrokeThickness = 2.4 }, new Path_ { Data = g, Stroke = ink, StrokeThickness = 2.4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round }, icon } };
+        return new Grid { Width = 32, Height = 32, Children = { new Ellipse { Stroke = Ui.B("#ffffff2e"), StrokeThickness = 1.8 }, new Path_ { Data = g, Stroke = ink, StrokeThickness = 2.2, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round }, icon } };
     }
     /// <summary>The middle of its ground, for the glass of a widget that turns into it.</summary>
-    public static string Tone(int id) => id switch { 1 => "#263557e0", 2 => "#3d2e3de0", _ => "#1a353ae0" };
+    public static string Tone(int id) => id switch { _ => "#111518e8" };
     /// <summary>Two layers, so a widget can fade them apart: the ground, which stretches, and what is on it, at its own size.</summary>
     public static Grid Face(int id, double f)
     {
         bool hc = Comfort.HighContrast; if (id == 0 && Media.Now is { } t) { var song = Player.Face(t, 248, Tall * f, false); song.HorizontalAlignment = HorizontalAlignment.Center; return new Grid { Children = { new Border(), song } }; }
-        var (a, b) = id switch { 1 => ("#17213be0", "#354970e0"), 2 => ("#282032e0", "#523b48e0"), _ => ("#102429e0", "#224548e0") }; var round = new CornerRadius(Round * f);
-        var ground = new Grid { Children = { new Border { CornerRadius = round, Background = hc ? SystemColors.WindowBrush : new LinearGradientBrush(Finish.Css(a), Finish.Css(b), new Point(0, 1), new Point(1, 0)) } } };
-        if (id == 2 && !hc) ground.Children.Add(new Border { CornerRadius = round, Background = new RadialGradientBrush(Finish.Css("#ffad7624"), Finish.Css("#ffad7600")) { Center = new(.92, 1), GradientOrigin = new(.92, 1), RadiusX = .7, RadiusY = 1 } });
-        ground.Children.Add(new Border { CornerRadius = round, BorderThickness = new(hc ? 1 : .8), BorderBrush = hc ? SystemColors.WindowTextBrush : id == 2 && Soon ? Ui.B("#ffd69b66") : new LinearGradientBrush(Finish.Css("#ffffff29"), Finish.Css("#ffffff1f"), 90) });
-        var (big, small) = Say(id); FrameworkElement art = id == 1 ? Sky() : id == 4 ? Ring() : new Viewbox { Width = 23, Height = 23, Child = Shape("M8 2A10 10 0 1 0 18 13 8.6 8.6 0 0 1 8 2Z", "#ffdba4") }; art.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(art, Dock.Left);
-        var one = Ui.Data(big, id == 1 ? 20 : id == 2 ? 15 : 17, 600); var two = Ui.Data(small, id == 2 ? 12 : 11.5, 500); one.Foreground = hc ? SystemColors.WindowTextBrush : Ui.B("#f7f8fc"); two.Foreground = hc ? SystemColors.WindowTextBrush : Ui.B("#e0e6f2e0"); one.TextTrimming = two.TextTrimming = TextTrimming.CharacterEllipsis; System.Windows.Documents.Typography.SetNumeralAlignment(one, FontNumeralAlignment.Tabular);
+        var ground = new Grid { Children = { new Border { CornerRadius = new(Round * f), Background = hc ? SystemColors.WindowBrush : null, BorderThickness = new(hc ? 1 : 0), BorderBrush = SystemColors.WindowTextBrush } } };       // the strip itself is the ground
+        var (big, small) = Say(id); FrameworkElement art = id == 1 ? Sky() : id == 4 ? Ring() : new Viewbox { Width = 22, Height = 22, Child = Shape("M8 2A10 10 0 1 0 18 13 8.6 8.6 0 0 1 8 2Z", "#ffdba4") }; art.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(art, Dock.Left);
+        var one = Ui.Data(big, id == 2 ? 15 : 17, 600); var two = Ui.Data(small, 11.5, 500); one.Foreground = hc ? SystemColors.WindowTextBrush : Ui.B("#f6f5f0"); two.Foreground = hc ? SystemColors.WindowTextBrush : Ui.B(id == 2 && Soon ? "#ffcb78" : "#caced3"); one.TextTrimming = two.TextTrimming = TextTrimming.CharacterEllipsis; System.Windows.Documents.Typography.SetNumeralAlignment(one, FontNumeralAlignment.Tabular);
         var words = Ui.Column(0, one, two); words.VerticalAlignment = VerticalAlignment.Center; words.Margin = new(id == 1 ? 7 : 8, 0, 0, 0);
         var on = new DockPanel { Width = Wide(id) - 20, Height = Tall - 6, Children = { art, words }, LayoutTransform = new ScaleTransform(f, f), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; return new Grid { Children = { ground, on } };
     }
@@ -69,9 +66,9 @@ static class Compact
 /// <summary>A place on the dock for one widget.</summary>
 sealed class Slot
 {
-    public int Id; public readonly SpriteVisual Face = Compose.C.CreateSpriteVisual(), Hole = Compose.C.CreateSpriteVisual(); public Button Pad = null!; public string Key = "";
+    public int Id; public readonly SpriteVisual Line = Compose.C.CreateSpriteVisual(), Face = Compose.C.CreateSpriteVisual(), Hole = Compose.C.CreateSpriteVisual(); public Button Pad = null!; public string Key = "";
     /// <summary>Room is how much of its width the shelf has made.</summary>
-    public Spring Room = new(0), Shift = new(0), Lift = new(0), Press = new(1), Empty = new(0);
+    public Spring Room = new(0), Shift = new(0), Press = new(1), Empty = new(0);
 }
 
 sealed partial class DockBar
@@ -81,11 +78,14 @@ sealed partial class DockBar
     int aim = -1, carry = -1; double shelf; Widget? falling; Rect fallAt;
     /// <summary>The one dock that holds widgets.</summary>
     public bool Carries;
-    public double Fit => (dh - 12) / Compact.Tall;
+    public double Fit => Strip / Compact.Tall; double Strip => dh - 8;
     double Span(int id) => Math.Round(Compact.Wide(id) * Fit * k) / k;
-    double Room => extra.X + shelf; double RoomTo => extra.Target + slots.Where(s => s.Room.Target > 0).Sum(s => Span(s.Id) + 8); double IconsTo => u * (.36 + Lens.Pitch * tiles.Count + .52);
+    /// <summary>What the strip takes beside the icons, the gap before it included.</summary>
+    const double Frame_ = Between + 2 * Inside; double Room { get { double on = extra.X + shelf; return on + Frame_ * M.Clamp(on / 60); } } double RoomTo { get { double on = extra.Target + slots.Where(s => s.Room.Target > 0).Sum(s => Span(s.Id)); return on > 0 ? on + Frame_ : 0; } } double IconsTo => u * (Lens.Ends + Lens.Pitch * tiles.Count);
+    /// <summary>The width of everything once it has come to rest.</summary>
+    public double RestWide => IconsTo + RoomTo;
     /// <summary>What the icons and the widgets leave of the screen's width.</summary>
-    public double Free => w - IconsTo - (RoomTo - extra.Target);
+    public double Free => w - IconsTo - Frame_ - slots.Where(s => s.Room.Target > 0).Sum(s => Span(s.Id));
     /// <summary>The player is wanted here, whether or not there is room for it.</summary>
     public bool Sings; public int Stands => slots.Count(s => s.Room.Target > 0);
     /// <summary>Icons and widgets shrink together until the shelf keeps 72 DIPs on both sides.</summary>
@@ -93,12 +93,12 @@ sealed partial class DockBar
     int[] Ids => [.. slots.Where(s => s.Room.Target > 0).Select(s => s.Id)];
     /// <summary>How many icons stand here before the rest goes into the folder. Someone who chose smaller ones gets more of them.</summary>
     int Limit { get { var ids = Ids; return Most(w, Math.Min(40, Side(Store.Now, w, screen.Bounds.H / k, k, 11)), ids, Sings && ids.Length > 0); } }
-    public static int Most(double w, double least, int[] ids, bool sings) { double wide = ids.Sum(Compact.Wide) / Compact.Tall; return Math.Max(6, (int)Math.Floor(((w - 144 - (sings ? 255 : 0) - 8 * ids.Length - 10 * wide) / least - .88 - wide) / Lens.Pitch)); }
+    public static int Most(double w, double least, int[] ids, bool sings) { double wide = ids.Sum(Compact.Wide) / Compact.Tall; return Math.Max(6, (int)Math.Floor(((w - 144 - (sings ? Song : 0) - (ids.Length > 0 ? Frame_ : 0) - 16 * wide) / least - Lens.Ends - wide) / Lens.Pitch)); }
     /// <summary>Not below 40: from there on the player gives up its room first, and only then the icons go on.</summary>
     public static double Share(double w, int icons, int[] ids, bool sings)
     {
-        double wide = ids.Sum(Compact.Wide) / Compact.Tall; double Fits(double room) => (room - 8 * ids.Length - 10 * wide) / (.88 + Lens.Pitch * icons + wide);
-        double all = Fits(w - 144 - (sings ? 255 : 0)); return all >= 40 ? all : Math.Max(16, Math.Min(40, Fits(w - 40)));
+        double wide = ids.Sum(Compact.Wide) / Compact.Tall; double Fits(double room) => (room - (ids.Length > 0 ? Frame_ : 0) - 16 * wide) / (Lens.Ends + Lens.Pitch * icons + wide);
+        double all = Fits(w - 144 - (sings ? Song : 0)); return all >= 40 ? all : Math.Max(16, Math.Min(40, Fits(w - 40)));
     }
     /// <summary>Makes the places match the settings, and the widget that is over the dock.</summary>
     public void Stock(bool now = false)
@@ -110,8 +110,7 @@ sealed partial class DockBar
     }
     Slot Make(int id)
     {
-        var s = new Slot { Id = id }; row.Children.InsertAtTop(s.Hole); row.Children.InsertAtTop(s.Face); s.Hole.Opacity = s.Face.Opacity = 0; s.Pad = Ui.Button("", Boards.Widgets[id], () => Use(id)); Ui.SetHover(s.Pad, Brushes.Transparent); s.Pad.FocusVisualStyle = (Style)Application.Current.FindResource("Inset"); keys.Children.Add(s.Pad);
-        s.Pad.MouseEnter += (_, _) => { if (!Comfort.Still && !Comfort.Saver) { s.Lift.Target = 2; Wake(); } }; s.Pad.MouseLeave += (_, _) => { s.Lift.Target = 0; Wake(); };
+        var s = new Slot { Id = id }; row.Children.InsertAtTop(s.Hole); row.Children.InsertAtTop(s.Face); row.Children.InsertAtTop(s.Line); s.Line.Brush = Line; s.Line.Opacity = s.Hole.Opacity = s.Face.Opacity = 0; s.Pad = Ui.Button("", Boards.Widgets[id], () => Use(id)); Ui.SetHover(s.Pad, Ui.B("#ffffff12")); Ui.SetRound(s.Pad, new(10)); s.Pad.FocusVisualStyle = (Style)Application.Current.FindResource("Inset"); keys.Children.Add(s.Pad);
         s.Pad.PreviewMouseLeftButtonDown += (_, _) => { s.Press.Target = .975; Wake(); }; s.Pad.PreviewMouseLeftButtonUp += (_, _) => { s.Press.Target = 1; Wake(); }; s.Pad.LostMouseCapture += (_, _) => { s.Press.Target = 1; Wake(); };
         s.Pad.MouseLeftButtonDown += (_, e) => e.Handled = true; s.Pad.MouseRightButtonUp += (_, e) => { e.Handled = true; Menu(); }; s.Pad.KeyDown += (_, e) => { if (e.Key == Key.Apps || (e.Key == Key.System ? e.SystemKey : e.Key) == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift) { e.Handled = true; Menu(); } };
         s.Pad.LostKeyboardFocus += (_, _) => Leave(); Widgets.Grab(s.Pad, () => Take(id), null, this); return s; void Menu() => PlacePanel.Show(screen, id, Rest(id) is { } r ? (r.X + r.Width / 2 - screen.Bounds.L) / k : w / 2, null);
@@ -122,40 +121,42 @@ sealed partial class DockBar
     {
         if (disposed || slots.Count == 0) return; foreach (var s in slots)
         {
-            Breakwater.Tiles.Look(s.Id); var key = $"{Compact.Key(s.Id)}{Fit:0.000}"; if (key == s.Key) continue; s.Key = key; double W = Span(s.Id), H = dh - 12; const double air = 10; var (big, small) = Compact.Say(s.Id); AutomationProperties.SetName(s.Pad, $"{Lang.S(Boards.Widgets[s.Id])}, {big}, {small}");
-            var face = Compact.Face(s.Id, Fit); face.Margin = new(air); if (!Comfort.HighContrast) ((FrameworkElement)face.Children[0]).Effect = new DropShadowEffect { Direction = 270, ShadowDepth = 2, BlurRadius = 8, Opacity = .18, RenderingBias = RenderingBias.Quality }; var bmp = Ui.Render(new Grid { Children = { face } }, k, W + 2 * air, H + 2 * air); s.Face.Brush = Compose.Brush(bmp); s.Face.Size = new(bmp.PixelWidth, bmp.PixelHeight);
-            var (r, g, b) = s.Id switch { 1 => (0x9d, 0xb8, 0xff), 2 => (0xff, 0xdb, 0xa4), _ => (0x93, 0xe4, 0xd2) }; var hole = new Grid { Children = { new Border { CornerRadius = new(Compact.Round * Fit), Background = Ui.B("#ffffff14") }, new Border { CornerRadius = new(Compact.Round * Fit), Background = new SolidColorBrush(Color.FromArgb(31, (byte)r, (byte)g, (byte)b)), BorderBrush = Ui.B("#ffffff4d"), BorderThickness = new(1) } } }; bmp = Ui.Render(hole, k, W, H); s.Hole.Brush = Compose.Brush(bmp); s.Hole.Size = new(bmp.PixelWidth, bmp.PixelHeight);
+            Breakwater.Tiles.Look(s.Id); var key = $"{Compact.Key(s.Id)}{Fit:0.000}"; if (key == s.Key) continue; s.Key = key; double W = Span(s.Id), H = Strip; const double air = 10; var (big, small) = Compact.Say(s.Id); AutomationProperties.SetName(s.Pad, $"{Lang.S(Boards.Widgets[s.Id])}, {big}, {small}");
+            var face = Compact.Face(s.Id, Fit); face.Margin = new(air); var bmp = Ui.Render(new Grid { Children = { face } }, k, W + 2 * air, H + 2 * air); s.Face.Brush = Compose.Brush(bmp); s.Face.Size = new(bmp.PixelWidth, bmp.PixelHeight);
+            var hole = new Border { Margin = new(3, 6, 3, 6), CornerRadius = new(10), Background = Ui.B("#ffffff0f"), BorderBrush = Ui.B("#ffcb789e"), BorderThickness = new(1.6) }; bmp = Ui.Render(hole, k, W, H); s.Hole.Brush = Compose.Brush(bmp); s.Hole.Size = new(bmp.PixelWidth, bmp.PixelHeight);
         }
         dirty = true; Wake();
     }
-    void Done() { if (Focus.Kind != 0 || Comfort.Still || Comfort.Saver || slots.FirstOrDefault(s => s.Id == 4) is not { } s) return; var glow = Compose.C.CreateSpriteVisual(); glow.Brush = Compose.Brush(Ui.Render(new Border { CornerRadius = new(Compact.Round * Fit), Background = Ui.B("#93e4d2") }, k, Span(4), dh - 12)); glow.Size = s.Hole.Size; glow.Offset = new((float)(10 * k), (float)(10 * k), 0); glow.Opacity = 0; s.Face.Children.InsertAtTop(glow); var a = Compose.C.CreateScalarKeyFrameAnimation(); a.InsertKeyFrame(0, 0); a.InsertKeyFrame(.3f, .55f); a.InsertKeyFrame(1, 0); a.Duration = TimeSpan.FromMilliseconds(350); glow.StartAnimation("Opacity", a); var end = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) }; end.Tick += (_, _) => { end.Stop(); s.Face.Children.Remove(glow); }; end.Start(); }
+    void Done() { if (Focus.Kind != 0 || Comfort.Still || Comfort.Saver || slots.FirstOrDefault(s => s.Id == 4) is not { } s) return; var glow = Compose.C.CreateSpriteVisual(); glow.Brush = Compose.Brush(Ui.Render(new Border { CornerRadius = new(Compact.Round * Fit), Background = Ui.B("#ffcb78") }, k, Span(4), Strip)); glow.Size = s.Hole.Size; glow.Offset = new((float)(10 * k), (float)(10 * k), 0); glow.Opacity = 0; s.Face.Children.InsertAtTop(glow); var a = Compose.C.CreateScalarKeyFrameAnimation(); a.InsertKeyFrame(0, 0); a.InsertKeyFrame(.3f, .55f); a.InsertKeyFrame(1, 0); a.Duration = TimeSpan.FromMilliseconds(350); glow.StartAnimation("Opacity", a); var end = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) }; end.Tick += (_, _) => { end.Stop(); s.Face.Children.Remove(glow); }; end.Start(); }
 
     bool Shelve(double dt)
     {
         bool still = Comfort.Still, move = falling != null; shelf = 0; for (int i = slots.Count - 1; i >= 0; i--)
         {
-            var s = slots[i]; double q = still ? 200 : 1; move |= s.Room.Step(dt, 17 * q, 1, .002) | s.Shift.Step(dt, 24 * q, still ? 1 : .92, .05) | s.Lift.Step(dt, 32 * q, still ? 1 : .9, .01) | s.Press.Step(dt, 38 * q, still ? 1 : .84, .001) | s.Empty.Step(dt, 24 * q, 1, .004);
-            if (s.Room is { Target: 0, Settled: true } && s.Id != carry) { row.Children.Remove(s.Face); row.Children.Remove(s.Hole); keys.Children.Remove(s.Pad); slots.RemoveAt(i); continue; } shelf += s.Room.X * (Span(s.Id) + 8);
+            var s = slots[i]; double q = still ? 200 : 1; move |= s.Room.Step(dt, 17 * q, 1, .002) | s.Shift.Step(dt, 24 * q, still ? 1 : .92, .05) | s.Press.Step(dt, 38 * q, still ? 1 : .84, .001) | s.Empty.Step(dt, 24 * q, 1, .004);
+            if (s.Room is { Target: 0, Settled: true } && s.Id != carry) { row.Children.Remove(s.Face); row.Children.Remove(s.Line); row.Children.Remove(s.Hole); keys.Children.Remove(s.Pad); slots.RemoveAt(i); continue; } shelf += s.Room.X * Span(s.Id);
         }
         if (falling is { } x && Rest(x.Id) is { } at && at != fallAt) { fallAt = at; x.Place(at.X, at.Y, at.Width, at.Height); } return move;
     }
     /// <summary>Puts the widgets where the row of icons ends.</summary>
     void Seat(double drop)
     {
-        double x = barLeft + barWidth - Room, y = h - gap - dh + 6 + drop; foreach (var s in slots)
+        double x0 = shelfRight + Between + Inside, x = x0, y = h - gap - dh + 4 + drop + 5 * (1 - Seen); void Rule(SpriteVisual v, double seen) { v.Size = new(Math.Max(1, (float)Math.Floor(k)), (float)Math.Round(36 * Fit * k)); v.Offset = new((float)Math.Round(x * k), (float)Math.Round((y + Strip / 2) * k - v.Size.Y / 2), 0); v.Opacity = (float)(M.Clamp((x - x0) / 40) * seen * Seen); }
+        foreach (var s in slots)
         {
-            double W = Span(s.Id), H = dh - 12, left = Math.Round(x * k), top = y * k - s.Lift.X * k; if (s.Press.X == 1 && s.Lift.Settled) top = Math.Round(top); float p = (float)s.Press.X, seen = (float)M.Clamp((s.Room.X - .39) / .61);
+            double W = Span(s.Id), H = Strip, left = Math.Round(x * k), top = y * k; if (s.Press.X == 1) top = Math.Round(top); float p = (float)s.Press.X, seen = (float)(M.Clamp((s.Room.X - .39) / .61) * Seen); Rule(s.Line, M.Clamp(s.Room.X));
             s.Face.CenterPoint = new(s.Face.Size.X / 2, s.Face.Size.Y / 2, 0); s.Face.Scale = new(p, p, 1); s.Face.Offset = new((float)(left - Math.Round(10 * k)), (float)(top - Math.Round(10 * k)), 0); s.Face.Opacity = s.Id == carry ? 0 : seen; s.Hole.Offset = new((float)left, (float)Math.Round(y * k), 0); s.Hole.Opacity = s.Id == carry ? seen * (float)M.Clamp(s.Empty.X) : 0;
-            Canvas.SetLeft(s.Pad, x); Canvas.SetTop(s.Pad, y); s.Pad.Width = W; s.Pad.Height = H; x += s.Room.X * (W + 8);
+            Canvas.SetLeft(s.Pad, x + 3); Canvas.SetTop(s.Pad, y + 6); s.Pad.Width = Math.Max(1, W - 6); s.Pad.Height = Math.Max(1, H - 12); x += s.Room.X * W;
         }
+        Rule(songLine, M.Clamp(extra.X / 60) * row.Opacity);
     }
     bool OnSlot => slots.Any(s => s.Pad.IsMouseOver);
     /// <summary>Where a widget stands once everything has come to rest, in pixels of the screen. Music stands where the player does.</summary>
     Rect? Rest(int id)
     {
-        double all = IconsTo + RoomTo, x = (w - all) / 2 + IconsTo, y = h - gap - dh + 6, W = Span(id); if (id == 0) { W = extra.Target > 0 ? extra.Target - 7 : 248; x = (w + all) / 2 - W - 7; }
-        else { foreach (var s in slots) { if (s.Id == id) break; if (s.Room.Target > 0) x += Span(s.Id) + 8; } if (slots.All(s => s.Id != id)) return null; }
-        return new(glassWin.Bounds.L + Math.Round(x * k), glassWin.Bounds.T + Math.Round(y * k), Math.Round(W * k), Math.Round((dh - 12) * k));
+        double all = IconsTo + RoomTo, x = (w - all) / 2 + IconsTo + Between + Inside, y = h - gap - dh + 4, W = Span(id); if (id == 0) { W = extra.Target > 0 ? extra.Target : Song; x = (w + all) / 2 - W - Inside; }
+        else { foreach (var s in slots) { if (s.Id == id) break; if (s.Room.Target > 0) x += Span(s.Id); } if (slots.All(s => s.Id != id)) return null; }
+        return new(glassWin.Bounds.L + Math.Round(x * k), glassWin.Bounds.T + Math.Round(y * k), Math.Round(W * k), Math.Round(Strip * k));
     }
 
     // ------------------------------------------------------------ a widget in the hand

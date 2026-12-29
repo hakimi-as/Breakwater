@@ -43,7 +43,7 @@ sealed class Widget : Sheet
 /// <summary>Which widgets are out. The settings say so, and this keeps exactly one window for each of them.</summary>
 static class Widgets
 {
-    static readonly Dictionary<int, Widget> all = []; static readonly DispatcherTimer beat = new() { Interval = TimeSpan.FromMilliseconds(500) }; static bool raised, wired, hidden;
+    static readonly Dictionary<int, Widget> all = []; static readonly DispatcherTimer beat = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(500) }; static bool raised, wired, hidden;
     public static bool Out(int id) => Store.Now.WidgetsOut.Any(w => w.Id == id); public static int Count => all.Count; public static IEnumerable<Widget> All => all.Values;
     static void Wire()
     {

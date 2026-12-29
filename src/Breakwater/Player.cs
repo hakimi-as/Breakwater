@@ -14,7 +14,7 @@ namespace Breakwater;
 sealed class Player : Sheet
 {
     readonly DockBar dock; readonly SpriteVisual docked = Compose.C.CreateSpriteVisual(); readonly Grid pad = new() { Background = Brushes.Transparent, Cursor = Cursors.SizeAll }; readonly Button[] keys; double wide, tall; bool floating, homing; Spring fade = new(0); string drawn = ""; Point grab; bool held, moved; Point32 from; double vy; long last; int lastY;
-    readonly Border cover = Ui.Cover(null, 68, 14); readonly TextBlock title = Ui.Text("", 16, 600), artist = Ui.Text("", 13, 400, .82), time = Ui.Text("", 10, 400, .8), length = Ui.Text("", 10, 400, .8); readonly Button prev, play, next; readonly Slider seek; bool seeking; readonly Grid face; readonly System.Windows.Threading.DispatcherTimer tick = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    readonly Border cover = Ui.Cover(null, 68, 14); readonly TextBlock title = Ui.Text("", 16, 600), artist = Ui.Text("", 13, 400, .82), time = Ui.Text("", 10, 400, .8), length = Ui.Text("", 10, 400, .8); readonly Button prev, play, next; readonly Slider seek; bool seeking; readonly Grid face; readonly System.Windows.Threading.DispatcherTimer tick = new(System.Windows.Threading.DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(250) };
     public Player(DockBar d) : base("Now playing", d.Scale, 25, false, new(18, 16, 18, 12))
     {
         dock = d; Origin = new(.5f, 1); Rise = 0; dock.Top.Children.InsertAtTop(docked); docked.Opacity = 0; Button B(string icon, string name, Action go, double size) => Ui.Button(Ui.Icon(icon, size), name, go, null, 14, new(0));

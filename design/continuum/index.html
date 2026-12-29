@@ -1,0 +1,212 @@
+﻿<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Breakwater · Continuum preview</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#fafaff;background:#0c0b19 url('../legacy/assets/harbour-wide.jpg') center/cover fixed;font:14px/1.4 'Segoe UI Variable', 'Segoe UI', system-ui,sans-serif;color-scheme:dark;--mint:#a0f3d4;--light:#c8c6da}
+body:before,.weather{content:"";position:fixed;inset:0;pointer-events:none;background:linear-gradient(#05041bbb,transparent 60%,#030217af),#100e2633}
+.weather{background:#030728;opacity:0;transition:opacity .9s}
+.dim .weather{opacity:.64}
+button,select{font:inherit;color:inherit;border:0;cursor:pointer;background:#ffffff10;padding:10px 14px;border-radius:13px;transition:background .2s,transform .18s}
+button:hover,select:hover{background:#ffffff23}
+button:active{transform:scale(.97)}
+:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+option{background:#1e1e29}
+button,header,.line,nav,.group,.rail,.logo,.apps{display:flex;align-items:center;gap:9px}
+b,strong,button,select{font-weight:600}
+svg,img{display:block;flex-shrink:0}
+svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;fill:none}
+.rail{height:36px;position:relative;padding:0 20px;font-size:12px;gap:14px;background:#07081965;backdrop-filter:blur(24px)}
+.logo img{width:23px}
+.clock{margin-left:auto;font-variant-numeric:tabular-nums}
+#lip{position:absolute;left:50%;top:0;translate:-50% 0;background:#06060a;border-radius:0 0 19px 19px;height:34px;width:176px;justify-content:space-between;color:var(--mint);font-size:12px}
+#lip svg{width:16px}
+main{position:relative;width:min(472px,calc(100% - 24px));margin:clamp(15px,6vh,72px) auto 140px}
+.glass{background:linear-gradient(145deg,#1b1c2ceb,#080810ee);backdrop-filter:blur(32px) saturate(145%);box-shadow:0 18px 70px #03021666,0 2px 8px #03031040,inset 0 1px 0 #ffffff22,inset 0 0 0 1px #ffffff15}
+article{border-radius:32px;padding:23px}
+article.enter{animation:arrive .36s cubic-bezier(.18,.8,.25,1)}
+@keyframes arrive{from{opacity:0;transform:translateY(-9px) scale(.97)}}
+header,.line{justify-content:space-between}
+header{font-size:12px;color:var(--light);margin-bottom:19px}
+header svg{width:16px}
+header button{padding:7px;border-radius:50%}
+h1{font-size:27px;letter-spacing:-.85px;font-weight:600;margin:0 0 4px}
+p{margin:0;color:var(--light);font-size:13px}
+small{font-size:12px;color:var(--light)}
+.stage{margin:18px 0 14px;padding:14px;border-radius:21px;background:radial-gradient(ellipse at 20% 10%,#555a9866,transparent 75%),linear-gradient(110deg,#292642,#41354a);box-shadow:inset 0 0 0 1px #ffffff12}
+.split{display:grid;gap:4px;height:139px}
+.app{background:#1c1a25;border:1px solid #ffffff19;border-radius:11px;overflow:hidden;display:grid;grid-template-rows:23px auto 23px;min-width:0}
+.app+.app{background:#242426}
+.title{padding:6px;display:flex;gap:5px;font-size:10px;align-items:center;background:#ffffff07}
+.title:before{content:'◫';margin-right:auto}
+.title:after{content:'─　□　×';font-size:8px}
+.apps{justify-content:center;gap:6px;font-size:13px}
+.apps img,.apps svg{width:23px;height:23px}
+.input{border:1px solid #ffffff1c;border-radius:15px;margin:0 7px 6px;color:#aaa8b6;font-size:9px;padding-left:6px;overflow:hidden;white-space:nowrap}
+.choice{display:flex;background:#0003;padding:4px;border-radius:13px;gap:3px}
+.choice button{background:none;justify-content:center;flex:1;padding:7px 6px;font-size:12px;border-radius:10px}
+.choice button[aria-pressed=true],nav button[aria-pressed=true]{background:#ffffff21;box-shadow:inset 0 1px #ffffff19,0 1px 3px #0003}
+.row{min-height:46px;gap:6px}
+.row select{font-size:13px;max-width:57%;padding:8px 10px}
+.primary{margin-top:18px;background:#f5f6ff;color:#13141b;min-height:45px;justify-content:center;width:100%;border-radius:16px}
+.primary:hover{background:#dcf6ff}
+footer{position:fixed;bottom:max(19px,env(safe-area-inset-bottom));width:100%;display:grid;justify-items:center;gap:9px;pointer-events:none}
+nav{padding:6px;gap:2px;border-radius:22px;pointer-events:auto;max-width:calc(100% - 12px)}
+nav button{background:none;font-size:13px;padding:11px 15px;border-radius:17px;color:#d6d5e8}
+nav button[aria-pressed=true]{color:white}
+footer small{color:#eeeefa;text-shadow:0 1px 5px black;font-size:11px;letter-spacing:.25px}
+#volt{position:fixed;width:160px;height:160px;left:8%;bottom:13%;background:url('../legacy/assets/Volt.png') 0 0;animation:idle 1.33s steps(8) infinite;transition:left .8s,opacity .6s;pointer-events:none}
+@keyframes idle{to{background-position-x:-1280px}}
+.dim #volt{left:1%;opacity:.25}
+#product{width:100%;height:172px;object-fit:contain;touch-action:pan-y;cursor:ew-resize;user-select:none}
+.studio{position:relative;background:radial-gradient(ellipse at center,#777d9a88,transparent 70%),linear-gradient(160deg,#283045,#171728);text-align:center}
+.studio button{position:absolute;right:12px;top:12px;border-radius:50%;padding:9px}
+.good{color:var(--mint)}
+.timer{font-size:54px;letter-spacing:-2px;font-variant-numeric:tabular-nums;font-weight:350}
+.focus{text-align:center;background:radial-gradient(ellipse at 50% 120%,#03878666,transparent 75%),#122531;padding:24px}
+#scene{position:fixed;inset:0;display:grid;gap:2px;pointer-events:none}
+#scene .app{border-radius:0;grid-template-rows:36px auto 58px}
+#scene .input{margin:5px 6% 13px;padding:9px;font-size:12px}
+#scene .title{padding:0 14px}
+#scene .apps{align-self:start;margin-top:8vh;opacity:.75}
+#scene:after{content:"";position:absolute;bottom:5px;left:50%;translate:-50%;height:5px;width:78px;background:#ffffff88;border-radius:8px}
+body:has(#scene .app) .rail{background:none;backdrop-filter:none;visibility:hidden}
+body:has(#scene .app) #lip{visibility:visible}
+[hidden]{display:none!important}
+@media(max-width:600px){
+ .rail{padding:0 12px}.logo b,.rail>svg,#volt{display:none}
+ #lip{width:142px}
+ main{margin-top:14px}article{padding:18px;border-radius:25px}header{margin-bottom:12px}
+ h1{font-size:24px}.split{height:120px}.stage{padding:10px;margin:14px 0 10px}
+ .apps{flex-direction:column;gap:3px;font-size:11px}
+ nav button{flex-direction:column;gap:4px;font-size:11px;padding:8px 12px;min-width:65px}
+ .row{font-size:13px}.choice button{padding:7px 5px}.primary{margin-top:12px}
+ .title:after{content:'×'}#scene .apps{margin-top:0}
+}
+@media(max-height:700px){main{margin-top:8px;margin-bottom:18px}footer{position:relative;bottom:auto;padding-bottom:19px}}
+@media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}
+</style>
+<div id="volt"></div><div class="weather"></div><div id="scene" aria-hidden="true"></div>
+<div class="rail"><div class="logo"><img src="../legacy/assets/boat.png" alt=""><b>Breakwater</b></div>
+<button id="lip" aria-label="Expand or collapse activity" aria-expanded="true"></button>
+<span class="clock"></span></div>
+<main id="panel"></main>
+<footer><nav aria-label="Preview features"></nav><small>Continuum concept · Simulated desktop · No system changes</small></footer>
+<script>
+const $=id=>document.getElementById(id);
+const paths={
+ pair:'M4 4H20Q22 4 22 6V18Q22 20 20 20H4Q2 20 2 18V6Q2 4 4 4ZM12 4V20',
+ audio:'M3 16V12a9 9 0 0 1 18 0v4 M3 14q0-2 2-2h2v9H5q-2 0-2-2z M21 14q0-2-2-2h-2v9h2q2 0 2-2z',
+ moon:'M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z',
+ live:'M3 10v4m5-9v14m5-17v20m5-16v12m4-8v4',
+ arrow:'M4 12h16m-6-6 6 6-6 6',down:'M5 9l7 7 7-7',
+ replay:'M3 4v6h6M3 10a9 9 0 1 1 2 8',check:'M4 12l5 5L20 6',monitor:'M2 4h20v13H2zM8 21h8m-4-4v4'
+};
+const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24">'+(k==='gpt'?Array.from({length:6},(_,i)=>'<path transform="rotate('+i*60+' 12 12)" d="M8.7 10.1V6a5.3 5.3 0 0 1 9.7-2.1M8.7 10.1l6.6-3.8 5.2 3"/>').join(''):'<path d="'+paths[k]+'"/>')+'</svg>';
+const modes={pair:'App pair',audio:'Devices',moon:'Focus',live:'Activities'};
+let tab='pair',split=50,screen=0,kiro=0,layout=null,undo=null,route=0,connected=true,focusEnd=0,quiet=true,frame=0,animation=0;
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+const state=()=>({split,screen,kiro});
+function current(){return layout && ['split','screen','kiro'].every(k=>layout[k]===state()[k])}
+function windows(v){
+ const app=(name,pic,prompt)=>'<div class="app"><div class="title"></div><div class="apps">'+pic+'<b>'+name+'</b></div><div class="input">'+prompt+'</div></div>';
+ return app('Kiro','<img src="kiro.png" alt="">',v.kiro===1?'› Pebblewick':'› Breakwater')+app('ChatGPT',icon('gpt'),'＋ Ask anything');
+}
+function columns(v){return v.split+'fr '+(100-v.split)+'fr'}
+function picker(id,items,index){return '<select aria-label="'+id+'" id="'+id+'">'+items.map((x,i)=>'<option '+(index===i?'selected':'')+'>'+x+'</option>').join('')+'</select>'}
+const row=(label,control)=>'<div class="line row"><span>'+label+'</span>'+control+'</div>';
+const action=(text,k='arrow')=>'<button class="primary" id="action">'+text+icon(k)+'</button>';
+const title=(name,note)=>'<h1>'+name+'</h1><p>'+note+'</p>';
+function pair(){
+ return title('Kiro & ChatGPT',current()?'Restored on '+(screen?'Display 2':'the main display')+'. Your previous layout is saved.':'Bring your editor and conversation back together.')+
+ '<div class="stage"><div class="split" style="grid-template-columns:'+columns(state())+'">'+windows(state())+'</div></div>'+
+ row('Window split','<div class="choice">'+[40,50,60].map(n=>'<button data-split="'+n+'" aria-pressed="'+(n===split)+'">'+n+' / '+(100-n)+'</button>').join('')+'</div>')+
+ row('Display',picker('display',['Main display','Display 2'],screen))+
+ row('Kiro window',picker('window',['Breakwater','Pebblewick','Closed · launch Kiro'],kiro))+
+ action(current()?'Undo restore':kiro===2?'Launch & restore':'Restore pair',current()?'replay':'arrow');
+}
+function product(){return '../eclipse/fixtures/TideOne/'+String(frame).padStart(2,'0')+'.webp'}
+function audio(){
+ return title('Tide One','Demo headset · '+(connected?'Connected':'Disconnected'))+
+ '<div class="stage studio"><img draggable="false" id="product" src="'+product()+'" alt="Tide One demo headphones"><button id="spin" title="Replay turntable" aria-label="Replay turntable">'+icon('replay')+'</button><small>Drag to rotate</small></div>'+
+ row('Media output',picker('output',connected?['Speakers','Tide One']:['Speakers'],route))+
+ row('Calls','<small>Default microphone</small>')+
+ action(connected?'Disconnect':'Reconnect','audio');
+}
+function focus(){
+ return title('Deep focus','A quieter harbour for your next 25 minutes.')+
+ '<div class="stage focus"><div class="timer" id="timer">'+timeLeft()+'</div><small>'+(focusEnd?'Focus in progress':'Ready when you are')+'</small></div>'+
+ row('Pebblewick & Volt',picker('ambience',['Stay as they are','Dim & move aside'],+quiet))+
+ row('Alerts','<small>'+(focusEnd?'Held until you finish':'Hold during focus')+'</small>')+
+ action(focusEnd?'End focus':'Start focus','moon');
+}
+function activities(){
+ const item=(k,label,detail)=>'<button style="width:100%;margin-top:10px;padding:15px;text-align:left" data-tab="'+k+'">'+icon(k)+'<span style="flex:1">'+label+'<br><small>'+detail+'</small></span>'+icon('arrow')+'</button>';
+ return title('Live activities','Switch between controls while your timer keeps running.')+
+ item('moon','Focus',focusEnd?'<span id="timer">'+timeLeft()+'</span> remaining':'Start a session')+
+ item('audio',route?'Tide One':'Speakers',connected?'Headset connected':'Headset disconnected')+
+ item('pair','Kiro & ChatGPT',layout?'Display '+(layout.screen+1)+' · '+layout.split+' / '+(100-layout.split):'Ready to restore')+
+ action('Collapse to notch','down');
+}
+function timeLeft(){let t=focusEnd?Math.max(0,Math.ceil((focusEnd-Date.now())/1000)):1500;return [Math.floor(t/60),t%60].map(n=>String(n).padStart(2,'0')).join(':')}
+function tick(){
+ if(focusEnd && Date.now()>=focusEnd){focusEnd=0;render();return}
+ if($('timer'))$('timer').textContent=timeLeft();
+ document.querySelector('.clock').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+ const label=focusEnd?timeLeft():route?'Tide One':'Personal';
+ if($('lip').textContent!==label)$('lip').innerHTML=icon(focusEnd?'moon':route?'audio':'live')+'<span>'+label+'</span>'+icon('down');
+}
+function rotate(n){frame=((n%72)+72)%72;$('product').src=product()}
+function spin(){
+ cancelAnimationFrame(animation);
+ if(reduced.matches){rotate(frame+12);return}
+ const start=performance.now(),base=frame;
+ function step(t){let p=Math.min(1,(t-start)/1850);rotate(base+Math.round(72*p*p*(3-2*p)));if(p<1)animation=requestAnimationFrame(step)}
+ animation=requestAnimationFrame(step);
+}
+function render(enter=false){
+ cancelAnimationFrame(animation);
+ const active=document.activeElement.id;
+ document.body.classList.toggle('dim',!!focusEnd && quiet);
+ $('scene').style.gridTemplateColumns=layout?columns(layout):'';
+ $('scene').innerHTML=layout?windows(layout):'';
+ document.querySelector('nav').innerHTML=Object.entries(modes).map(([k,v])=>'<button data-tab="'+k+'" aria-pressed="'+(k===tab)+'">'+icon(k)+v+'</button>').join('');
+ $('panel').innerHTML='<article><header><span class="group">'+icon(tab)+({pair:'Saved pairs',audio:'Device Studio',moon:'Harbour',live:'Today'})[tab]+'</span><button aria-label="Collapse" id="collapse">'+icon('down')+'</button></header>'+({pair,audio,moon:focus,live:activities}[tab])()+'</article>';
+ if(enter)$('panel').firstElementChild.classList.add('enter');
+ if(tab==='audio'){
+   const img=$('product');let start,base;
+   img.onpointerdown=e=>{cancelAnimationFrame(animation);start=e.clientX;base=frame;img.setPointerCapture(e.pointerId)};
+   img.onpointermove=e=>{if(img.hasPointerCapture(e.pointerId))rotate(base+Math.round((e.clientX-start)/3))};
+ }
+ if(active && $(active))$(active).focus({preventScroll:true});
+ tick();
+}
+function show(on){$('panel').hidden=!on;$('lip').setAttribute('aria-expanded',on);if(!on){cancelAnimationFrame(animation);$('lip').focus({preventScroll:true})}}
+document.addEventListener('change',e=>{
+ const i=e.target.selectedIndex;
+ switch(e.target.id){case 'display':screen=i;break;case 'window':kiro=i;break;case 'output':route=i;break;case 'ambience':quiet=!!i;break;default:return}
+ render();
+});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.id==='lip')return show($('panel').hidden);
+ if(b.id==='collapse')return show(false);
+ if(b.id==='spin')return spin();
+ if(b.dataset.tab){tab=b.dataset.tab;show(true);render(true);document.querySelector('nav [aria-pressed=true]').focus({preventScroll:true});if(tab==='audio'&&!reduced.matches)spin();return}
+ if(b.dataset.split){split=+b.dataset.split;render();document.querySelector('[data-split][aria-pressed=true]').focus({preventScroll:true});return}
+ if(b.id!=='action')return;
+ if(tab==='live')return show(false);
+ if(tab==='pair'){
+   if(current()){layout=undo;undo=null;if(layout)({split,screen,kiro}=layout)}
+   else{undo=layout;layout=state()}
+ }
+ if(tab==='audio'){connected=!connected;route=0}
+ if(tab==='moon')focusEnd=focusEnd?0:Date.now()+1500000;
+ render();
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&e.target.tagName!=='SELECT')show(false)});
+render(true);setInterval(tick,1000);
+</script>
+</html>

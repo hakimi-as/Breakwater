@@ -211,7 +211,7 @@ static class Desktop
     /// <summary>Full screen, as opposed to maximized over a screen with nothing reserved: that one keeps its frame.</summary>
     public static bool Fills(Rect32 r, Rect32 screen, bool zoomed, bool framed) => r.Covers(screen) && !(zoomed && framed);
 
-    static AppWindow? Describe(nint h, uint me)
+    internal static AppWindow? Describe(nint h, uint me)
     {
         if (!Native.IsWindowVisible(h)) return null;
         long ex = Native.GetWindowLongPtrW(h, Native.ExStyle);

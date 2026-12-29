@@ -24,7 +24,7 @@ sealed class Notch : IDisposable
     readonly Button cap, bubble; readonly StackPanel card = new(); readonly StackPanel tabs = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Height = 40, Margin = new(0, 7, 0, 5) }; readonly Border line = new() { Height = 1, Margin = new(18, 0, 18, 0), Background = Ui.B("#ffffff1f") };
     Spring w = new(88), h = new(28), x = new(0), float_ = new(0), open = new(0), second = new(0), fly = new(0), hue = new(0), turn = new(1); bool shown, disposed, moving, dead, painted; PageView? view; string built = "", capKey = "", bubbleKey = "", tabKey = ""; Act? first, other; Act[] rest = [];
     readonly Border lip = new() { Height = 1, IsHitTestVisible = false, Background = new LinearGradientBrush(new GradientStopCollection { new(Finish.Css("#e3e5ec00"), 0), new(Finish.Css("#e3e5ec"), .35), new(Finish.Css("#e3e5ec"), .65), new(Finish.Css("#e3e5ec00"), 1) }, 0) };
-    readonly DispatcherTimer pulse = new() { Interval = TimeSpan.FromMilliseconds(70) }, beat = new() { Interval = TimeSpan.FromMilliseconds(250) }; nint before; Point? from; bool dragged; int lastWheel; string track = "";
+    readonly DispatcherTimer pulse = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(70) }, beat = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(250) }; nint before; Point? from; bool dragged; int lastWheel; string track = "";
     /// <summary>A file dialog or a drag of ours is going on, which is not a reason to close.</summary>
     public bool Busy;
     static double T => Activity.Clock;
@@ -106,9 +106,13 @@ sealed class Notch : IDisposable
     /// <summary>Something the page may show has changed. It is rebuilt only when its shape is different, and never while someone types in it.</summary>
     public void Refresh() { if (disposed || !Open) return; if (view?.Key?.Invoke() is { } k && k != built || built == "") { if (!(Win.IsKeyboardFocusWithin && Keyboard.FocusedElement is TextBox)) Build(true); } else view?.Tick?.Invoke(); }
     public void Rebuild() { Build(true); Lay(); }
+    public static double PageHeight(Screen32 screen) => Math.Max(120, Math.Floor(screen.Bounds.H / screen.Scale) - 110);
     void Build(bool same = false)
     {
-        var had = same && Win.IsKeyboardFocusWithin && Keyboard.FocusedElement is DependencyObject o ? AutomationProperties.GetName(o) : null; view?.Gone?.Invoke(); view = Pages.Make(State.Page, this); built = view.Key?.Invoke() ?? "-"; page.Child = view.View; if (!same) { turn.Snap(0); turn.Target = 1; } view.Tick?.Invoke(); Tabs(); beat.Start();
+        var had = same && Win.IsKeyboardFocusWithin && Keyboard.FocusedElement is DependencyObject o ? AutomationProperties.GetName(o) : null; view?.Gone?.Invoke(); view = Pages.Make(State.Page, this); built = view.Key?.Invoke() ?? "-"; // Reserve the page insets and grip when display scaling leaves little vertical room.
+        if (Home && view.View is ScrollViewer scroller)
+            scroller.MaxHeight = Math.Min(scroller.MaxHeight, PageHeight(Screen));
+        page.Child = view.View; if (!same) { turn.Snap(0); turn.Target = 1; } view.Tick?.Invoke(); Tabs(); beat.Start();
         if (!string.IsNullOrEmpty(had)) Win.Dispatcher.BeginInvoke(() => Named(page, had)?.Focus(), DispatcherPriority.Loaded);
     }
     static UIElement? Named(DependencyObject o, string name) { if (o is UIElement { Focusable: true, IsVisible: true } u && AutomationProperties.GetName(u) == name) return u; for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) if (Named(VisualTreeHelper.GetChild(o, i), name) is { } f) return f; return null; }
@@ -153,7 +157,11 @@ sealed class Notch : IDisposable
         x.Target = dual ? NotchShape.Shift : 0; second.Target = dual ? 1 : 0; float_.Target = floats; open.Target = on ? 1 : 0; fly.Target = on && Media.Now != null && !Scenes.Private && (Home ? view?.Art != null : State.Page == "music") ? 1 : 0; hue.Target = on && Media.Now != null && !Scenes.Private && (Home || fly.Target == 1) && Store.Now.AlbumColour ? 1 : 0;
         if (dual) { var icon = other!.Rank switch { Rank.Focus => "timer", Rank.Music => "song", Rank.Mic => "mic", Rank.Device => "phones", Rank.Level => "sound", _ => "bell" }; if (bubbleKey != icon + other.Id) { bubbleKey = icon + other.Id; bubble.Content = Ui.Icon(icon, 16, other.Rank == Rank.Focus ? Ui.B("#ffbe6b") : null); AutomationProperties.SetName(bubble, other.Rank switch { Rank.Focus => "Show the focus timer", Rank.Music => "Show the music", _ => "Show what else is going on" }); } }
         if (App.Shell?.DockOn(Screen) is { } dock) dock.Visit = State.Pinned && State.Page == "today" && Store.Now.NotchVisits && !Scenes.Quiet && !Comfort.Still ? new(at.L + (int)((Window / 2 + w.Target / 2 + 40) * K), at.T + (int)(h.Target * K)) : null;
-        bubble.IsEnabled = dual; cap.IsEnabled = !on; card.IsHitTestVisible = on; card.IsEnabled = on; if (passed && !Through || Through && !passed && !moving) Region(moving); if (new[] { w, h, x, float_, open, second, fly, hue, turn }.All(p => p.Settled) && !moving && painted) return; painted = moving = true; Region(true); Frame.Run(Step);
+        bubble.IsEnabled = dual; cap.IsEnabled = !on; card.IsHitTestVisible = on; card.IsEnabled = on;
+        if (passed && !Through || Through && !passed && !moving) Region(moving);
+        if (!moving && painted && w.Settled && h.Settled && x.Settled && float_.Settled &&
+            open.Settled && second.Settled && fly.Settled && hue.Settled && turn.Settled) return;
+        painted = moving = true; Region(true); Frame.Run(Step);
     }
     static TextBlock? Find(object? o) => o is DockPanel d ? d.Children.OfType<TextBlock>().FirstOrDefault(t => (string?)t.Tag == "time") : null;
 

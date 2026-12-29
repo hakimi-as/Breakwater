@@ -97,7 +97,7 @@ sealed class ControlPanel : Panel
     const double Row = 73, Wide = 138.5, Cell = 64.75; readonly Canvas canvas = new() { Width = 286, Height = 6 * Row + 31, Background = Brushes.Transparent }; readonly GlassBody front; Spring big = new(0); readonly List<(FrameworkElement e, double r)> tiles = []; readonly Canvas player = new() { ClipToBounds = true }; bool wantBig, warned;
     readonly Border cover; readonly TextBlock title = Ui.Text("", 12, 600), artist = Ui.Text("", 11, 400, .75), time = Ui.Text("", 10.5, 400, .8), length = Ui.Text("", 10.5, 400, .8); readonly Button prev, play, next, grow; readonly Slider seek, bright, sound; bool seeking; readonly RotateTransform turn = new();
     readonly Button bt, wifi, mic, output, screen, dock, town, volt, focus, mute; readonly TextBlock brightNote = Ui.Text("", 11, 400, .75), soundNote = Ui.Text("", 11, 400, .75); readonly Live light, volume;
-    readonly System.Windows.Threading.DispatcherTimer tick = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    readonly System.Windows.Threading.DispatcherTimer tick = new(System.Windows.Threading.DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(250) };
     ControlPanel(Screen32 s) : base("Control Center", s, 286, 29, new(0))
     {
         Origin = new(.78f, 0); front = new(false, s.Scale, (float)(29 * s.Scale)); front.Visual.RelativeSizeAdjustment = Vector2.One; Glass.Root.Children.InsertAtTop(front.Visual);

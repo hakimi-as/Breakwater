@@ -46,7 +46,7 @@ sealed class StartPanel : Panel
     public static StartPanel For(Screen32 s) => Get(s, x => new StartPanel(x));
     const double Foot = 66, Card = 410; readonly PowerFlow flow = new(App.Power); int page; string sub = "", filter = "";
     readonly Grid root = new(), over = new() { Visibility = Visibility.Collapsed }; readonly ScrollViewer scroll; readonly Border shade = new() { Background = Ui.B("#0000004d") }, content = new(); readonly StackPanel top = new() { Margin = new(18, 18, 18, 0) }; readonly BlurEffect blur = new() { Radius = 0 };
-    readonly Grid body; readonly Opener account, power; readonly Button locked; readonly DispatcherTimer patience = new() { Interval = TimeSpan.FromSeconds(12) }; UIElement? menu; Button? opener; readonly List<Button> choices = [];
+    readonly Grid body; readonly Opener account, power; readonly Button locked; readonly DispatcherTimer patience = new(DispatcherPriority.Input) { Interval = TimeSpan.FromSeconds(12) }; UIElement? menu; Button? opener; readonly List<Button> choices = [];
     (string text, Action retry, Action? repair)? trouble;
 
     StartPanel(Screen32 s) : base("Start", s, Card, 25, new(0))
@@ -150,7 +150,7 @@ sealed class StartPanel : Panel
     {
         var all = Store.Now.Groups; var box = new StackPanel(); if (naming is { } title)
         {
-            var t = new TextBox { FontSize = 13, MaxLength = 30, Text = named, Padding = new(9, 6, 9, 6) }; AutomationProperties.SetName(t, Lang.S("Name of the group")); void Done(bool ok) { var go = given; string s = t.Text.Trim(); naming = null; given = null; if (ok && s != "" && go != null) go(s); else Rebuild(); } t.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter && !e.IsRepeat) { e.Handled = true; Done(true); } else if (e.Key == Key.Escape) { e.Handled = true; Done(false); } };
+            var t = new TextBox { FontSize = 13, MaxLength = 30, Text = named ?? "", Padding = new(9, 6, 9, 6) }; AutomationProperties.SetName(t, Lang.S("Name of the group")); void Done(bool ok) { var go = given; string s = t.Text.Trim(); naming = null; given = null; if (ok && s != "" && go != null) go(s); else Rebuild(); } t.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter && !e.IsRepeat) { e.Handled = true; Done(true); } else if (e.Key == Key.Escape) { e.Handled = true; Done(false); } };
             var well = new Border { Background = Ui.B("#09091247"), BorderBrush = Ui.B("#ffffff17"), BorderThickness = new(1), CornerRadius = new(11), Child = t }; box.Children.Add(Ui.Card(Ui.Column(9, Ui.Text(title, 13, 600), well, Ui.Row(6, Small("Keep", () => Done(true)), Small("Cancel", () => Done(false)))), "#ffffff0d")); Win.Dispatcher.BeginInvoke(() => { t.Focus(); Keyboard.Focus(t); t.SelectAll(); }, DispatcherPriority.Loaded);
         }
         else if (all.Length == 0) { var none = Ui.Note("Keep apps you use together in one place. Make a group, then add apps from their own menu or here."); none.FontSize = 12.5; box.Children.Add(none); }

@@ -39,7 +39,8 @@ sealed class Stage : Border
         catch (Exception e) when (Unreadable(e)) { if (job == mine) Fail(kind, e.Message); }
     }
     /// <summary>The fictional headphones of the design package. Only the card marked as a demo shows them.</summary>
-    public void Demo() { Stop(); inside.Children.Clear(); try { Photos([.. Enumerable.Range(0, 72).Select(i => $"pack://application:,,,/Breakwater;component/assets/demo/{i:00}.webp")]); } catch (Exception e) when (e is IOException or NotSupportedException or COMException or ArgumentException) { Fail("Headphones", e.Message); } }
+    internal static string DemoFrame(int i) => $"pack://application:,,,/Breakwater;component/assets/demo/{i:00}.png";
+    public void Demo() { Stop(); inside.Children.Clear(); try { Photos([.. Enumerable.Range(0, 72).Select(i => DemoFrame(i))]); } catch (Exception e) when (e is IOException or NotSupportedException or COMException or ArgumentException) { Fail("Headphones", e.Message); } }
     void Fail(string kind, string why) { Stop(); inside.Children.Clear(); Symbol(kind); Failed?.Invoke(why); }
     void Symbol(string kind) => inside.Children.Add(new Border { Width = 52, Height = 52, CornerRadius = new(26), Background = Ui.B("#ffffff14"), Child = Ui.Icon(DevicesPanel.Glyph(kind), 26) });
     static bool Quiet => Comfort.Still || Comfort.Saver;
@@ -56,7 +57,7 @@ sealed class Stage : Border
     void Photos(string[] files)
     {
         if (files.Length < 24) throw new InvalidDataException("A turntable needs at least 24 photos."); var img = new Image { Stretch = Stretch.Uniform, Margin = new(6) }; RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality); inside.Children.Add(img); int n = files.Length, high = (int)(tall * 2); var cache = new System.Collections.Concurrent.ConcurrentDictionary<int, BitmapImage>();
-        BitmapImage Read(int i) { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelHeight = high; b.UriSource = new(files[i]); b.EndInit(); b.Freeze(); return b; }
+        BitmapImage Read(int i) { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelHeight = files[i].StartsWith("pack:", StringComparison.Ordinal) ? Math.Min(304, high) : high; b.UriSource = new(files[i]); b.EndInit(); b.Freeze(); return b; }
         int Of(double a) => ((int)Math.Round(a / 360 * n) % n + n) % n; int rest = Of(35); cache[rest] = Read(rest);
         Action<double> go = a => { if (cache.TryGetValue(Of(a), out var b)) img.Source = b; }; turn = go; Entrance(360, 2.2);
         // The others are read in the order they turn past. One that is late is passed over, so the turn never waits for the disk.
@@ -70,8 +71,16 @@ sealed class Stage : Border
         inside.Children.Add(new Viewport3D { Camera = new PerspectiveCamera(eye, mid - eye, new(0, 1, 0), 32) { NearPlaneDistance = far / 100, FarPlaneDistance = far * 10 }, Children = { new ModelVisual3D { Content = scene } }, IsHitTestVisible = false }); turn = a => spin.Angle = a; Entrance();
     }
     /// <summary>28 degrees of travel, coming to rest at three-quarters.</summary>
-    void Entrance(double sweep = 28, double seconds = 1.1) { Cursor = Cursors.SizeWE; Background = Ui.B("#06091332"); var go = turn!; if (Quiet) { angle = 35; go(angle); return; } double start = -1; angle = 35 - sweep; go(angle); Frame.Run(Step); bool Step(double dt, double now) { if (turn != go || IsMouseCaptured) return false; if (start < 0) start = now; double q = M.Clamp((now - start) / seconds); angle = 35 - sweep + sweep * (1 - Math.Pow(1 - q, 3)); go(angle); return q < 1; } }
-    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { if (turn == null) { if (clip != null) Replay(); return; } grab = e.GetPosition(this); CaptureMouse(); e.Handled = true; }
+    int rotation;
+    public void Nudge(double degrees)
+    {
+        rotation++;
+        angle += degrees;
+        turn?.Invoke(angle);
+    }
+    public void Spin() { if (turn != null) Entrance(360, 2.2); }
+    void Entrance(double sweep = 28, double seconds = 1.1) { int run = ++rotation; Cursor = Cursors.SizeWE; var go = turn!; if (Quiet) { angle = 35; go(angle); return; } double start = -1; angle = 35 - sweep; go(angle); Frame.Run(Step); bool Step(double dt, double now) { if (run != rotation || turn != go || IsMouseCaptured) return false; if (start < 0) start = now; double q = M.Clamp((now - start) / seconds); angle = 35 - sweep + sweep * (1 - Math.Pow(1 - q, 3)); go(angle); return q < 1; } }
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { if (turn == null) { if (clip != null) Replay(); return; } rotation++; grab = e.GetPosition(this); CaptureMouse(); e.Handled = true; }
     protected override void OnMouseMove(MouseEventArgs e) { if (!IsMouseCaptured) return; var p = e.GetPosition(this); angle += (p.X - grab.X) * .6; grab = p; turn?.Invoke(angle); }
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) => ReleaseMouseCapture();
 }

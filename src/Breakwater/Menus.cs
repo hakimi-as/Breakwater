@@ -19,11 +19,16 @@ sealed class MenuPanel : Panel
     {
         "desktop" => [new("tune", "Notch settings", () => App.Shell?.NotchOn(Screen)?.Go("prefs")), new("town", "Workspaces", () => SpacesPanel.For(Screen, anchor).Launch()), new("desk", "Desktop settings", () => SettingsWindow.Open("Desktop")), new("dark", "Glass finish", () => FinishPanel.For(Screen, anchor).Launch(), Shell.Glass.Name), Companion_("Pebblewick", "town"), Companion_("Volt", "bolt")],
         "file" => [new("win", "All apps", () => StartPanel.For(Screen).Visit("apps")), new("back", "Recently opened", () => StartPanel.For(Screen).Visit("recent")), new("box", "File Shelf", () => StartPanel.OpenShelf(Screen), Shelf.Files.Count == 0 ? null : Shelf.Files.Count + ""), new("spot", "Search", () => SearchPanel.For(Screen).Launch())],
-        "view" => [new("dark", "Glass finish", () => FinishPanel.For(Screen, anchor).Launch(), Shell.Glass.Name), Flip("stack", "Dock contour", Store.Now.Contour, s => s with { Contour = !s.Contour }), Flip("song", "Album lighting", Store.Now.AlbumColour, s => s with { AlbumColour = !s.AlbumColour }), Flip("dock", "Hide the dock until needed", Store.Now.Hides, s => s.Hiding(!s.Hides)), Companion_("Pebblewick", "town"), Companion_("Volt", "bolt")],
-        "window" => [new("town", "Workspaces", () => SpacesPanel.For(Screen, anchor).Launch()), new("back", "Rewind layout", () => SpacesPanel.Rewind(Screen, anchor), Rewind.History.Count == 0 ? null : Rewind.History.Count + ""), new("desk", "Window previews", () => App.Shell?.Switcher()), new("screen", "Show desktop", Desk_)],
+        "view" => [.. NotchItem("studio", "tune", "Studio"), .. NotchItem("audio", "phones", "Device Studio"), new("dark", "Glass finish", () => FinishPanel.For(Screen, anchor).Launch(), Shell.Glass.Name), Flip("stack", "Dock contour", Store.Now.Contour, s => s with { Contour = !s.Contour }), Flip("song", "Album lighting", Store.Now.AlbumColour, s => s with { AlbumColour = !s.AlbumColour }), Flip("dock", "Hide the dock until needed", Store.Now.Hides, s => s.Hiding(!s.Hides)), Companion_("Pebblewick", "town"), Companion_("Volt", "bolt")],
+        "window" => [.. NotchItem("pair", "stack", "Saved pair"), new("town", "Workspaces", () => SpacesPanel.For(Screen, anchor).Launch()), new("back", "Rewind layout", () => SpacesPanel.Rewind(Screen, anchor), Rewind.History.Count == 0 ? null : Rewind.History.Count + ""), new("desk", "Window previews", () => App.Shell?.Switcher()), new("screen", "Show desktop", Desk_)],
         "help" => [new("play", Tour.Running ? "Stop tour" : "Play motion tour", Tour.Toggle, "20 sec"), new("bell", "Activities", () => App.Shell?.NotchOn(Screen)?.Go("activities")), new("settings", "Breakwater settings", SettingsWindow.Open)],
         _ => [.. order.SelectMany(Of).DistinctBy(i => i.Name)]
     };
+    Item[] NotchItem(string page, string icon, string label)
+    {
+        if (!Store.Now.NotchHome || (page == "pair" && Scenes.Private) || App.Shell?.NotchOn(Screen) == null) return [];
+        return [new(icon, label, () => App.Shell?.NotchOn(Screen)?.Go(page))];
+    }
     static Item Flip(string icon, string name, bool on, Func<Settings, Settings> f) => new(icon, name, () => Store.Set(f), on ? "On" : "Off");
     /// <summary>What Win+D does, asked of Explorer itself.</summary>
     public static void Desk_() { if (!Explorer("ToggleDesktop")) App.Notice("Windows did not show the desktop."); }

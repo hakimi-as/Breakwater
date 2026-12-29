@@ -34,8 +34,8 @@ sealed class DockBar : IDisposable
     readonly Screen32 screen; readonly double k; readonly Overlay glassWin; readonly Window input; readonly Canvas keys = new() { Background = Brushes.Transparent };
     readonly ContainerVisual root = Compose.C.CreateContainerVisual(), row = Compose.C.CreateContainerVisual(), dots = Compose.C.CreateContainerVisual();
     readonly GlassBody bed, tag; readonly SpriteVisual split = Compose.C.CreateSpriteVisual(), split0 = Compose.C.CreateSpriteVisual(), tagText = Compose.C.CreateSpriteVisual(), meter = Compose.C.CreateSpriteVisual(), meterBack = Compose.C.CreateSpriteVisual();
-    readonly List<Tile> tiles = []; readonly DispatcherTimer dwell = new() { Interval = TimeSpan.FromMilliseconds(320) }, leave = new() { Interval = TimeSpan.FromMilliseconds(420) }, raise = new() { Interval = TimeSpan.FromMilliseconds(550) };
-    readonly DispatcherTimer refine = new() { Interval = TimeSpan.FromMilliseconds(160) }; readonly double h; double w, shade; double u, dh, gap; double px = -999, axis; bool inside, engaged; Spring spread = new(0), slide = new(1), extra = new(0), tagFade = new(0);
+    readonly List<Tile> tiles = []; readonly DispatcherTimer dwell = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(320) }, leave = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(420) }, raise = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(550) };
+    readonly DispatcherTimer refine = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(160) }; readonly double h; double w, shade; double u, dh, gap; double px = -999, axis; bool inside, engaged; Spring spread = new(0), slide = new(1), extra = new(0), tagFade = new(0);
     double pivot, barLeft, barWidth, glintAt = -9; int hot = -1; double hotSince; Tile? shown; double hudUntil = -1, meterValue; Tile? held; Point downAt; bool dragging; double dragX, dragY; bool tucked; Rect32 region; bool dirty = true, disposed;
     // The hybrid's handle, in DIPs: resting, and once the pointer is near. fold runs from the whole dock, 0, to the handle, 1.
     const double Grip = 78, Wide = 132, Thin = 6, Thick = 10, Under = 5; Spring fold = new(0), near = new(0); readonly ShapeVisual grip = Compose.C.CreateShapeVisual(); readonly CompositionRoundedRectangleGeometry gripShape = Compose.C.CreateRoundedRectangleGeometry();
@@ -187,7 +187,13 @@ sealed class DockBar : IDisposable
         bool glow = s.AlbumColour && Media.Now?.Playing == true && !Focus.On && !Comfort.Saver; glowNow += ((glow ? 1 : 0) - glowNow) * (1 - Math.Exp(-dt * 8)); if (Math.Abs(glowNow - (glow ? 1 : 0)) < .003) glowNow = glow ? 1 : 0;
         bool wave = glowNow > 0 && !tucked && (s.Waves && !still || glowNow < 1 || dirty || move);
         bool glint = now - glintAt < .9;
-        if (dirty || move || lens || dragging) { dirty = false; Arrange(now); }
+        if (dirty || move || lens || dragging)
+        {
+            // Step returns false on the frame that snaps to rest. Paint that frame
+            // too, so pixel rounding, the resting icon brush and hit regions agree.
+            dirty = move || lens;
+            Arrange(now);
+        }
         else if (glint) Rim(now);
         bed.Glow(glowNow * (1 - .82 * spread.X) * (1 - M.Clamp(fold.X * 5))); if (wave) Wave(now);
         bool label = Label(dt, now);

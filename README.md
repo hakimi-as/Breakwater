@@ -1,5 +1,7 @@
 # Breakwater Eclipse
 
+[Update to 11.1.0 RC 2 or try a separate profile](docs/ECLIPSE_PREVIEW.md) · [Changes](docs/CHANGELOG.md)
+
 A replacement for the Windows 11 taskbar: a glass dock, a top bar with a live notch, and a Control Center. While you work, they shrink to a thin handle and a slim notch, and disappear under a full-screen game. Close Breakwater and the Windows taskbar comes back, even after a crash.
 
 ![The dock over a harbour at night, with one icon enlarged and the glass rising around it](docs/pictures/dock.jpg)

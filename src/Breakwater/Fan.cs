@@ -13,7 +13,7 @@ namespace Breakwater;
 sealed class Fan : Panel
 {
     static Fan Of(Screen32 s) => Get(s, x => new Fan(x));
-    readonly GlassBody neck; readonly DispatcherTimer grace = new() { Interval = TimeSpan.FromMilliseconds(160) };
+    readonly GlassBody neck; readonly DispatcherTimer grace = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(160) };
     sealed class Shot { public AppWindow Win = null!; public Button Key = null!; public Border Frame = null!; public nint Thumb; public Point32 Size; }
     readonly List<Shot> shots = []; int chosen; (double x, double top) anchor;
     public DockBar? Dock { get; private set; }

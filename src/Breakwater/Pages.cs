@@ -16,6 +16,8 @@ static partial class Pages
         ["music"] = new("Music", "song", Music, true), ["today"] = new("Today", "date", Today, true), ["bin"] = new("File Shelf", "box", Bin, true), ["device"] = new("Headphones", "phones", Device, true), ["timer"] = new("Focus", "timer", Timer, true),
         ["note"] = new("Quick note", "note", Note, true), ["clips"] = new("Clipboard", "copy", Clip, true), ["prayer"] = new("Prayer times", "moon", Pray, true), ["tools"] = new("Tools", "scan", Tools, true), ["calendar"] = new("Calendar", "date", Calendar), ["weather"] = new("Weather", "cloud", Sky),
         ["call"] = new("Microphone", "mic", Call), ["transfer"] = new("Transfers", "get", Transfer), ["message"] = new("Notices", "bell", Message), ["activities"] = new("Activities", "desk", Activities), ["prefs"] = new("Notch settings", "tune", Prefs), ["order"] = new("Pages & widgets", "desk", Order), ["more"] = new("More", "dots", More),
+        ["turntable"] = new("Headphone demo", "phones", Turntable),
+        ["pair"] = new("Saved pair", "layout", SavedPair),
         ["home"] = new("Home", "layout", Home), ["boards"] = new("Workspaces", "layout", Boards_), ["widgets"] = new("Live widgets", "layout", Gallery), ["organize"] = new("Arrange Home", "layout", Arrange), ["planner"] = new("Day planner", "date", Plan), ["clocks"] = new("Clocks", "clock", Clocks), ["photos"] = new("Photo frame", "town", Photos),
         ["audio"] = new("Audio", "phones", Sound), ["commands"] = new("Commands", "cmd", Ask), ["alert"] = new("Alerts", "bell", Glance), ["studio"] = new("Studio", "tune", Studio), ["dock"] = new("Desktop & Dock", "screen", Placement), ["capture"] = new("Capture", "shot", Capture), ["shot"] = new("Capture ready", "shot", Taken), ["drop"] = new("Breakwater Drop", "phone", Drop_), ["game"] = new("Game mode", "game", Game_), ["hud"] = new("Game mode", "game", Hud), ["summary"] = new("Session complete", "game", Summary),
     };
@@ -26,7 +28,7 @@ static partial class Pages
     /// <summary>One to five known pages, each once. A name from another version is dropped.</summary>
     public static string[] Known(string[]? want) { var k = (want ?? []).Where(p => p != null && all.TryGetValue(p, out var i) && i.Shortcut).Distinct().Take(5).ToArray(); return k.Length == 0 ? First : k; }
     public static string[] Pair(string[]? want) { var k = (want ?? []).Where(p => Widget.Contains(p)).Distinct().Take(2).ToList(); foreach (var d in Widget) if (k.Count < 2 && !k.Contains(d)) k.Add(d); return [.. k]; }
-    static readonly string[] sensitive = ["note", "clips", "message", "today", "music", "bin", "transfer", "device", "activities", "call", "alert", "planner", "shot", "photos"];
+    static readonly string[] sensitive = ["pair", "note", "clips", "message", "today", "music", "bin", "transfer", "device", "activities", "call", "alert", "planner", "shot", "photos"];
     public static PageView Make(string id, Notch n) => Scenes.Private && sensitive.Contains(id) ? new(Ui.Column(12, Head(n, Name(id), "Presenting"), Say("This page is hidden while you present."), Wide("Leave Presentation", () => { Scenes.Return("Personal"); n.Rebuild(); n.Restyle(); }))) : (Store.Now.NotchHome && twelve.TryGetValue(id, out var m) ? m : all[id].Make)(n);
 
     // ------------------------------------------------------------ building blocks

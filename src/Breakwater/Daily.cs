@@ -52,7 +52,7 @@ static class Desk
     }
     public static void Start()
     {
-        clock = new(TimeSpan.FromSeconds(15), DispatcherPriority.Background, (_, _) =>
+        clock = new(TimeSpan.FromSeconds(15), DispatcherPriority.Input, (_, _) =>
         {
             var (due, tasks) = Due(Now.Tasks, DateTimeOffset.Now); if (due.Length > 0 && Set(d => d with { Tasks = tasks })) foreach (var t in due) Activity.Say("today", Scenes.Private ? "A reminder is due" : t.Text, t.Due < DateTimeOffset.Now.AddMinutes(-10) ? "Was due " + t.Due.Value.ToLocalTime().ToString("t") : "Reminder", "date");
             Pray(DateTimeOffset.Now);

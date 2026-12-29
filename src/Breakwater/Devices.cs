@@ -95,7 +95,7 @@ sealed class Arrivals
 /// <summary>Live device inventory plus the local model registry.</summary>
 static class Devices
 {
-    static readonly System.Windows.Threading.DispatcherTimer settle = new(); static double first;
+    static readonly System.Windows.Threading.DispatcherTimer settle = new(System.Windows.Threading.DispatcherPriority.Input); static double first;
     static readonly Arrivals arrivals = new(); static readonly Dictionary<string, (string? evidence, string? model, int? battery)> facts = []; static int generation, labels;
     public static AudioDevice[] All { get; private set; } = [];
     public static AudioDevice? Now => All.FirstOrDefault(d => d.Default);

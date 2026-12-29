@@ -42,6 +42,8 @@ class Sheet : IDisposable
     {
         Host.Child = content; Host.Width = width; Host.Height = double.NaN; Host.InvalidateMeasure(); Host.Measure(new(width, most)); return Math.Min(most, Math.Ceiling(Host.DesiredSize.Height));
     }
+    /// <summary>Whole pixels that hold a height. Rounding down would leave it half a pixel short, and show a scroll bar for that.</summary>
+    public static double Pixels(double dips, double scale) => Math.Ceiling(dips * scale - .001);
     /// <summary>Moves or resizes; from closed it is simply there.</summary>
     public void Place(double left, double top, double width, double height, bool jump = false)
     {
@@ -143,7 +145,7 @@ abstract class Panel(string title, Screen32 screen, double width, double radius,
     {
         double W = Screen.Bounds.W / K, H = Screen.Bounds.H / K, top = Top(H), most = top < 0 ? H + top - 44 : H - top - Bottom; var had = Win.IsKeyboardFocusWithin;
         double tall = Fill(Build(), Math.Min(Width, W * .96), most), wide = Math.Min(Width, W * .96), left = M.Clamp(Left(W), 6, Math.Max(6, W - wide - 6));
-        Place(Math.Round(Screen.Bounds.L + left * K), Math.Round(Screen.Bounds.T + (top < 0 ? H + top - tall : top) * K), Math.Round(wide * K), Math.Round(tall * K)); if (had) Win.Focus();
+        Place(Math.Round(Screen.Bounds.L + left * K), Math.Round(Screen.Bounds.T + (top < 0 ? H + top - tall : top) * K), Math.Round(wide * K), Pixels(tall, K)); if (had) Win.Focus();
     }
     public static void CloseActive(bool giveBack = true)
     {
@@ -157,7 +159,7 @@ abstract class Panel(string title, Screen32 screen, double width, double radius,
 /// <summary>One line that says what happened, for two seconds.</summary>
 sealed class Toast(Screen32 s) : Sheet("Breakwater message", s.Scale, 18, false, new(16, 10, 16, 10))
 {
-    readonly DispatcherTimer gone = new(); bool wired;
+    readonly DispatcherTimer gone = new(DispatcherPriority.Input); bool wired;
     public void Say(string text, bool stay = false)
     {
         if (!wired) { wired = true; gone.Tick += (_, _) => { gone.Stop(); Dismiss(); }; }

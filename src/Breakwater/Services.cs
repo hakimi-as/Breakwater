@@ -286,7 +286,7 @@ sealed class Live(Func<Reading> read, Func<string, double, Task<bool>> write, Ac
 /// <summary>A local timer. It never claims to have changed Windows' own Do Not Disturb. It runs on the time since the PC started, so sleep counts and changing the clock does not. What is needed to go on after a restart is kept on disk.</summary>
 static class Focus
 {
-    static long end, left; static readonly System.Windows.Threading.DispatcherTimer tick = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    static long end, left; static readonly System.Windows.Threading.DispatcherTimer tick = new(System.Windows.Threading.DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(250) };
     public static Func<long> Clock = () => Environment.TickCount64; public static readonly string[] Kinds = ["Focus", "Short break", "Long break"]; public static readonly int[] Usual = [25, 5, 15];
     public static TimeSpan Length { get; private set; } = TimeSpan.FromMinutes(25);
     public static long Deadline => end;

@@ -83,7 +83,7 @@ sealed class App : Application
         return 0;
     }
     /// <summary>Displays settle in several steps; act once.</summary>
-    public static void Later() { if (rebuild == null) { rebuild = new() { Interval = TimeSpan.FromMilliseconds(450) }; rebuild.Tick += (_, _) => { rebuild.Stop(); Shell?.Reflow(); if (woke) { woke = false; Audio.Refresh(); Desktop.Scan(); } }; } rebuild.Stop(); rebuild.Start(); }
+    public static void Later() { if (rebuild == null) { rebuild = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(450) }; rebuild.Tick += (_, _) => { rebuild.Stop(); Shell?.Reflow(); if (woke) { woke = false; Audio.Refresh(); Desktop.Scan(); } }; } rebuild.Stop(); rebuild.Start(); }
     public static void Quit()
     {
         if (closing) return; closing = true;
@@ -131,7 +131,7 @@ static class Taskbar
             if (!File.Exists(Note)) { Directory.CreateDirectory(Store.Folder); File.WriteAllText(Note, State.ToString()); }
             if (guard is not { HasExited: false }) { Tally.Hit("guard"); guard = Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "BreakwaterGuard.exe"), ["--guard", Environment.ProcessId.ToString(), "--data", Store.Folder]) { UseShellExecute = false }); }
             if ((State & 1) == 0) State = 1;                                    // gives its strip of the screen back
-            away = true; timer ??= new(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) => Keep(), App.Ui); timer.Start(); Keep();
+            away = true; timer ??= new(TimeSpan.FromMilliseconds(400), DispatcherPriority.Input, (_, _) => Keep(), App.Ui); timer.Start(); Keep();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { Log.Error("taskbar", e); Restore(); }      // without its guard it stays where it is
     }
@@ -188,7 +188,7 @@ sealed class Reserve : IDisposable
 sealed class Shell : IDisposable
 {
     readonly List<DockBar> docks = []; readonly List<Rail> rails = []; readonly List<Notch> notches = []; static readonly Dictionary<nint, int> feet = [];
-    Toast? toast; Player? player; readonly DispatcherTimer edge = new() { Interval = TimeSpan.FromMilliseconds(140) }; object? resting; long since; string look = ""; bool building;
+    Toast? toast; Player? player; readonly DispatcherTimer edge = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(140) }; object? resting; long since; string look = ""; bool building;
     public static double GlassFade { get; private set; }
     /// <summary>The chosen finish, or the one Pebblewick's weather suggests when that is switched on.</summary>
     public static Finish Glass => Store.Now.AutoGlass && Bridge.Town is { Shown: true } t ? Finish.Named(FromTown(t)) : Finish.Named(Store.Now.Finish);
@@ -234,7 +234,7 @@ sealed class Shell : IDisposable
     public void TakeFocus() => Main.TakeFocus();
     Screen32 ScreenHere() { Native.GetCursorPos(out var p); var m = Native.MonitorFromPoint(p, 2); return rails.FirstOrDefault(r => r.Screen.Handle == m)?.Screen ?? rails[0].Screen; }
 
-    readonly Follower follower = new(); readonly DispatcherTimer follow = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    readonly Follower follower = new(); readonly DispatcherTimer follow = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(250) };
     void Follow() { var s = Store.Now; var w = Desktop.Windows.FirstOrDefault(x => x.Hwnd == Desktop.Front); int to = follower.See(w?.Exe == null ? null : Path.GetFileNameWithoutExtension(w.Exe), s.NotchSpace, s.NotchFollow && s.NotchHome, s.NotchFollows, Environment.TickCount64 / 1000.0); if (to >= 0) Store.Drift(x => x with { NotchSpace = to }); if (follower.Waiting) follow.Start(); else follow.Stop(); }
     public void Tuck() => Tucks();
     void OnWindows() { Follow(); Game.Watch(); foreach (var d in docks) d.Sync(); Tucks(); if (Panel.Active is Fan f) f.Refresh(); }
@@ -323,7 +323,7 @@ sealed class Rail : IDisposable
 {
     public const double Height = 39;
     public readonly Screen32 Screen; readonly Overlay glass; readonly Window win; readonly ContainerVisual root = Compose.C.CreateContainerVisual(); readonly SpriteVisual back = Compose.C.CreateSpriteVisual(), tint = Compose.C.CreateSpriteVisual(), line = Compose.C.CreateSpriteVisual();
-    readonly CompositionColorBrush colour = Compose.C.CreateColorBrush(); readonly Dictionary<string, Button> keys = []; readonly TranslateTransform slide = new(); readonly TextBlock clock = Ui.Text("", 13.5), name = Ui.Text("Desktop", 13.5, 650), charge = Ui.Text("", 12.5, 600); readonly Border dot = new() { Width = 7, Height = 7, CornerRadius = new(4), Background = Ui.B("#4aa3ff"), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, -1, -2, 0), Visibility = Visibility.Collapsed }; readonly DispatcherTimer minute = new(), leave = new() { Interval = TimeSpan.FromMilliseconds(700) };
+    readonly CompositionColorBrush colour = Compose.C.CreateColorBrush(); readonly Dictionary<string, Button> keys = []; readonly TranslateTransform slide = new(); readonly TextBlock clock = Ui.Text("", 13.5), name = Ui.Text("Desktop", 13.5, 650), charge = Ui.Text("", 12.5, 600); readonly Border dot = new() { Width = 7, Height = 7, CornerRadius = new(4), Background = Ui.B("#4aa3ff"), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, -1, -2, 0), Visibility = Visibility.Collapsed }; readonly DispatcherTimer minute = new(DispatcherPriority.Input), leave = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(700) };
     Spring up = new(1); bool tucked, over; readonly DockPanel row;
     public nint Hwnd => win.Handle();
     public readonly Reserve Space;

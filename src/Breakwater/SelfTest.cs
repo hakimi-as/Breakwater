@@ -12,8 +12,17 @@ static partial class SelfTest
     static void Is(bool ok, string what) { done++; if (!ok) { bad++; Console.WriteLine("FAIL  " + what); } }
     public static int Run()
     {
+        // Even tests outside Apart (e.g. Game.Start) can write logs or reload settings.
+        var previous = Store.Folder;
+        var temp = Directory.CreateTempSubdirectory("bw-selftest-");
+        Store.Folder = temp.FullName;
+        try { return RunChecks(); }
+        finally { Store.Folder = previous; temp.Delete(true); }
+    }
+    static int RunChecks()
+    {
         AttachConsole(-1); Console.SetOut(new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true });
-        foreach (var t in new Action[] { Springs, Lens_, Fold, Settings_, Devices_, Pipe, Layouts, Words, Outlines, Models_, Power_, Arriving, Notch_, Daily, Edges, Draft, Damage, Replays, Home_, Grammar, Timer_, Upgrade, Drops, Agendas, Games, Traces, Snaps, Tongue, Audit }) try { t(); } catch (Exception e) { bad++; Console.WriteLine($"FAIL  {t.Method.Name}: {e}"); }
+        foreach (var t in new Action[] { Springs, Lens_, Fold, Settings_, Devices_, Pipe, Layouts, Words, Outlines, Models_, Power_, Arriving, Notch_, Daily, Edges, Draft, Damage, Replays, Home_, Grammar, Timer_, Upgrade, Drops, Agendas, Games, Traces, Snaps, Tongue, Audit, PanelPixels, AppPairs, NativeTurntable }) try { t(); } catch (Exception e) { bad++; Console.WriteLine($"FAIL  {t.Method.Name}: {e}"); }
         Console.WriteLine($"{done - bad}/{done} checks passed"); return bad;
     }
     static void Springs()
@@ -25,6 +34,11 @@ static partial class SelfTest
     }
     static void Lens_()
     {
+        foreach (double distance in new[] { 0, .5, 1.5, 2.179, Lens.Influence, 3, 32 })
+        {
+            double expected = .5 + .5 * Math.Cos(Math.PI * Math.Min(1, distance / Lens.Influence));
+            Is(Lens.Weight(0, distance) == expected && Lens.Weight(distance, 0) == expected, $"lens falloff at {distance} slots");
+        }
         const int n = 11; Span<double> x = stackalloc double[n], s = stackalloc double[n], g = stackalloc double[n]; g.Fill(1); double u = 40.8, worst = 0, last = 0, jump = 0;
         for (double a = 200; a <= 700; a += .5) { var (p, total) = Lens.Solve(u, a, 450, 1, .69, n - 1, g, x, s); double off = 450 - total / 2; int i = Math.Min(n - 2, (int)p); if (p is > 0 and < n - 1) worst = Math.Max(worst, Math.Abs(off + x[i] + (x[i + 1] - x[i]) * (p - i) - a)); if (a > 200) jump = Math.Max(jump, Math.Abs(p - last)); last = p; for (int j = 1; j < n; j++) if (x[j] - x[j - 1] < u * (s[j] + s[j - 1]) / 2) { Is(false, "icons overlap"); return; } }
         Is(worst < 1.5, $"the icon under the pointer stays under it ({worst:0.00})"); Is(jump < .05, "no jumps between icons"); Is(Math.Abs(Lens.Weight(3, 3) - 1) < 1e-12 && Lens.Weight(3, 5.3) == 0, "influence ends after 2.18 slots");

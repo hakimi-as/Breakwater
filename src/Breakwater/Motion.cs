@@ -67,7 +67,11 @@ static class Frame
 static class Lens
 {
     public const double Pitch = 1.30, Influence = 2.18;
-    public static double Weight(double i, double pivot) => .5 + .5 * Math.Cos(Math.PI * Math.Min(1, Math.Abs(i - pivot) / Influence));
+    public static double Weight(double i, double pivot)
+    {
+        double distance = Math.Abs(i - pivot);
+        return distance >= Influence ? 0 : .5 + .5 * Math.Cos(Math.PI * (distance / Influence));
+    }
 
     /// <summary>Lays the row out around pivot. x receives icon centres from the row's left edge, s the scales. A divider stands before index 1, after the Windows tile, and before index gap, the bin.</summary>
     public static double Arrange(double u, double pivot, double spread, double mag, int gap, ReadOnlySpan<double> grow, Span<double> x, Span<double> s)
@@ -75,7 +79,7 @@ static class Lens
         double total = u * .33;
         for (int i = 0; i < x.Length; i++)
         {
-            s[i] = 1 + mag * Weight(i, pivot) * spread;
+            s[i] = spread == 0 ? 1 : 1 + mag * Weight(i, pivot) * spread;
             if (i == 1 || i == gap) total += u * .26;
             x[i] = total + s[i] * u * grow[i] / 2;
             total += u * (s[i] + .30) * grow[i];
@@ -92,7 +96,10 @@ static class Lens
         {
             int a = Math.Min(n - 2, (int)pivot);
             double at = x[a] + (x[a + 1] - x[a]) * (pivot - a);
-            pivot = Math.Clamp(pivot + (axis - center + total / 2 - at) / (u * Pitch) * .68, 0, n - 1);
+            double next = Math.Clamp(pivot + (axis - center + total / 2 - at) / (u * Pitch) * .68, 0, n - 1);
+            if (next == pivot) break;
+            pivot = next;
+            if (spread == 0) continue; // The pivot still tracks the pointer, but all scales stay at one.
             total = Arrange(u, pivot, spread, mag, gap, grow, x, s);
         }
         return (pivot, total);
@@ -133,5 +140,6 @@ static class Log
             }
         }
         catch (IOException) { }
+        catch (UnauthorizedAccessException) { } // A read-only log must not interrupt a shell action.
     }
 }

@@ -1,5 +1,30 @@
 # Changes
 
+## 11.1.0-rc.2
+
+- While music plays, the notch, dock, menus and reminders respond on time again. Hovering the notch could take over three seconds, or do nothing.
+- After Restore pair, the keyboard goes to one of the two windows and the notch gets out of the way of their title bars.
+- Menus no longer show a scroll bar at 125% scaling when everything fits.
+- The moon on the Weather page is round, and the headphone demo has no box behind it.
+- The updater accepts an earlier release candidate.
+
+## 11.1.0-rc.1
+
+- The Window menu opens Saved pair. The View menu opens Studio and Device Studio. These shortcuts follow the active screen and respect the classic notch setting.
+- Select the cover or vinyl in Now Playing to flip between them.
+- In Devices, open Headphone demo to spin the sample with the pointer or buttons. The 72 native frames also work without a WebP codec. The real device card still uses verified media only.
+- A separate per-user updater checks the staged build and keeps the previous installation for rollback.
+
+## 11.1.0-preview.1
+
+- Personal can place Kiro and ChatGPT side by side with a choice of display, three splits and one session Undo. The picker disappears in Presentation. Configured Prayer and custom widget slots are preserved.
+- Home adds a Control Center shortcut. More holds Drop, Prayer and Alerts. Focus adds presets for 5, 25 and 50 minutes.
+- Device Studio shows the current output, calls endpoint and available battery information. Presentation hides app mixer names.
+- Studio previews dock zoom and reduced motion, keeping Apply, Undo and Cancel in reach.
+- The dock and notch settle cleanly after motion. Self-tests use a temporary settings folder.
+
+See [the preview guide](ECLIPSE_PREVIEW.md) to try it with a separate profile.
+
 ## 11.0.3
 
 - Presentation also hides the audio device in the desktop widgets, on the Audio and Game mode pages and when one connects, and the song and the note in what a screen reader says.

@@ -10,7 +10,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>11.0.3</Version>
+    <Version>11.1.0-rc.2</Version>
     <Product>Breakwater</Product>
     <StartupObject>Breakwater.App</StartupObject>
     <ApplicationIcon>assets\boat.ico</ApplicationIcon>
@@ -18,7 +18,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="assets\boat.png" />
-    <Resource Include="assets\demo\*.webp" />
+    <Resource Include="assets\demo\*.png" />
     <Resource Include="assets\zones.txt" />
     <Resource Include="assets\ms.txt" />
     <PackageReference Include="System.Management" Version="10.0.16" />

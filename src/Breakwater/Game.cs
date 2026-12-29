@@ -10,7 +10,7 @@ namespace Breakwater;
 /// <summary>A quiet display for a game: only the screen it is on. Nothing touches the game itself, and only what Windows measures is shown.</summary>
 static class Game
 {
-    public static bool On => screen != 0; static nint screen, window; static DateTime since; static readonly List<Meters.Sample> seen = []; static readonly DispatcherTimer beat = new() { Interval = TimeSpan.FromSeconds(1) }; public static event Action? Changed;
+    public static bool On => screen != 0; static nint screen, window; static DateTime since; static readonly List<Meters.Sample> seen = []; static readonly DispatcherTimer beat = new(DispatcherPriority.Input) { Interval = TimeSpan.FromSeconds(1) }; public static event Action? Changed;
     public record Report(TimeSpan Time, double? Cpu, double? Memory, double? Gpu, int Queued, Meters.Sample[] Samples); public static Report? Last { get; private set; } public static int Queued { get; private set; } static bool byHand;
     static Game() => beat.Tick += (_, _) => { Meters.Look(); if (window != 0 && !Native.IsWindow(window)) End(); };
     public static bool Here(nint s) => On && s == screen; public static IReadOnlyList<Meters.Sample> Samples => seen;
@@ -33,13 +33,13 @@ static class Game
 sealed class Standby : Window
 {
     [DllImport("user32", CharSet = CharSet.Unicode)] static extern bool SystemParametersInfoW(uint a, uint b, System.Text.StringBuilder s, uint f); [StructLayout(LayoutKind.Sequential)] struct Input_ { public int Size; public uint Time; } [DllImport("user32")] static extern bool GetLastInputInfo(ref Input_ i);
-    static Standby? one; static nint before; static readonly DispatcherTimer idle = new() { Interval = TimeSpan.FromSeconds(10) }; static bool rested = true; public static bool On => one != null;
+    static Standby? one; static nint before; static readonly DispatcherTimer idle = new(DispatcherPriority.Input) { Interval = TimeSpan.FromSeconds(10) }; static bool rested = true; public static bool On => one != null;
     public static void Watch() { idle.Tick += (_, _) => { var i = new Input_ { Size = 8 }; if (!GetLastInputInfo(ref i)) return; double m = (uint)(Environment.TickCount - (int)i.Time) / 60000.0; if (m < .5) rested = true; if (rested && Due(m, Store.Now.StandbyAfter, Eligible)) { rested = false; Show(Native.Screens()[0]); } }; void Set() { if (Store.Now.StandbyAfter > 0) idle.Start(); else idle.Stop(); } Store.Changed += Set; Set(); }
     static bool Eligible => one == null && !App.Locked && !Scenes.Private && !Game.On && Desktop.Fullscreen.Count == 0 && Media.Now?.Playing != true && Audio.Talkers.Length == 0;
     public static bool Due(double minutes, int after, bool eligible) => after > 0 && eligible && minutes >= after;
     public static void Show(Screen32 s) { if (one != null || App.Locked) return; before = Desktop.LastApp; App.Shell?.NotchOn(s)?.Shut(false); Panel.CloseActive(false); one = new(s); one.Show(); one.Place(s.Bounds); Native.SetWindowPos(one.Handle(), -1, 0, 0, 0, 0, Native.NoMove | Native.NoSize); Native.SetForegroundWindow(one.Handle()); one.Activate(); one.Focus(); Bridge.Event("standby.started"); }
     public static void Wake() { if (one is not { } o) return; one = null; o.Close(); if (before != 0 && Native.IsWindow(before) && !Native.IsIconic(before)) Native.SetForegroundWindow(before); }
-    readonly DispatcherTimer beat = new() { Interval = TimeSpan.FromSeconds(1) }; readonly TextBlock clock, date, sky, next; readonly StackPanel song = new() { Orientation = Orientation.Horizontal }; bool pressed; string shown = "?";
+    readonly DispatcherTimer beat = new(DispatcherPriority.Input) { Interval = TimeSpan.FromSeconds(1) }; readonly TextBlock clock, date, sky, next; readonly StackPanel song = new() { Orientation = Orientation.Horizontal }; bool pressed; string shown = "?";
     Standby(Screen32 s)
     {
         Title = "Breakwater Standby"; System.Windows.Automation.AutomationProperties.SetName(this, "Standby. Press any key to wake"); WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true; FontFamily = Ui.Font; Foreground = Brushes.White; Cursor = Cursors.None; Background = Paper(); double k = Math.Min(1, s.Bounds.W / s.Scale / 1440);

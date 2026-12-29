@@ -85,6 +85,10 @@ record Settings
     /// <summary>Whatever another version wrote and this one does not know. It is written back untouched.</summary>
     [JsonExtensionData] public Dictionary<string, JsonElement>? Rest { get; init; }
     public bool NotchHover { get; init; } = true;
+    /// <summary>Looks up what Spotify plays at LRCLIB, so it is off until it is asked for.</summary>
+    public bool NotchLyrics { get; init; }
+    /// <summary>Seconds the lyrics are shown earlier, or later when negative.</summary>
+    public double NotchLyricsShift { get; init; }
     public bool NotchVisits { get; init; } = true;
     public string[] NotchPages { get; init; } = Pages.First;
     public string[] NotchWidgets { get; init; } = ["weather", "prayer"];
@@ -153,7 +157,7 @@ record Settings
     static Edge Known(Edge e, Edge d) => Enum.IsDefined(e) ? e : d;
     Settings Ranged() => this with
     {
-        Version = Current, NotchMode = Enum.IsDefined(NotchMode) ? NotchMode : NotchMode.Notch, NotchPages = Pages.Known(NotchPages), NotchWidgets = Pages.Pair(NotchWidgets), FocusMinutes = Math.Clamp(FocusMinutes, 1, 180), PairPercent = AppPair.Clean(PairPercent), NotchSpace = Math.Clamp(NotchSpace, 0, 5), NotchSlots = Boards.Clean(NotchSlots), NotchLook = Math.Clamp(NotchLook, 0, 4), NotchSky = Math.Clamp(NotchSky, 0, 3), NotchFollows = NotchFollows ?? Boards.Follows(),
+        Version = Current, NotchMode = Enum.IsDefined(NotchMode) ? NotchMode : NotchMode.Notch, NotchPages = Pages.Known(NotchPages), NotchWidgets = Pages.Pair(NotchWidgets), FocusMinutes = Math.Clamp(FocusMinutes, 1, 180), PairPercent = AppPair.Clean(PairPercent), NotchSpace = Math.Clamp(NotchSpace, 0, 5), NotchSlots = Boards.Clean(NotchSlots), NotchLook = Math.Clamp(NotchLook, 0, 4), NotchLyricsShift = Fix(NotchLyricsShift, -1.5, 1.5, 0), NotchSky = Math.Clamp(NotchSky, 0, 3), NotchFollows = NotchFollows ?? Boards.Follows(),
         WidgetsOut = Boards.Clean(WidgetsOut), WidgetGlass = Math.Clamp(WidgetGlass, 0, 2), WidgetBlur = Fix(WidgetBlur, 0, 40, 22), WidgetTint = Fix(WidgetTint, 10, 95, 42), WidgetRound = Fix(WidgetRound, 15, 34, 25), WidgetClocks = [.. (WidgetClocks ?? []).Where(z => z != null && TimeZoneInfo.TryFindSystemTimeZoneById(z, out _)).Take(4)], Groups = Group.Clean(Groups), GameApps = [.. (GameApps ?? []).Where(g => !string.IsNullOrWhiteSpace(g)).Take(40)], StandbyAfter = Math.Clamp(StandbyAfter, 0, 240), Language = Language is "en" or "ms" ? Language : "auto",
         City = City is { Name: not null, Lat: >= -90 and <= 90, Lon: >= -180 and <= 180 } ? City : null, RailEdge = Known(RailEdge, Edge.Keep) is Edge.Float ? Edge.Keep : Known(RailEdge, Edge.Keep), DockEdge = Known(DockEdge, Edge.Float), DockRest = Known(DockRest, Edge.Float) is Edge.Auto ? Edge.Float : Known(DockRest, Edge.Float), Finish = Breakwater.Finish.Named(Finish).Name,
         Size = Fix(Size, .64, 1.36, 1), Magnification = Fix(Magnification, 0, 1, .69), Gap = Fix(Gap, 0, 24, 7), Corner = Fix(Corner, .1, .5, .32),

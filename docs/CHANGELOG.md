@@ -1,5 +1,18 @@
 # Changes
 
+## 11.1.0-rc.5
+
+- Resting the pointer at the top edge opens the notch again while lyrics show over an app. It used to waver and stay shut.
+- In live lyrics the word being sung stands out: it takes more of the album's colour, and the words around it are dimmer.
+- Lines that almost fit are set a little smaller, so more songs keep the slim notch with one row.
+- Settings has Lyrics timing, from 1.5 seconds later to 1.5 seconds earlier.
+
+## 11.1.0-rc.4
+
+- Live lyrics in the notch, off until you turn it on. While Spotify plays, the closed notch widens and shows the current line. Where a song has word times, each word lights up as it is sung.
+- The notch closes for long solos, after two seconds of pause and when a song has no synced lyrics. Over open apps it moves aside when the pointer comes near.
+- Lyrics come from LRCLIB, which receives the song title, artist and length. They are kept on this PC, and Settings can clear them. Your own .lrc files come first.
+
 ## 11.1.0-rc.3
 
 - A card on Home now grows into the page it opens, and the page folds back into its card. Words are never stretched, and the old and new words never overlap.

@@ -86,12 +86,30 @@ static class Clips
     public static bool Copy(Clip c) { if (c.Text != null) return Copy(c.Text); try { Clipboard.SetImage(c.Image!); return true; } catch (Exception e) when (e is COMException or ExternalException) { return false; } }
 }
 
-/// <summary>The only places Breakwater ever asks on the internet, each switched on by choosing a city, a zone or a currency. Nothing else is sent.</summary>
+/// <summary>The only places Breakwater ever asks on the internet, each switched on by choosing a city, a zone or a currency, or by turning on live lyrics. Nothing else is sent.</summary>
 static class Online
 {
     static readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(15), MaxResponseContentBufferSize = 2_000_000 };
     public static async Task<JsonNode?> Get(string url, HttpContent? post = null) { try { if (post == null) return JsonNode.Parse(await http.GetStringAsync(url)); using var r = await http.PostAsync(url, post); return JsonNode.Parse(await r.EnsureSuccessStatusCode().Content.ReadAsStringAsync()); } catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException) { return null; } }
     public static string Num(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);
+    /// <summary>Timed lyrics from LRCLIB, "" when it has none for this song. Null means it could not be asked, which says nothing about the song.</summary>
+    public static async Task<string?> Song(string title, string artist, double seconds)
+    {
+        async Task<(bool ok, JsonNode? n)> Ask(string path)
+        {
+            using var q = new HttpRequestMessage(HttpMethod.Get, "https://lrclib.net/api/" + path); q.Headers.UserAgent.ParseAdd("Breakwater/" + typeof(App).Assembly.GetName().Version!.ToString(3));
+            using var r = await http.SendAsync(q); return r.StatusCode == System.Net.HttpStatusCode.NotFound ? (true, null) : r.IsSuccessStatusCode ? (true, JsonNode.Parse(await r.Content.ReadAsStringAsync())) : (false, null);
+        }
+        try
+        {
+            string E(string v) => Uri.EscapeDataString(v); var (ok, n) = await Ask($"get?track_name={E(title)}&artist_name={E(artist)}&duration={Num(Math.Round(seconds))}"); if (!ok) return null;
+            if (n is JsonObject o && ((bool?)o["instrumental"] == true || (string?)o["syncedLyrics"] is { Length: > 0 })) return Lyrics.From(o);
+            // The same song under a plainer name: players add remaster years and every guest.
+            (ok, n) = await Ask($"search?track_name={E(Lyrics.Plain(title))}&artist_name={E(artist.Split(',', ';')[0].Trim())}"); if (!ok) return null;
+            double Off(JsonObject x) => Math.Abs((double?)x["duration"] is { } d ? d - seconds : 999); return (n as JsonArray)?.OfType<JsonObject>().Where(x => (string?)x["syncedLyrics"] is { Length: > 0 } && Off(x) <= 3).OrderByDescending(x => (bool?)x["hasWordSync"] == true).ThenBy(Off).FirstOrDefault() is { } best ? Lyrics.From(best) : "";
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException or FormatException) { return null; }
+    }
 }
 record Place(string Name, double Lat, double Lon);
 
@@ -184,21 +202,93 @@ static class Calc
     }
 }
 
-/// <summary>Timed lines from an .lrc file the user has. None are looked up or guessed.</summary>
+/// <summary>Timed lines: from an .lrc file the user has, or, with live lyrics on, from LRCLIB for what Spotify plays. None are guessed.</summary>
 static class Lyrics
 {
-    public record Line(TimeSpan At, string Text);
+    public record Word(TimeSpan At, int Start, int Length);
+    /// <summary>End and Words only where the source really gives them.</summary>
+    public record Line(TimeSpan At, string Text, TimeSpan? End = null, Word[]? Words = null);
+    static TimeSpan Stamp(Match m) => TimeSpan.FromMinutes(int.Parse(m.Groups[1].Value)) + TimeSpan.FromSeconds(int.Parse(m.Groups[2].Value) + (m.Groups[3].Success ? double.Parse("0." + m.Groups[3].Value, CultureInfo.InvariantCulture) : 0));
     public static Line[] Parse(string lrc)
     {
-        var all = new List<Line>(); foreach (var l in lrc.Split('\n').Take(4000)) { var m = Regex.Match(l.Trim(), @"^((?:\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\])+)(.*)$"); if (!m.Success) continue; foreach (Match t in Regex.Matches(m.Groups[1].Value, @"\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]")) all.Add(new(TimeSpan.FromMinutes(int.Parse(t.Groups[1].Value)) + TimeSpan.FromSeconds(int.Parse(t.Groups[2].Value) + (t.Groups[3].Success ? double.Parse("0." + t.Groups[3].Value, CultureInfo.InvariantCulture) : 0)), m.Groups[2].Value.Trim())); }
-        return [.. all.Where(l => l.Text != "").OrderBy(l => l.At)];
+        var all = new List<Line>();
+        foreach (var l in lrc.Split('\n').Take(4000))
+        {
+            var m = Regex.Match(l.Trim(), @"^((?:\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\])+)(.*)$"); if (!m.Success) continue; var at = Regex.Matches(m.Groups[1].Value, @"\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]").Select(Stamp).ToArray();
+            var (text, end, words) = Sung(m.Groups[2].Value.Trim(), at[0]); if (at.Length > 1) (end, words) = (null, null); foreach (var t in at) all.Add(new(t, text, end, words));
+        }
+        // A time without words is where the line before it ends.
+        var o = all.OrderBy(l => l.At).ToArray(); for (int i = 0; i + 1 < o.Length; i++) if (o[i] is { Text: not "", End: null } && o[i + 1].Text == "") o[i] = o[i] with { End = o[i + 1].At };
+        return [.. o.Where(l => l.Text != "")];
     }
+    /// <summary>The words of a line with a time in front of each: &lt;01:02.30&gt;word. A last time with nothing behind it ends the line.</summary>
+    static (string, TimeSpan?, Word[]?) Sung(string s, TimeSpan at)
+    {
+        var tags = Regex.Matches(s, @"<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>"); if (tags.Count == 0) return (s, null, null); var text = new StringBuilder(); var words = new List<Word>(); TimeSpan? end = null;
+        void Add(string part, TimeSpan t) { if (text.Length == 0) part = part.TrimStart(); var w = part.Trim(); if (w != "") words.Add(new(t, text.Length + part.IndexOf(w, StringComparison.Ordinal), w.Length)); text.Append(part); }
+        Add(s[..tags[0].Index], at); for (int i = 0; i < tags.Count; i++) { int from = tags[i].Index + tags[i].Length; var part = s[from..(i + 1 < tags.Count ? tags[i + 1].Index : s.Length)]; if (i == tags.Count - 1 && part.Trim() == "") end = Stamp(tags[i]); else Add(part, Stamp(tags[i])); }
+        return (text.ToString().TrimEnd(), end, words.Count > 0 ? [.. words] : null);
+    }
+    /// <summary>What LRCLIB answered, as an .lrc text with a time for each word where it has them.</summary>
+    public static string From(JsonObject o) => (bool?)o["hasWordSync"] == true && (string?)o["lyricsfile"] is { } f && Words(f) is { } w ? w : (bool?)o["instrumental"] == true ? "" : (string?)o["syncedLyrics"] ?? "";
+    /// <summary>Its word times come in a small YAML file. Anything in it that is not plain keys and values: null, and the lines are used.</summary>
+    static string? Words(string yaml)
+    {
+        var lines = new List<(Dictionary<string, string> own, List<Dictionary<string, string>> words)>(); bool inside = false; Dictionary<string, string>? into = null;
+        foreach (var raw in yaml.Split('\n').Select(l => l.TrimEnd('\r')))
+        {
+            if (raw.Trim() == "") continue; if (raw[0] is not (' ' or '-')) { inside = raw.StartsWith("lines:"); continue; } if (!inside) continue;
+            var m = Regex.Match(raw, @"^( *)(- )?([a-z_]+):(?: (.*))?$"); if (!m.Success) return null;
+            if (m.Groups[2].Success) { into = []; if (m.Groups[1].Length == 0) lines.Add((into, [])); else if (lines.Count > 0) lines[^1].words.Add(into); else return null; }
+            if (into == null || Bare(m.Groups[4].Value) is not { } v) return null; into[m.Groups[3].Value] = v;
+        }
+        static string? Bare(string v) { if (v.Length > 1 && v[0] == '\'' && v[^1] == '\'') return v[1..^1].Replace("''", "'"); if (v.StartsWith('"')) try { return (string?)JsonNode.Parse(v); } catch (JsonException) { return null; } return v is ['|' or '>' or '\'' or '&' or '*', ..] ? null : v; }
+        static string? T(Dictionary<string, string> d, string key) => d.TryGetValue(key, out var v) && long.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var ms) ? $"{ms / 60000:00}:{ms / 1000 % 60:00}.{ms % 1000:000}" : null;
+        var s = new StringBuilder(); foreach (var (own, words) in lines)
+        {
+            if (T(own, "start_ms") is not { } at) return null; s.Append('[').Append(at).Append(']'); if (words.Count == 0) s.Append(own.GetValueOrDefault("text")); foreach (var w in words) { if (T(w, "start_ms") is not { } t) return null; s.Append('<').Append(t).Append('>').Append(w.GetValueOrDefault("text")); }
+            if (T(own, "end_ms") is { } end) s.Append(words.Count > 0 ? $"<{end}>" : $"\n[{end}]"); s.Append('\n');
+        }
+        return lines.Count > 0 ? s.ToString() : null;
+    }
+    public static string Plain(string title) => Regex.Replace(title, @"\s+-\s+.*$|\s*[\(\[](?:feat|ft|with|remaster|live|deluxe|bonus)[^\)\]]*[\)\]]", "", RegexOptions.IgnoreCase) is { Length: > 0 } t ? t.Trim() : title;
+    /// <summary>Where the song is for its lyrics, with the user's own correction: positive shows them earlier.</summary>
+    public static TimeSpan Here(Track t) => t.Here + TimeSpan.FromSeconds(Store.Now.NotchLyricsShift);
     public static int At(Line[] lines, TimeSpan t) => Array.FindLastIndex(lines, l => l.At <= t);
-    static string FileOf(Track t) => Path.Combine(Store.Folder, "lyrics", Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(t.Title + "\n" + t.Artist)))[..24] + ".lrc"); static (string key, Line[] lines)? kept;
-    public static Line[] For(Track t) { var f = FileOf(t); if (kept is { } k && k.key == f) return k.lines; Line[] l = []; try { if (File.Exists(f)) l = Parse(File.ReadAllText(f)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error("lyrics", e); } kept = (f, l); return l; }
+
+    /// <summary>What the closed notch shows at a moment. Line -1 is nothing yet, or a note between verses. Next is the second at which that changes.</summary>
+    public readonly record struct Cue(int Line, bool Open, bool Note, double Next);
+    /// <summary>It opens a moment before the words, keeps still through short gaps, shows a note in longer ones and closes for a long solo.</summary>
+    public static Cue Play(Line[] l, double t)
+    {
+        const double lead = .35, never = double.PositiveInfinity; if (l.Length == 0) return new(-1, false, false, never);
+        int i = At(l, TimeSpan.FromSeconds(t)); double next = i + 1 < l.Length ? l[i + 1].At.TotalSeconds : never, back = next - lead; if (i < 0) return t < back ? new(-1, false, false, back) : new(-1, true, false, next);
+        double at = l[i].At.TotalSeconds, note = never, shut = never; if (l[i].End is { } e) { double end = e.TotalSeconds, rest = next - end; if (rest >= 7) shut = end + 1.5; else if (rest >= 3) note = end + .4; } else if (next - at >= 12) shut = at + 6; else if (next - at >= 8) note = at + 5;
+        return t >= shut ? t < back ? new(-1, false, false, back) : new(-1, true, false, next) : t >= note ? new(-1, true, true, next) : new(i, true, false, Math.Min(next, Math.Min(note, shut)));
+    }
+
+    // ---- files: the user's own, and beside them what was downloaded
+    static string FileOf(Track t) => Path.Combine(Store.Folder, "lyrics", Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(t.Title + "\n" + t.Artist)))[..24] + ".lrc"); static string Web(string file) => Path.ChangeExtension(file, ".web.lrc");
+    static (string key, Line[] lines)? kept; static readonly Dictionary<string, long> asked = []; public static event Action? Changed;
+    public static Line[] For(Track t) { var f = FileOf(t); if (kept is { } k && k.key == f) return k.lines; Line[] l = []; try { var from = File.Exists(f) ? f : Web(f); if (File.Exists(from)) l = Parse(File.ReadAllText(from)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error("lyrics", e); } kept = (f, l); return l; }
+    /// <summary>Only what Spotify plays is ever looked up: a browser would send the names of videos.</summary>
+    public static bool Asks(Track t) => Store.Now.NotchLyrics && t.AppId.Contains("spotify", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Asks once for a song that is not on this PC. "Not found" is believed for a day; without an answer it asks again after two minutes.</summary>
+    public static async void Look(Track t)
+    {
+        if (!Asks(t)) return; var f = FileOf(t); var web = Web(f); long now = Environment.TickCount64; if (asked.TryGetValue(f, out var last) && now - last < 120_000) return; asked[f] = now;
+        try
+        {
+            if (File.Exists(f) || new FileInfo(web) is { Exists: true } had && (had.Length > 0 || DateTime.UtcNow - had.LastWriteTimeUtc < TimeSpan.FromDays(1))) return;
+            await Task.Delay(500); if (Media.Now is not { } n || FileOf(n) != f || !Asks(n) || n.Length <= n.Start) { asked.Remove(f); return; }      // skipped past, or its length is not known yet
+            if (await Online.Song(n.Title, n.Artist, (n.Length - n.Start).TotalSeconds) is not { } lrc || !Store.Now.NotchLyrics) return; Directory.CreateDirectory(Path.GetDirectoryName(web)!); File.WriteAllText(web, lrc); kept = null; Changed?.Invoke();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error("lyrics", e); }
+    }
     /// <summary>Returns why it was not kept.</summary>
     public static string? Keep(Track t, string file) { try { if (new FileInfo(file).Length > 500_000) return "That file is too large for lyrics."; var s = File.ReadAllText(file); if (Parse(s).Length == 0) return "That file has no timed lines."; var f = FileOf(t); Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllText(f, s); kept = null; return null; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "That file could not be read."; } }
-    public static void Forget(Track t) { try { File.Delete(FileOf(t)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error("lyrics", e); } kept = null; }
+    /// <summary>Deletes what was downloaded. The user's own files stay.</summary>
+    public static void Clear() { try { var d = Path.Combine(Store.Folder, "lyrics"); if (Directory.Exists(d)) foreach (var f in Directory.GetFiles(d, "*.web.lrc")) File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error("lyrics", e); } kept = null; asked.Clear(); Changed?.Invoke(); }
 }
 
 /// <summary>Reads text in a picture with Windows' own recogniser, on this PC.</summary>

@@ -43,11 +43,11 @@ sealed class GlassBody
     readonly ShapeVisual art = C.CreateShapeVisual();
     readonly CompositionPathGeometry outline = C.CreatePathGeometry(), ring = C.CreatePathGeometry(), wave = C.CreatePathGeometry(), crest = C.CreatePathGeometry();
     readonly CompositionColorBrush tint = C.CreateColorBrush(), solid = C.CreateColorBrush();
-    readonly CompositionLinearGradientBrush rim = C.CreateLinearGradientBrush(), wash = C.CreateLinearGradientBrush(), lip = C.CreateLinearGradientBrush();
-    readonly CompositionRadialGradientBrush shine = C.CreateRadialGradientBrush();
+    readonly CompositionLinearGradientBrush rim = C.CreateLinearGradientBrush(), wash = C.CreateLinearGradientBrush(), lip = C.CreateLinearGradientBrush(), band = C.CreateLinearGradientBrush();
+    readonly CompositionRadialGradientBrush shine = C.CreateRadialGradientBrush(), inner = C.CreateRadialGradientBrush();
     readonly CompositionBrush live = Compose.LiveBackdrop(), live2 = Compose.LiveBackdrop();
     readonly bool dock; readonly double k;
-    readonly CompositionSpriteShape shineShape, waveShape, crestShape;
+    readonly CompositionSpriteShape shineShape, waveShape, crestShape; readonly CompositionSpriteShape? bandShape;
     int shadowPad;
 
     public GlassBody(bool dock, double scale, float radius)
@@ -66,12 +66,14 @@ sealed class GlassBody
             var s = C.CreateSpriteShape(g); s.FillBrush = fill; s.StrokeBrush = stroke; s.StrokeThickness = (float)width; art.Shapes.Add(s); return s;
         }
         Add(outline, tint); Add(outline, sheen);
+        if (dock) { band.MappingMode = CompositionMappingMode.Absolute; Stops(band, new(0, 0), new(0, 1), foot); bandShape = Add(outline, band); }
         waveShape = Add(wave, wash);
         Add(outline, null, rim, Math.Max(1, Math.Floor(k)));                                     // one physical pixel catches the light
         crestShape = Add(crest, null, lip, k);
         shine.MappingMode = CompositionMappingMode.Absolute;
-        shine.ColorStops.Add(C.CreateColorGradientStop(0, Ui("#ffffff47"))); shine.ColorStops.Add(C.CreateColorGradientStop(1, Ui("#ffffff00")));
-        shineShape = Add(outline, null, shine, 2 * k);
+        foreach (var (at, _) in fall) shine.ColorStops.Add(C.CreateColorGradientStop(at, Ui("#e5f0ff00")));
+        inner.MappingMode = CompositionMappingMode.Absolute; foreach (var (at, _) in fall) inner.ColorStops.Add(C.CreateColorGradientStop(at, Ui("#c9dfff00"))); if (!dock) Add(outline, inner);
+        shineShape = Add(outline, null, shine, dock ? 2 * k : Math.Max(1, Math.Floor(k)));
         foreach (var v in new Visual[] { shadow, back, roll, art }) Visual.Children.InsertAtTop(v);
         SetShadow(radius); Glow(0);
     }
@@ -103,9 +105,9 @@ sealed class GlassBody
         back.Opacity = (float)(dock ? Math.Min(1, f.Blur * s.Clarity / 7) : soft);
         roll.Brush = opaque || !dock || back.Opacity >= .95f ? null : live2;
         roll.Opacity = .85f; roll.IsVisible = roll.Brush != null; back.IsVisible = !opaque;
-        rim.ColorStops[0].Color = Comfort.HighContrast ? Ui("#ffffff") : dock ? Ui(f.Blur < 14 && Array.IndexOf(Finish.All, f) < 4 ? "#ffffffba" : f.Rim + "ba") : Ui("#ffffff50");
-        rim.ColorStops[1].Color = Comfort.HighContrast ? Ui("#ffffff") : dock ? Ui("#f1f9ff5e") : Ui("#ffffff26");
-        rim.ColorStops[2].Color = Comfort.HighContrast ? Ui("#ffffff") : dock ? Ui("#e6e9ff2e") : Ui("#ffffff22");
+        rim.ColorStops[0].Color = Comfort.HighContrast ? Ui("#ffffff") : dock ? Ui(f.Blur < 14 && Array.IndexOf(Finish.All, f) < 4 ? "#ffffff9b" : f.Rim + "9b") : Ui("#ffffff40");
+        rim.ColorStops[1].Color = Comfort.HighContrast ? Ui("#ffffff") : dock ? Ui("#f1f9ff4e") : Ui("#ffffff1e");
+        rim.ColorStops[2].Color = Comfort.HighContrast ? Ui("#ffffff") : dock ? Ui("#e6e9ff22") : Ui("#ffffff14");
     }
 
     /// <summary>Outline in physical pixels, clockwise. inner: the same outline pulled in by the width of the rim roll, or null.</summary>
@@ -135,10 +137,19 @@ sealed class GlassBody
     /// <summary>Several pieces cut from one sheet.</summary>
     public void SetPaths(Vector2[][] pieces) => outline.Path = Shapes.Path(true, pieces);
 
-    public void Glint(double x, double y, double radius, double strength = 1)
+    /// <summary>Shade along the foot of the dock, in pixels, so the lights there show over a bright wallpaper.</summary>
+    public void Band(double top, double bottom)
     {
-        shine.EllipseCenter = new((float)x, (float)y); shine.EllipseRadius = new((float)radius); shineShape.StrokeBrush = strength > .01 ? shine : null;
-        shine.ColorStops[0].Color = Windows.UI.Color.FromArgb((byte)(M.Clamp(strength * .28) * 255), 255, 255, 255);
+        if (bandShape == null) return; band.StartPoint = new(0, (float)top); band.EndPoint = new(0, (float)bottom); bandShape.FillBrush = band; if (shaded == Comfort.HighContrast) { shaded = !Comfort.HighContrast; Stops(band, band.StartPoint, band.EndPoint, shaded ? foot : [(0, "#00000000"), (1, "#00000000")]); }
+    }
+    static readonly (double, string)[] foot = [(0, "#080d1900"), (.3, "#080d191a"), (.68, "#080d194a"), (1, "#080d196b")]; bool shaded = true, unlit = true;
+    static readonly (float at, double part)[] fall = [(0, 1), (.22f, .86), (.52f, .42), (.8f, .12), (1, 0)];
+    /// <summary>Light on the rim around a point. peak: its opacity there. within: the same for the faint light inside, of radius reach.</summary>
+    public void Glint(double x, double y, double radius, double peak, double within = 0, double reach = 1)
+    {
+        shine.EllipseCenter = new((float)x, (float)y); shine.EllipseRadius = new((float)radius); if (Comfort.HighContrast) peak = 0;       // clear, not taken away: a brush that is only set later is not drawn
+        for (int i = 0; i < fall.Length; i++) shine.ColorStops[i].Color = Windows.UI.Color.FromArgb((byte)(M.Clamp(peak * fall[i].part) * 255), 229, 240, 255);
+        if (dock || within == 0 && unlit) return; unlit = within == 0; if (Comfort.HighContrast) within = 0; inner.EllipseCenter = shine.EllipseCenter; inner.EllipseRadius = new((float)reach); for (int i = 0; i < fall.Length; i++) inner.ColorStops[i].Color = Windows.UI.Color.FromArgb((byte)Math.Round(M.Clamp(within * fall[i].part) * 255), 201, 223, 255);
     }
 
     // ---- album light inside the rim

@@ -113,6 +113,25 @@ static class M
     public static double Ease(double t) => t * t * (3 - 2 * t);
 }
 
+/// <summary>The timings that glass, notch and dock share. Pure arithmetic.</summary>
+static class Lumen
+{
+    /// <summary>0 before a, 1 after b, smooth between.</summary>
+    public static double Ramp(double x, double a, double b) => M.Ease(M.Clamp((x - a) / (b - a)));
+    /// <summary>How far a height has come from closed to open, the same in both directions.</summary>
+    public static double Grown(double height, double low, double high) => high - low < 1 ? 1 : M.Clamp((height - low) / (high - low));
+    /// <summary>Seconds the active light takes over a distance in DIPs.</summary>
+    public static double Travel(double distance) => M.Clamp(145 + Math.Abs(distance) * .28, 165, 270) / 1000;
+    static readonly (double at, double wide, double high)[] body = [(0, 14.4, 3.2), (.2, 20.8, 3.2), (.48, 25.6, 2.4), (.78, 17.6, 3.2), (1, 14.4, 3.2)];
+    /// <summary>Its size on the way: longest and thinnest near the middle.</summary>
+    public static (double wide, double high) Stretch(double t)
+    {
+        t = M.Clamp(t); int i = 1; while (i < body.Length - 1 && t > body[i].at) i++; var (a, b) = (body[i - 1], body[i]); double e = Ramp(t, a.at, b.at); return (M.Mix(a.wide, b.wide, e), M.Mix(a.high, b.high, e));
+    }
+    /// <summary>The words of a card that leaves and of the page that comes, in ms: never both at once.</summary>
+    public static double Gone(double ms) => 1 - Ramp(ms, 45, 115); public static double Born(double ms) => Ramp(ms, 130, 205);
+}
+
 /// <summary>How often the expensive things happened. Numbers only, for --drag and the stress run.</summary>
 static class Tally
 {

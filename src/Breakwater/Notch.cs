@@ -17,14 +17,52 @@ namespace Breakwater;
 /// </summary>
 sealed class Notch : IDisposable
 {
-    public const double Window = 760, Strip = 125; static bool Home => Store.Now.NotchHome; double Wide => Home ? Pages.Across(State.Page) : 422; static double Round => Home ? Store.Now.WidgetRound + 6 : 32; const string Surface = "#030304";
+    public const double Window = 760, Strip = 125; static bool Home => Store.Now.NotchHome; double Wide => Home ? Pages.Across(State.Page) : 422; static double Round => Home ? Store.Now.WidgetRound + 6 : 32; const string Surface = "#090a0e";
     public readonly Screen32 Screen; public readonly NotchState State = new(); public readonly Window Win; readonly double K; readonly Overlay glass; readonly GlassBody body; readonly Rect32 at;
     readonly Canvas root = new(); readonly Grid ink = new(); readonly Outline_ fill = new() { Fill = Ui.B(Surface) }, light = new() { Opacity = 0, IsHitTestVisible = false }, wash = new() { Opacity = 0, IsHitTestVisible = false };
     readonly Border cover = new() { Width = 66, Height = 66, IsHitTestVisible = false, RenderTransformOrigin = new(0, 0) }, face = new() { IsHitTestVisible = false }, page = new() { RenderTransformOrigin = new(.5, 0) }; readonly TransformGroup flight = new(); readonly ScaleTransform size = new(); readonly TranslateTransform place = new(), slip = new(), drop = new(); readonly ScaleTransform grow = new();
-    readonly Button cap, bubble; readonly StackPanel card = new(); readonly StackPanel tabs = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Height = 40, Margin = new(0, 7, 0, 5) }; readonly Border line = new() { Height = 1, Margin = new(18, 0, 18, 0), Background = Ui.B("#ffffff1f") };
+    readonly Button cap, bubble, grip; readonly StackPanel card = new(); readonly StackPanel tabs = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Height = 40, Margin = new(0, 7, 0, 5) }; readonly Border line = new() { Height = 1, Margin = new(18, 0, 18, 0), Background = Ui.B("#ffffff1f") };
     Spring w = new(88), h = new(28), x = new(0), float_ = new(0), open = new(0), second = new(0), fly = new(0), hue = new(0), turn = new(1); bool shown, disposed, moving, dead, painted; PageView? view; string built = "", capKey = "", bubbleKey = "", tabKey = ""; Act? first, other; Act[] rest = [];
     readonly Border lip = new() { Height = 1, IsHitTestVisible = false, Background = new LinearGradientBrush(new GradientStopCollection { new(Finish.Css("#e3e5ec00"), 0), new(Finish.Css("#e3e5ec"), .35), new(Finish.Css("#e3e5ec"), .65), new(Finish.Css("#e3e5ec00"), 1) }, 0) };
     readonly DispatcherTimer pulse = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(70) }, beat = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(250) }; nint before; Point? from; bool dragged; int lastWheel; string track = "";
+    // ---- a card of Home that becomes the page it opens, and the way back
+    readonly Canvas air = new() { IsHitTestVisible = false, Visibility = Visibility.Hidden }; readonly Image past = new(); readonly Grid ghost = new(); readonly Border leaves = new(), comes = new(); readonly Image gone = Words(), born = Words(); FrameworkElement? lands; Rect flyFrom, flyTo; bool flying, aimed, homeward; double flyAt, flyT; string at0 = ""; double low = 28, high = 400;
+    static readonly System.Windows.Media.Animation.KeySpline away = new(.2, .82, .18, 1), home_ = new(.25, 0, .2, 1); double FlyFor => homeward ? .23 : .29; public bool Flying => flying && aimed;
+    static Rect Of(FrameworkElement e, UIElement to) => e.TransformToAncestor(to).TransformBounds(new(e.RenderSize));
+    /// <summary>Takes a picture of the page that leaves, if the next one has a place for one of its parts.</summary>
+    void Lift(PageView was, PageView next)
+    {
+        Land(); if (!Home || Comfort.Still || !Open || !card.IsVisible) return; FrameworkElement? src = next.Hero != null && was.Cards?.GetValueOrDefault(State.Page) is { } c ? c : null; homeward = src == null; if (homeward && next.Cards?.ContainsKey(at0) == true) src = was.Hero;
+        if (src is not { IsLoaded: true, ActualWidth: > 0 } || !src.IsDescendantOf(page) || page.ActualWidth < 1) return; var size = page.RenderSize; var shot = Shoot(page);
+        // The sky of Weather paints itself at every size, or its moon would be squashed.
+        flyFrom = Of(src, root); var all = Of(page, root); past.Source = shot; past.Width = size.Width; past.Height = size.Height; Canvas.SetLeft(past, all.X); Canvas.SetTop(past, all.Y); past.Clip = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new(size)), new RectangleGeometry(Of(src, page), 16, 16)); leaves.Background = Plate(src, gone); if ((homeward ? at0 : State.Page) == "weather" && Weather.Now != null) (leaves.Background, leaves.Child) = (null, Tiles.Paint(1, 16, false)); flying = true; aimed = false; flyAt = -1; flyT = 0;
+    }
+    static Image Words() => new() { Stretch = Stretch.None, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+    /// <summary>The surface of a card without its words, which go into a picture of their own. Tag names the part that holds them; without one it all stays together.</summary>
+    ImageBrush Plate(FrameworkElement e, Image words)
+    {
+        if (e.Tag is not FrameworkElement { ActualWidth: > 0 } w) { words.Source = null; return True(Shoot(e), new(e.RenderSize)); }
+        var at = Of(w, e); words.Source = Shoot(w); words.Margin = new(at.X, at.Y, 0, 0); double was = w.Opacity; w.Opacity = 0;
+        try { return new(Shoot(e)) { Stretch = Math.Abs(e.ActualWidth - e.ActualHeight) < 1 ? Stretch.Uniform : Stretch.Fill }; } finally { w.Opacity = was; }
+    }
+    /// <summary>Part of a picture at its own size from the top left, however large the shape is: words are never stretched.</summary>
+    static ImageBrush True(ImageSource shot, Rect part) => new(shot) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = part, Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top };
+    System.Windows.Media.Imaging.BitmapSource Shoot(FrameworkElement e)
+    {
+        var size = e.RenderSize; var draw = new DrawingVisual(); using (var d = draw.RenderOpen()) d.DrawRectangle(new VisualBrush(e) { Stretch = Stretch.None, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new((Point)VisualTreeHelper.GetOffset(e), size) }, null, new(size));       // the brush counts from the parent, margin included
+        var shot = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(size.Width * K), (int)Math.Ceiling(size.Height * K), 96 * K, 96 * K, PixelFormats.Pbgra32); shot.Render(draw); shot.Freeze(); return shot;
+    }
+    /// <summary>The new page is laid out: where the part goes.</summary>
+    void Aim()
+    {
+        if (!flying || aimed) return; root.UpdateLayout(); var to = homeward ? view?.Cards?.GetValueOrDefault(past.Tag as string ?? "") : view?.Hero; if (to is not { ActualWidth: > 0 } || !to.IsDescendantOf(root)) { Land(); return; } grow.ScaleX = grow.ScaleY = 1; slip.Y = 0; flyTo = Of(to, root); comes.Background = Plate(to, born); lands = to; to.Opacity = 0; aimed = true; turn.Snap(1); air.Visibility = Visibility.Visible;
+    }
+    void Land() { if (!flying) return; flying = false; grip.Opacity = 1; air.Visibility = Visibility.Hidden; past.Source = null; leaves.Background = comes.Background = null; gone.Source = born.Source = null; leaves.Child = null; if (lands != null) lands.Opacity = 1; lands = null; }
+    void Fly()
+    {
+        double u = flyT / FlyFor, e = (homeward ? home_ : away).GetSplineProgress(M.Clamp(u)), ms = u * 290; ghost.Width = M.Mix(flyFrom.Width, flyTo.Width, e); ghost.Height = M.Mix(flyFrom.Height, flyTo.Height, e); Canvas.SetLeft(ghost, M.Mix(flyFrom.X, flyTo.X, e)); Canvas.SetTop(ghost, M.Mix(flyFrom.Y, flyTo.Y, e)); leaves.CornerRadius = comes.CornerRadius = new(M.Mix(16, 18, homeward ? 1 - e : e));
+        past.Opacity = 1 - Lumen.Ramp(ms, 0, 90); leaves.Opacity = leaves.Child != null ? 1 : 1 - Lumen.Ramp(ms, 45, gone.Source == null ? 130 : 205); comes.Opacity = leaves.Background is ImageBrush { Stretch: Stretch.Uniform } ? Lumen.Ramp(ms, 20, 150) : 1; gone.Opacity = Lumen.Gone(ms); born.Opacity = Lumen.Born(ms); page.Opacity = grip.Opacity = Lumen.Ramp(ms, 165, 285);
+    }
     /// <summary>A file dialog or a drag of ours is going on, which is not a reason to close.</summary>
     public bool Busy;
     static double T => Activity.Clock;
@@ -38,9 +76,9 @@ sealed class Notch : IDisposable
         Win = Ui.Clear("Breakwater notch", glass.Hwnd, false); AutomationProperties.SetName(Win, "Notch");
         flight.Children.Add(size); flight.Children.Add(place); cover.RenderTransform = flight; face.RenderTransform = drop; page.RenderTransform = new TransformGroup { Children = { grow, slip } };
         cap = Ui.Button(new Border(), "Notch", Press, null, 0, new(0)); bubble = Ui.Button(new Border(), "", Swap, null, 15, new(0)); bubble.Width = bubble.Height = NotchShape.Bubble; Ui.SetHover(cap, Brushes.Transparent); Ui.SetHover(bubble, Ui.B("#ffffff18"));
-        var grip = Ui.Button(new Border { Width = 44, Height = 4, CornerRadius = new(2), Background = Ui.B("#ffffff4d") }, "Close the notch", () => Shut(), null, 6, new(12, 5, 12, 7)); grip.HorizontalAlignment = HorizontalAlignment.Center; Ui.SetHover(grip, Brushes.Transparent);
+        grip = Ui.Button(new Border { Width = 38.4, Height = 3.2, CornerRadius = new(1.6), Background = Ui.B("#ffffff3d") }, "Close the notch", () => Shut(), null, 6, new(12, 5, 12, 7)); grip.HorizontalAlignment = HorizontalAlignment.Center; Ui.SetHover(grip, Brushes.Transparent);
         KeyboardNavigation.SetDirectionalNavigation(tabs, KeyboardNavigationMode.Cycle); KeyboardNavigation.SetTabNavigation(tabs, KeyboardNavigationMode.Once); foreach (UIElement e in new UIElement[] { page, line, tabs, grip }) card.Children.Add(e);
-        ink.Children.Add(fill); ink.Children.Add(wash); ink.Children.Add(light); root.Children.Add(ink); root.Children.Add(lip); root.Children.Add(cap); root.Children.Add(face); root.Children.Add(card); root.Children.Add(cover); root.Children.Add(bubble); Win.Content = root;
+        ink.Children.Add(fill); ink.Children.Add(wash); ink.Children.Add(light); root.Children.Add(ink); root.Children.Add(lip); root.Children.Add(cap); root.Children.Add(face); root.Children.Add(card); air.Children.Add(past); air.Children.Add(ghost); foreach (var e in new UIElement[] { comes, leaves, gone, born }) ghost.Children.Add(e); root.Children.Add(air); root.Children.Add(cover); root.Children.Add(bubble); Win.Content = root;
         Win.MouseEnter += (_, _) => { over = true; State.Hover(T, true); pulse.Start(); Lay(); }; Win.MouseLeave += (_, _) => { over = false; State.Hover(T, false); pulse.Start(); Lay(); }; Win.IsKeyboardFocusWithinChanged += (_, _) => Lay();
         Win.PreviewMouseLeftButtonDown += (_, e) => { from = Inside(e.OriginalSource) ? null : e.GetPosition(root); dragged = false; }; Win.PreviewMouseMove += (_, e) => { if (from is { } f && e.LeftButton == MouseButtonState.Pressed && !dragged) Drag(e.GetPosition(root) - f); }; Win.PreviewMouseLeftButtonUp += (_, e) => { bool was = dragged; from = null; dragged = false; if (was) { e.Handled = true; cap.ReleaseMouseCapture(); } };
         card.MouseLeftButtonUp += (_, _) => { if (!State.Pinned && Open) Go(State.Page); }; Win.MouseWheel += (_, e) => { if (Environment.TickCount - lastWheel < 260) return; lastWheel = Environment.TickCount; e.Handled = true; Cycle(-Math.Sign(e.Delta)); };
@@ -109,7 +147,7 @@ sealed class Notch : IDisposable
     public static double PageHeight(Screen32 screen) => Math.Max(120, Math.Floor(screen.Bounds.H / screen.Scale) - 110);
     void Build(bool same = false)
     {
-        var had = same && Win.IsKeyboardFocusWithin && Keyboard.FocusedElement is DependencyObject o ? AutomationProperties.GetName(o) : null; view?.Gone?.Invoke(); view = Pages.Make(State.Page, this); built = view.Key?.Invoke() ?? "-"; // Reserve the page insets and grip when display scaling leaves little vertical room.
+        var had = same && Win.IsKeyboardFocusWithin && Keyboard.FocusedElement is DependencyObject o ? AutomationProperties.GetName(o) : null; view?.Gone?.Invoke(); var was = view; view = Pages.Make(State.Page, this); if (!same) { if (was != null) Lift(was, view); past.Tag = at0; at0 = State.Page; } built = view.Key?.Invoke() ?? "-"; // Reserve the page insets and grip when display scaling leaves little vertical room.
         if (Home && view.View is ScrollViewer scroller)
             scroller.MaxHeight = Math.Min(scroller.MaxHeight, PageHeight(Screen));
         page.Child = view.View; if (!same) { turn.Snap(0); turn.Target = 1; } view.Tick?.Invoke(); Tabs(); beat.Start();
@@ -153,13 +191,14 @@ sealed class Notch : IDisposable
         if (disposed || !shown) return; var (v, width, key, say) = Cap(); bool on = State.Open, dual = Split, busy = first?.Rank is >= Rank.Transfer; slim = Slim; double floats = slim ? 0 : Mode == NotchMode.Island || Mode == NotchMode.Adaptive && !on && (dual || busy) ? 1 : 0;
         if (key != capKey) { capKey = key; face.Child = v; if (v != null) { face.BeginAnimation(UIElement.OpacityProperty, null); } } else if (key == "f" && Find(face.Child) is { } time) time.Text = ControlPanel.Clock(Focus.Left);
         AutomationProperties.SetName(cap, say); AutomationProperties.SetItemStatus(cap, on ? "Expanded" : "Collapsed"); if (Media.Now is { } t) { if (track != t.Title + t.Art?.GetHashCode()) { track = t.Title + t.Art?.GetHashCode(); cover.Background = t.Art == null ? Ui.B("#ffffff18") : new ImageBrush(t.Art) { Stretch = Stretch.UniformToFill }; cover.Child = t.Art == null ? Ui.Icon("song", 30) : null; light.Fill = new RadialGradientBrush(Color.FromArgb(120, t.Tone.R, t.Tone.G, t.Tone.B), Color.FromArgb(0, t.Tone.R, t.Tone.G, t.Tone.B)) { Center = new(.3, .1), GradientOrigin = new(.3, .1), RadiusX = .75, RadiusY = .8 }; } }
-        if (on) { card.Width = Wide; Canvas.SetLeft(card, (Window - Wide) / 2); card.InvalidateMeasure(); card.Measure(new(Wide, double.PositiveInfinity)); w.Target = Math.Min(Wide, Screen.Bounds.W / K - 24); h.Target = Math.Min(Math.Ceiling(card.DesiredSize.Height), (at.H) / K - 14); } else if (slim) { w.Target = 56; h.Target = 5; } else { w.Target = width; h.Target = v != null || Mode != NotchMode.Notch && Mode != NotchMode.Invisible ? 32 : Mode == NotchMode.Invisible ? 2 : 28; }
+        if (on) { card.Width = Wide; Canvas.SetLeft(card, (Window - Wide) / 2); card.InvalidateMeasure(); card.Measure(new(Wide, double.PositiveInfinity)); w.Target = Math.Min(Wide, Screen.Bounds.W / K - 24); h.Target = Math.Min(Math.Ceiling(card.DesiredSize.Height), (at.H) / K - 14); high = open.Target > 0 ? Math.Min(high, h.Target) : h.Target; Aim(); } else if (slim) { w.Target = 56; h.Target = 5; } else { w.Target = width; h.Target = v != null || Mode != NotchMode.Notch && Mode != NotchMode.Invisible ? 32 : Mode == NotchMode.Invisible ? 2 : 28; }
+        if (!on) { if (open.Target > 0) high = Math.Max(high, h.X); low = h.Target; Land(); }
         x.Target = dual ? NotchShape.Shift : 0; second.Target = dual ? 1 : 0; float_.Target = floats; open.Target = on ? 1 : 0; fly.Target = on && Media.Now != null && !Scenes.Private && (Home ? view?.Art != null : State.Page == "music") ? 1 : 0; hue.Target = on && Media.Now != null && !Scenes.Private && (Home || fly.Target == 1) && Store.Now.AlbumColour ? 1 : 0;
         if (dual) { var icon = other!.Rank switch { Rank.Focus => "timer", Rank.Music => "song", Rank.Mic => "mic", Rank.Device => "phones", Rank.Level => "sound", _ => "bell" }; if (bubbleKey != icon + other.Id) { bubbleKey = icon + other.Id; bubble.Content = Ui.Icon(icon, 16, other.Rank == Rank.Focus ? Ui.B("#ffbe6b") : null); AutomationProperties.SetName(bubble, other.Rank switch { Rank.Focus => "Show the focus timer", Rank.Music => "Show the music", _ => "Show what else is going on" }); } }
         if (App.Shell?.DockOn(Screen) is { } dock) dock.Visit = State.Pinned && State.Page == "today" && Store.Now.NotchVisits && !Scenes.Quiet && !Comfort.Still ? new(at.L + (int)((Window / 2 + w.Target / 2 + 40) * K), at.T + (int)(h.Target * K)) : null;
         bubble.IsEnabled = dual; cap.IsEnabled = !on; card.IsHitTestVisible = on; card.IsEnabled = on;
         if (passed && !Through || Through && !passed && !moving) Region(moving);
-        if (!moving && painted && w.Settled && h.Settled && x.Settled && float_.Settled &&
+        if (!flying && !moving && painted && w.Settled && h.Settled && x.Settled && float_.Settled &&
             open.Settled && second.Settled && fly.Settled && hue.Settled && turn.Settled) return;
         painted = moving = true; Region(true); Frame.Run(Step);
     }
@@ -167,7 +206,8 @@ sealed class Notch : IDisposable
 
     bool Step(double dt, double now)
     {
-        if (disposed || !shown) return false; bool still = Comfort.Still; double q = still ? 200 : 1; bool m = w.Step(dt, 16.5 * q, still ? 1 : .86, .05) | h.Step(dt, 15.8 * q, still ? 1 : .88, .05) | x.Step(dt, 15 * q, 1, .02) | float_.Step(dt, 15 * q, 1, .002) | open.Step(dt, (open.Target > 0 ? 13 : 26) * (still ? 4 : 1), 1, .002) | second.Step(dt, 13.5 * q, still ? 1 : .8, .002) | fly.Step(dt, 17 * q, still ? 1 : .92, .001) | hue.Step(dt, 6 * q, 1, .003) | turn.Step(dt, 17 * q, 1, .002);
+        if (disposed || !shown) return false; bool still = Comfort.Still; double q = still ? 200 : 1; bool to = open.Target > 0; double Z(double z) => still ? 1 : z; bool m = w.Step(dt, (to ? 25 : 30) * q, Z(to ? .89 : .96), .05) | h.Step(dt, (to ? 21 : 27) * q, Z(to ? .92 : .96), .05) | x.Step(dt, (to ? 26 : 30) * q, Z(to ? .94 : .98), .02) | float_.Step(dt, (to ? 26 : 30) * q, Z(to ? .94 : .98), .002) | open.Step(dt, (to ? 24 : 28) * (still ? 4 : 1), Z(to ? .95 : 1), .002) | second.Step(dt, 13.5 * q, still ? 1 : .8, .002) | fly.Step(dt, 17 * q, still ? 1 : .92, .001) | hue.Step(dt, 6 * q, 1, .003) | turn.Step(dt, 17 * q, 1, .002);
+        if (flying && aimed) { if (flyAt < 0) flyAt = now; flyT = now - flyAt; if (flyT >= FlyFor) Land(); m = true; }
         Paint(); if (m) return true; if (moving) { moving = false; Region(false); } if (!Open && view != null && open.Settled) { view.Gone?.Invoke(); view = null; built = ""; page.Child = null; beat.Stop(); } return false;
     }
     void Paint()
@@ -177,17 +217,21 @@ sealed class Notch : IDisposable
         if (b > .02)
         {
             double bx = Window / 2 + M.Mix(x.X + W / 2 - NotchShape.Bubble / 2, NotchShape.BubbleAt(W), b), d = NotchShape.Bubble * M.Mix(.7, 1, M.Clamp(b)), by = Math.Max(NotchShape.BubbleTop, top) + (NotchShape.Bubble - d) / 2; pieces.Add(Shapes.RoundRect((float)(bx - d / 2), (float)by, (float)d, (float)d, (float)d / 2));
-            double neck = 18 * M.Clamp(1 - b * 1.25), a = c + W / 2 - 6, e = bx; if (neck > .6 && e > a + 1) pieces.Add(Shapes.RoundRect((float)a, (float)(by + d / 2 - neck / 2), (float)(e - a), (float)neck, (float)Math.Min(neck / 2, (e - a) / 2)));
+            double neck = 18 * M.Clamp(1 - b * 1.25), a = c + W / 2 - 6, e = bx; if (neck > .6 && e > a + 1)
+            {
+                var drop = new Vector2[34]; for (int i = 0; i <= 16; i++) { double v = i / 16.0, half = neck / 2 + 5 * Math.Pow(2 * v - 1, 2) * neck / 18; drop[i] = new((float)M.Mix(a, e, v), (float)(by + d / 2 - half)); drop[33 - i] = new((float)M.Mix(a, e, v), (float)(by + d / 2 + half)); } pieces.Add(drop);       // drawn out like a drop, thinnest in the middle
+            }
             Canvas.SetLeft(bubble, bx - NotchShape.Bubble / 2); Canvas.SetTop(bubble, by); bubble.Opacity = M.Clamp(b * 1.6 - .6);
         }
         bubble.Visibility = b > .02 ? Visibility.Visible : Visibility.Collapsed;
         var g = new StreamGeometry { FillRule = FillRule.Nonzero }; using (var to = g.Open()) foreach (var p in pieces) { to.BeginFigure(new(p[0].X, p[0].Y), true, true); to.PolyLineTo([.. p.Skip(1).Select(v => new Point(v.X, v.Y))], true, false); } g.Freeze(); fill.Data = g; light.Data = wash.Data = g; light.Opacity = hue.X * (Home ? .62 : .85); wash.Opacity = o;
         body.SetPaths([.. pieces.Select(p => p.Select(v => v * (float)K).ToArray())]); double l = c - W / 2; body.Shadow(l * K, (top - (1 - f) * 20) * K, W * K, (H + (1 - f) * 20) * K, M.Clamp(o * .9 + f * .35));
-        var cut = new RectangleGeometry(new(l - Canvas.GetLeft(card), 0, W, H), Math.Min(rad, H / 2), Math.Min(rad, H / 2)); cut.Freeze(); Canvas.SetTop(card, top); card.Clip = cut; card.Opacity = M.Clamp((o - .28) / .6); card.Visibility = o > .01 ? Visibility.Visible : Visibility.Hidden;
-        double t = turn.X; page.Opacity = M.Mix(.12, 1, t); grow.ScaleX = grow.ScaleY = Comfort.Still ? 1 : M.Mix(.975, 1, t); slip.Y = Comfort.Still ? 0 : -6 * (1 - t);
+        var cut = new RectangleGeometry(new(l - Canvas.GetLeft(card), 0, W, H), Math.Min(rad, H / 2), Math.Min(rad, H / 2)); cut.Freeze(); Canvas.SetTop(card, top); card.Clip = cut; double p0 = Lumen.Grown(H, low, high); card.Opacity = Lumen.Ramp(p0, .28, .7); double main = Lumen.Ramp(p0, .38, .86); if (view?.Parts is { } parts) { Stage_(parts[0], 1, -5 * (1 - Lumen.Ramp(p0, .28, .7))); Stage_(parts[1], main, 0); double foot = Lumen.Ramp(p0, .56, .96); Stage_(parts[2], foot, 12 * (1 - foot)); } card.Visibility = o > .01 ? Visibility.Visible : Visibility.Hidden;
+        double t = turn.X; page.Opacity = M.Mix(.12, 1, t); grow.ScaleX = grow.ScaleY = Comfort.Still ? 1 : M.Mix(.975, 1, t); slip.Y = Comfort.Still ? 0 : -6 * (1 - t) - 8 * (1 - main); if (flying && aimed) { air.Clip = new RectangleGeometry(new(l, top, W, H), Math.Min(rad, H / 2), Math.Min(rad, H / 2)); Fly(); }
         cap.Width = W; cap.Height = Math.Min(H, 34); Canvas.SetLeft(cap, l); Canvas.SetTop(cap, top); cap.Visibility = o < .5 ? Visibility.Visible : Visibility.Hidden; face.Width = w.Target > 400 ? Math.Min(W, 200) : w.Target; face.Height = 32; Canvas.SetLeft(face, c - face.Width / 2); Canvas.SetTop(face, top); double seen = M.Clamp((H - 14) / 12); face.Opacity = M.Clamp(1 - o * 3.4) * seen; lip.Width = W * .52; Canvas.SetLeft(lip, c - W * .26); Canvas.SetTop(lip, top + H - 2); lip.Opacity = Mode == NotchMode.Invisible ? 0 : 1 - M.Clamp((H - 5) / 8); drop.Y = Comfort.Still ? 0 : o * 5;
         double z = M.Clamp(fly.X, 0, 1.05), ax = l + 20, ay = top + 21, aw = 66; if (Home && view?.Art is { IsLoaded: true, ActualWidth: > 0 } art && art.IsDescendantOf(card)) { var at0 = art.TransformToAncestor(card).Transform(new(0, 0)); (ax, ay, aw) = (Canvas.GetLeft(card) + at0.X, top + at0.Y, art.ActualWidth); } double px = M.Mix(l + 11, ax, z), py = M.Mix(top + 5, ay, z), s = M.Mix(22, aw, z) / 66; bool song = first?.Rank == Rank.Music; size.ScaleX = size.ScaleY = s; place.X = px; place.Y = py; cover.CornerRadius = new(M.Mix(6.5, Home ? 10 : 15, z) / Math.Max(s, .1)); cover.Opacity = Home && z > .985 ? 0 : song ? Math.Max(z, (1 - o * 3.4) * seen) : M.Clamp(z * 1.4 - .3); cover.Visibility = cover.Opacity > .01 ? Visibility.Visible : Visibility.Hidden;
     }
+    static void Stage_(FrameworkElement e, double seen, double y) { e.Opacity = seen; if (e.RenderTransform is TranslateTransform { IsFrozen: false } t) t.Y = Comfort.Still ? 0 : y; else if (y != 0) e.RenderTransform = new TranslateTransform(0, Comfort.Still ? 0 : y); }
     /// <summary>The part of the window that is there for the pointer. While it moves that is the larger of both ends, at rest exactly the outline.</summary>
     void Region(bool wide)
     {
@@ -213,4 +257,6 @@ sealed class Notch : IDisposable
 }
 
 /// <summary>One page: what is on it, what to bring up to date in place, and what makes it a different page.</summary>
-record PageView(UIElement View, Action? Tick = null, Func<string>? Key = null, Action? Gone = null, Func<bool>? Holds = null, FrameworkElement? Art = null, FrameworkElement? First = null);
+record PageView(UIElement View, Action? Tick = null, Func<string>? Key = null, Action? Gone = null, Func<bool>? Holds = null, FrameworkElement? Art = null, FrameworkElement? First = null,
+    // Hero: the part a card of Home turns into. Cards: those cards, by the page each opens. Parts: heading, middle and foot, which appear one after another.
+    FrameworkElement? Hero = null, Dictionary<string, FrameworkElement>? Cards = null, FrameworkElement[]? Parts = null);

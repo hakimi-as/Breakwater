@@ -22,7 +22,7 @@ static partial class SelfTest
     static int RunChecks()
     {
         AttachConsole(-1); Console.SetOut(new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true });
-        foreach (var t in new Action[] { Springs, Lens_, Fold, Settings_, Devices_, Pipe, Layouts, Words, Outlines, Models_, Power_, Arriving, Notch_, Daily, Edges, Draft, Damage, Replays, Home_, Grammar, Timer_, Upgrade, Drops, Agendas, Games, Traces, Snaps, Tongue, Audit, PanelPixels, AppPairs, NativeTurntable }) try { t(); } catch (Exception e) { bad++; Console.WriteLine($"FAIL  {t.Method.Name}: {e}"); }
+        foreach (var t in new Action[] { Springs, Lens_, Fold, Settings_, Devices_, Pipe, Layouts, Words, Outlines, Models_, Power_, Arriving, Notch_, Daily, Edges, Draft, Damage, Replays, Home_, Grammar, Timer_, Upgrade, Drops, Agendas, Games, Traces, Snaps, Tongue, Audit, Lumen_, PanelPixels, AppPairs, NativeTurntable }) try { t(); } catch (Exception e) { bad++; Console.WriteLine($"FAIL  {t.Method.Name}: {e}"); }
         Console.WriteLine($"{done - bad}/{done} checks passed"); return bad;
     }
     static void Springs()
@@ -124,6 +124,7 @@ static class Probe
             if (App.Shell.NotchOn(s) is { } notch)
             {
                 string[] pages = ["home", "music", "device", "boards", "widgets", "bin", "timer", "planner", "clips", "audio", "commands", "studio", "dock", "capture", "drop", "game", "clocks", "photos", "alert", "more"]; int open = 0; async Task Pages_(int n) { for (int i = 0; i < n; i++) { notch.Go(pages[i % pages.Length]); await Task.Delay(i % 3 == 0 ? 45 : 95); if (i % 2 == 0) { notch.Shut(); if (notch.Open) open++; await Task.Delay(i % 4 == 0 ? 30 : 60); } } notch.Shut(); }
+                int flew = 0, down = 0; string not = ""; notch.Go("home"); await Task.Delay(700); foreach (var id in new[] { "music", "weather", "prayer", "timer" }) foreach (var to in new[] { id, "home" }) { notch.Go(to); if (notch.Flying) flew++; else not += $", not {id} to {to}{(id == "weather" && Weather.Now == null ? " (no weather yet)" : "")}"; await Task.Delay(500); if (!notch.Flying) down++; } notch.Shut(); L("Cards that fly out and back", $"{flew} of 8, {down} landed{not}"); await Task.Delay(400);
                 await Pages_(30); await Task.Delay(500); var a = await Weigh(); var beat = new List<double>(); bool on = true; Frame.Run((dt, _) => { beat.Add(dt); return on; }); await Pages_(100); on = false; await Task.Delay(500); var b = await Weigh(); beat.Sort(); L("Notch, 100 pages, half turned round", $"{a.mb} to {b.mb} MB private, {a.handles} to {b.handles} handles, {open} stuck open; frames median {beat[beat.Count / 2] * 1000:0.0}, p95 {beat[(int)(beat.Count * .95)] * 1000:0.0}, worst {beat[^1] * 1000:0.0} ms");
             }
             {

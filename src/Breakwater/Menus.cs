@@ -11,6 +11,7 @@ sealed class MenuPanel : Panel
     static readonly string[] order = ["desktop", "file", "view", "window", "help"]; double anchor; public string Id { get; private set; } = "";
     MenuPanel(Screen32 s) : base("Menu", s, 252, 17, new(7)) => Origin = new(.1f, 0);
     public static void Show(Screen32 s, string id, double x) { var p = Get(s, v => new MenuPanel(v)); if (Active == p && p.Id == id) { CloseActive(); return; } p.Id = id; p.anchor = x; p.Launch(); }
+    protected override (double, double, double, double, double, double) Shine => (56, .21, 38, .96, .08, .14);
     protected override double Left(double w) => anchor - 6;
     protected override void FocusFirst() => Win.MoveFocus(new(FocusNavigationDirection.First));
     record Item(string Icon, string Name, Action Go, string? State = null);

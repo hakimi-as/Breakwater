@@ -32,8 +32,25 @@ class Sheet : IDisposable
         Glass = new(title + " glass", new(0, 0, 8, 8)); Body = new(false, scale, (float)(radius * scale)); Body.Visual.RelativeSizeAdjustment = Vector2.One; Glass.Root.Children.InsertAtTop(Body.Visual);
         Win = Ui.Clear(title, Glass.Hwnd, activates); AutomationProperties.SetName(Win, title);
         Host.Padding = pad; Host.RenderTransform = slide; stage.Children.Add(Host); stage.Clip = clip; Win.Content = stage;
+        Win.PreviewMouseMove += (_, e) =>
+        {
+            if (Comfort.Still || Comfort.Saver || Comfort.HighContrast || !Open) return; var p = e.GetPosition(Win); (lightX.Target, lightY.Target) = (winAt.L + p.X * K, winAt.T + p.Y * K);
+            if (lit.X < .01) { lightX.Snap(lightX.Target); lightY.Snap(lightY.Target); } lit.Target = 1; Frame.Run(Light);
+        };
+        Win.MouseLeave += (_, _) => { lit.Target = 0; Frame.Run(Light); };
         Restyle();
     }
+    // ---- light on the rim that follows the pointer, on a step of its own so that it lays nothing out
+    Spring lightX = new(0), lightY = new(0), lit = new(0);
+    /// <summary>Radius in DIPs, peak opacity, pace and damping of the pursuit, seconds in and out.</summary>
+    protected virtual (double radius, double peak, double w, double z, double into, double away) Shine => (92, .32, 32, .93, .11, .21);
+    bool Light(double dt, double now)
+    {
+        if (disposed) return false; var s = Shine; if (!visible) lit.Snap(0);
+        bool more = lightX.Step(dt, s.w, s.z, .1) | lightY.Step(dt, s.w, s.z, .1) | lit.Step(dt, 4.7 / (lit.Target > 0 ? s.into : s.away), 1, .004);
+        Glint(lightX.X - Glass.Bounds.L, lightY.X - Glass.Bounds.T, s.radius * K, s.peak * lit.X); return more;
+    }
+    protected virtual void Glint(double x, double y, double radius, double peak) => Body.Glint(x, y, radius, peak);
     public virtual void Restyle() => Body.SetFinish(Shell.Glass, Shell.GlassFade);
     public virtual void Dispose() { if (disposed) return; disposed = true; Win.Close(); Glass.Dispose(); }
 
@@ -71,7 +88,7 @@ class Sheet : IDisposable
         Win.IsHitTestVisible = true; Shown.Target = 1; Wake();
         if (focus) { Native.SetForegroundWindow(Win.Handle()); Win.Activate(); Win.Focus(); }
     }
-    public virtual void Dismiss() { Shown.Target = 0; Win.IsHitTestVisible = false; Wake(); }
+    public virtual void Dismiss() { Shown.Target = 0; lit.Target = 0; Win.IsHitTestVisible = false; Wake(); }
     protected void Wake() { if (visible && !disposed) Frame.Run(Step); }
     bool Step(double dt, double now)
     {

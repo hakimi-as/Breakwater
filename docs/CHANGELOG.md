@@ -1,5 +1,15 @@
 # Changes
 
+## 11.1.0-rc.3
+
+- A card on Home now grows into the page it opens, and the page folds back into its card. Words are never stretched, and the old and new words never overlap.
+- The light under the active app travels to the next one when you switch. Running apps have clearer dots.
+- Light on the edge of menus, panels, Control Center and the top bar follows the pointer. It is off with reduced motion, battery saver and high contrast.
+- Home has calmer cards lit from one side. With no music, Music and Control Center offer to open your music app.
+- The Prayer page has a new header, and marks the next prayer of today.
+- The whole Focus card opens the timer, not only its ring.
+- The button that pulls a card onto the desktop has its own icon, so it no longer looks like a link.
+
 ## 11.1.0-rc.2
 
 - While music plays, the notch, dock, menus and reminders respond on time again. Hovering the notch could take over three seconds, or do nothing.

@@ -86,8 +86,11 @@ static class Tiles
     /// <summary>Layers of paint on one rounded shape. The last one lies on top.</summary>
     static Grid Layers(double round, params Brush[] paint) { var g = new Grid(); foreach (var p in paint) g.Children.Add(new Border { CornerRadius = new(round), Background = p }); g.Children.Add(new Border { CornerRadius = new(round), BorderBrush = Ui.B("#ffffff12"), BorderThickness = new(1) }); return g; }
     static RadialGradientBrush Glow(Color c, double x, double y, double rx, double ry, double end = 1) => new(c, A(c, 0)) { Center = new(x, y), GradientOrigin = new(x, y), RadiusX = rx, RadiusY = ry, GradientStops = { [1] = { Offset = end } } };
-    public static Grid SongPaint(Track? t, double round) { var tone = t?.Tone ?? Finish.Css("#4a4a55"); var lit = t?.Lit ?? Finish.Css("#6a6a78"); return Layers(round, new LinearGradientBrush(new GradientStopCollection { new(Mix(Finish.Css("#191517"), tone, .62), 0), new(Mix(Finish.Css("#111015"), lit, .16), .66), new(Finish.Css("#201b1d"), 1) }, new Point(0, .1), new Point(1, .9)), Glow(A(lit, .33), .2, .18, .6, .8, .9)); }
-    static readonly string[][] skies = [["#262854", "#ac718d", "#ffbc81", "#52305d", "#ffedba"], ["#2f6fb0", "#7fb4dc", "#d5e9f2", "#6b8fa8", "#fff6d8"], ["#0b1030", "#232a5c", "#3f3f78", "#1a1c40", "#e9ecff"]];
+    /// <summary>The cards of Home are lit from one place, the upper right.</summary>
+    public static LinearGradientBrush Rise(params string[] c) => new(new GradientStopCollection { new(Finish.Css(c[0]), 0), new(Finish.Css(c[1]), .38), new(Finish.Css(c[2]), .72), new(Finish.Css(c[3]), 1) }, new Point(0, 1), new Point(1, 0));
+    public static Brush Above => Glow(Finish.Css("#dae7ff12"), .88, .06, .68, .95); public static Brush Dusk => Rise("#211d2d", "#30253b", "#403146", "#514155"); public static Brush Ember => Glow(Finish.Css("#ffaa7042"), .92, 1, .6, .95); public static LinearGradientBrush Calm => Rise("#102327", "#132d33", "#1a3b40", "#285055");
+    public static Grid SongPaint(Track? t, double round) { if (t == null) return Layers(round, Rise("#171b29", "#222a3c", "#2c354b", "#3b4863"), Above); var tone = t?.Tone ?? Finish.Css("#4a4a55"); var lit = t?.Lit ?? Finish.Css("#6a6a78"); return Layers(round, new LinearGradientBrush(new GradientStopCollection { new(Mix(Finish.Css("#191517"), tone, .62), 0), new(Mix(Finish.Css("#111015"), lit, .16), .66), new(Finish.Css("#201b1d"), 1) }, new Point(0, .1), new Point(1, .9)), Glow(A(lit, .33), .2, .18, .6, .8, .9)); }
+    static readonly string[][] skies = [["#262854", "#ac718d", "#ffbc81", "#52305d", "#ffedba"], ["#2f6fb0", "#7fb4dc", "#d5e9f2", "#6b8fa8", "#fff6d8"], ["#10182f", "#182449", "#384b80", "#1a1c40", "#e5ecff"]];
     /// <summary>Hills under the light there is outside: dawn and dusk, day, or night.</summary>
     public static Brush Scape()
     {
@@ -96,10 +99,10 @@ static class Tiles
         string[] hills = s == 1 ? ["#7a93a8", "#557088", "#38546c", "#22384c"] : ["#835672", "#493963", "#1d203e", "#121627"]; if (s == 2) hills = ["#343760", "#262a50", "#171a36", "#0d1024"];
         P(hills[0], "M0 91 43 75 64 88 81 83 90 89 127 76 159 93 180 87 191 92 242 63V150H0Z"); P(hills[1], "M0 78 55 90 92 103 114 94 132 96 161 104 164 109 215 88 240 84V150H0Z"); P(hills[2], "M0 90 17 86 43 94 60 97 93 106 115 107 156 119 191 106 205 107 240 94V150H0Z"); P(hills[3], "M0 104 63 111 112 127 180 124 240 107V150H0Z"); return new DrawingBrush(g) { Stretch = Stretch.UniformToFill };
     }
-    static Grid Paint(int id, double round, bool bare)
+    public static Grid Paint(int id, double round, bool bare)
     {
-        if (id == 0) return bare ? new() : SongPaint(Media.Now, round); if (id == 1) return Layers(round, Scape(), Line(15, ("#0b112a72", 0), ("#0b112a00", .8))); if (id == 10 && Photo() is { } p) return Layers(round, new ImageBrush(p) { Stretch = Stretch.UniformToFill }, Line(180, ("#00000000", .5), ("#000000a0", 1))); if (bare) return new(); if (id == 10) return Layers(round, Scape());
-        return id == 2 ? Layers(round, Line(135, ("#282133", 0), ("#221a23", 1)), Glow(Finish.Css("#754835"), .87, .98, .75, 1.1, .8)) : id == 4 ? Layers(round, Line(125, ("#254849", 0), ("#142124", 1))) : Layers(round, Box);
+        if (id == 0) return bare ? new() : SongPaint(Media.Now, round); if (id == 1) return Layers(round, Scape(), Line(15, ("#0b112a72", 0), ("#0b112a00", .8)), Above); if (id == 10 && Photo() is { } p) return Layers(round, new ImageBrush(p) { Stretch = Stretch.UniformToFill }, Line(180, ("#00000000", .5), ("#000000a0", 1))); if (bare) return new(); if (id == 10) return Layers(round, Scape());
+        return id == 2 ? Layers(round, Dusk, Ember, Above) : id == 4 ? Layers(round, Calm, Above) : Layers(round, Box);
     }
     static (string key, BitmapSource? pic)? photo;
     public static BitmapSource? Photo()
@@ -107,7 +110,7 @@ static class Tiles
         if (Scenes.Private || Store.Now.WidgetPhoto is not { } f) return null; if (photo is { } k && k.key == f) return k.pic; BitmapSource? b = null;
         try { if (!Shelf.Remote(f) && File.Exists(f)) { var i = new BitmapImage(); i.BeginInit(); i.CacheOption = BitmapCacheOption.OnLoad; i.DecodePixelWidth = 640; i.UriSource = new(f); i.EndInit(); i.Freeze(); b = i; } } catch (Exception e) when (e is IOException or NotSupportedException or FileFormatException or UnauthorizedAccessException or COMException) { Log.Error("photo", e); } photo = (f, b); return b;
     }
-    static FrameworkElement Crescent() => new Viewbox { Width = 66, Height = 58, IsHitTestVisible = false, Child = new Canvas { Width = 66, Height = 58, Children = { new Path_ { Fill = Ui.B("#ffdb9d"), Data = Geometry.Parse("M13 13A21.5 21.5 0 1 0 47 38 21.5 21.5 0 0 1 13 13Z") }, new Path_ { Stroke = Ui.B("#ffe4ae"), StrokeThickness = 1.3, StrokeLineJoin = PenLineJoin.Round, Data = Geometry.Parse("M54 3 56 9 62 11 56 13 54 19 52 13 46 11 52 9Z") } } } };
+    static FrameworkElement Crescent() => new Viewbox { Width = 66, Height = 58, IsHitTestVisible = false, Child = new Canvas { Width = 66, Height = 58, Children = { new Path_ { Fill = Ui.B("#ffdba4"), Data = Geometry.Parse("M13 13A21.5 21.5 0 1 0 47 38 21.5 21.5 0 0 1 13 13Z") }, new Path_ { Stroke = Ui.B("#ffe4ae"), StrokeThickness = 1.3, StrokeLineJoin = PenLineJoin.Round, Data = Geometry.Parse("M54 3 56 9 62 11 56 13 54 19 52 13 46 11 52 9Z") } } } };
 
     // ------------------------------------------------------------ the record
     public static FrameworkElement Disc(double size, Track? t)
@@ -151,15 +154,28 @@ static class Tiles
         }
         else
         {
-            var (big, small) = id == 0 ? (Lang.S(Scenes.Private ? "Hidden" : "Nothing is playing"), Lang.S(Scenes.Private ? "Presenting" : "Start something in any player")) : Say(id); bool sky = id == 1 && Weather.Now != null; var head = Ui.Text(sky ? Store.Now.City!.Name.Split(',')[0] : Lang.S(id == 2 ? "Next prayer" : id == 4 ? "Focus" : Boards.Widgets[id]), sky ? 14 : 13, 600); if (id == 2) head.Foreground = Ui.B("#ffd2a7"); if (id == 4) head.Foreground = Mint; UIElement title = sky ? head : Ui.Row(9, Ui.Icon(Boards.Glyphs[id], 17, id == 2 ? Ui.B("#ffd2a7") : id == 4 ? Mint : null), head); var top = grip == null ? title : Ui.Sides(title, grip);
+            var (big, small) = id == 0 ? (Lang.S(Scenes.Private ? "Hidden" : "Ready to listen"), Lang.S(Scenes.Private ? "Presenting" : "Nothing is playing")) : Say(id); bool sky = id == 1 && Weather.Now != null; var head = Ui.Text(sky ? Store.Now.City!.Name.Split(',')[0] : Lang.S(id == 2 ? "Next prayer" : id == 4 ? "Focus" : Boards.Widgets[id]), sky ? 14 : 13, 600); if (id == 2) head.Foreground = Ui.B("#ffd2a7"); if (id == 4) head.Foreground = Mint; UIElement title = sky ? head : Ui.Row(9, Ui.Icon(Boards.Glyphs[id], 17, id == 2 ? Ui.B("#ffd2a7") : id == 4 ? Mint : null), head); var top = grip == null ? title : Ui.Sides(title, grip);
             var a = Ui.Data(big, sky ? 40 : 23, sky ? 450 : 640); a.TextTrimming = TextTrimming.CharacterEllipsis; a.TextWrapping = TextWrapping.NoWrap; var b = Ui.Data(small, 12, 400, sky ? 1 : .74); if (id == 4 || id == 9) System.Windows.Documents.Typography.SetNumeralAlignment(a, FontNumeralAlignment.Tabular); if (big == "") a.Visibility = Visibility.Collapsed; if (sky) { a.LineHeight = 40; a.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; }
             var range = sky && Weather.Now is { High: { } hi, Low: { } lo } ? Ui.Text($"{Weather.Degrees(hi)} / {Weather.Degrees(lo)}", 12) : null; UIElement foot = range == null ? b : Ui.Sides(b, range); DockPanel.SetDock((UIElement)top, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom); a.VerticalAlignment = sky ? VerticalAlignment.Center : VerticalAlignment.Bottom; if (id == 2 && Prayer.Next(DateTimeOffset.Now) != null) a.MaxWidth = 170; a.HorizontalAlignment = HorizontalAlignment.Left; var body = new DockPanel { Children = { top, foot, a } }; inside = body;
             if (id == 2) { var moon = Crescent(); moon.HorizontalAlignment = HorizontalAlignment.Right; moon.VerticalAlignment = VerticalAlignment.Bottom; moon.Margin = new(0, 0, 28, 2); if (Store.Now.Zone == null) moon.Opacity = .25; if (bare) { moon.VerticalAlignment = VerticalAlignment.Top; moon.Margin = new(0); moon.LayoutTransform = new ScaleTransform(.72, .72); } inside = new Grid { Children = { moon, body } }; } if (id == 4 && bare) { var go = Round(Focus.On && !Focus.Paused ? "pause" : "play", Focus.On && !Focus.Paused ? "Pause the timer" : "Start the timer", Toggle, 36, "#ffffff16"); go.HorizontalAlignment = HorizontalAlignment.Right; go.VerticalAlignment = VerticalAlignment.Bottom; inside = new Grid { Children = { body, go } }; }
+            if (id == 0 && !Scenes.Private)
+            {
+                var (does, Play) = Player(open); a.FontSize = 19;
+                var go = Ui.Button(Ui.Row(5, Ui.Data(does, 12, 400, .8), Ui.Icon("pop", 12)), does, Play, null, 6, new(4, 1, 4, 1)); go.HorizontalAlignment = HorizontalAlignment.Left; go.Margin = new(-4, 2, 0, -2); body.Children.Remove(foot); DockPanel.SetDock(go, Dock.Bottom); body.Children.Insert(1, go);
+                var note = Ui.Icon("song", 44, Ui.B("#b9cdef40")); note.HorizontalAlignment = HorizontalAlignment.Right; note.VerticalAlignment = VerticalAlignment.Center; note.Margin = new(0, 14, 4, 0); note.IsHitTestVisible = false; if (!bare) inside = new Grid { Children = { note, body } };
+            }
             if (id > 0) tick = () => { Look(id); var (x, y) = Say(id); if (a.Text != x) a.Text = x; if (b.Text != y) b.Text = y; };
         }
-        inside.Margin = pad; var face = Paint(id, round, bare); face.Height = height; face.Children.Add(inside); var (n1, n2) = id == 0 ? (Media.Shown?.Title ?? "", "") : Say(id); face.Background = Brushes.Transparent; face.Cursor = Cursors.Hand; Point down = default; face.MouseLeftButtonDown += (_, e) => down = e.GetPosition(face); face.MouseLeftButtonUp += (_, e) => { if ((e.GetPosition(face) - down).Length < 7) { e.Handled = true; open(); } };
+        inside.Margin = pad; var face = Paint(id, round, bare); face.Tag = inside; face.Height = height; face.Children.Add(inside); var (n1, n2) = id == 0 ? (Media.Shown?.Title ?? "", "") : Say(id); face.Background = Brushes.Transparent; face.Cursor = Cursors.Hand; Point down = default; face.MouseLeftButtonDown += (_, e) => down = e.GetPosition(face); face.MouseLeftButtonUp += (_, e) => { if ((e.GetPosition(face) - down).Length < 7) { e.Handled = true; open(); } };
         // The whole tile takes a click; for the keyboard there is one plain button with its words.
         var key = Ui.Button(new Border(), $"{Lang.S(Boards.Widgets[id])}, {n1} {n2}".Trim(), open, null, round, new(0)); key.IsHitTestVisible = false; Ui.SetHover(key, Brushes.Transparent); face.Children.Insert(face.Children.Count - 1, key); return (face, tick, art, held);
     }
+    /// <summary>What the empty player offers: the first music app that is installed, else a place to choose one.</summary>
+    public static (string say, Action go) Player(Action choose, bool narrow = false)
+    {
+        var app = Players.Select(Catalog.Named).FirstOrDefault(x => x != null); if (app == null) return (Lang.S(narrow ? "Choose app" : "Choose music app"), choose);
+        return (narrow && app.Name.Length > 9 ? Lang.S("Open player") : $"{Lang.S("Open")} {app.Name}", async () => { if (await Catalog.Launch(app.Target) is { } why) App.Notice($"{app.Name} did not open. {why}"); });
+    }
+    static readonly string[] Players = ["Spotify", "Apple Music", "YouTube Music", "TIDAL", "Deezer", "Media Player"];
     public static void Toggle() { if (!Focus.On) Focus.Start(kind: Focus.Kind); else Focus.Pause(!Focus.Paused); }
 }

@@ -325,6 +325,9 @@ sealed class Rail : IDisposable
     public readonly Screen32 Screen; readonly Overlay glass; readonly Window win; readonly ContainerVisual root = Compose.C.CreateContainerVisual(); readonly SpriteVisual back = Compose.C.CreateSpriteVisual(), tint = Compose.C.CreateSpriteVisual(), line = Compose.C.CreateSpriteVisual();
     readonly CompositionColorBrush colour = Compose.C.CreateColorBrush(); readonly Dictionary<string, Button> keys = []; readonly TranslateTransform slide = new(); readonly TextBlock clock = Ui.Text("", 13.5), name = Ui.Text("Desktop", 13.5, 650), charge = Ui.Text("", 12.5, 600); readonly Border dot = new() { Width = 7, Height = 7, CornerRadius = new(4), Background = Ui.B("#4aa3ff"), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, -1, -2, 0), Visibility = Visibility.Collapsed }; readonly DispatcherTimer minute = new(DispatcherPriority.Input), leave = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(700) };
     Spring up = new(1); bool tucked, over; readonly DockPanel row;
+    const double Shine = 68; readonly SpriteVisual shine = Compose.C.CreateSpriteVisual(); Spring lightX = new(0), lit = new(0);
+    /// <summary>A light on the lower edge that follows the pointer.</summary>
+    bool Light(double dt, double now) { if (win.Handle() == 0) return false; bool more = lightX.Step(dt, 38, .94, .1) | lit.Step(dt, 4.7 / (lit.Target > 0 ? .09 : .16), 1, .004); shine.Offset = new((float)((lightX.X - Shine) * Screen.Scale), -1, 0); shine.Opacity = (float)M.Clamp(lit.X); return more; }
     public nint Hwnd => win.Handle();
     public readonly Reserve Space;
     public bool Tucked => tucked && !Gone; bool Gone => Desktop.Taken(Screen.Handle);
@@ -332,8 +335,9 @@ sealed class Rail : IDisposable
     {
         Screen = s; int h = (int)Math.Round(Height * s.Scale); var r = new Rect32(s.Bounds.L, s.Bounds.T, s.Bounds.R, s.Bounds.T + h); glass = new("Breakwater rail glass", r);
         root.RelativeSizeAdjustment = Vector2.One; foreach (var v in new[] { back, tint, line }) { v.RelativeSizeAdjustment = Vector2.One; root.Children.InsertAtTop(v); }
-        back.Brush = Compose.LiveBackdrop(); tint.Brush = colour; line.RelativeSizeAdjustment = new(1, 0); line.Size = new(0, 1); line.RelativeOffsetAdjustment = new(0, 1, 0); line.Offset = new(0, -1, 0); line.Brush = Compose.C.CreateColorBrush(GlassBody.Ui("#ffffff14")); glass.Root.Children.InsertAtTop(root);
-        win = Ui.Clear("Breakwater rail", glass.Hwnd, false); Space = new(win.Handle(), s, true);
+        back.Brush = Compose.LiveBackdrop(); tint.Brush = colour; line.RelativeSizeAdjustment = new(1, 0); line.Size = new(0, 1); line.RelativeOffsetAdjustment = new(0, 1, 0); line.Offset = new(0, -1, 0); line.Brush = Compose.C.CreateColorBrush(GlassBody.Ui("#ffffff14")); var beam = Compose.C.CreateLinearGradientBrush(); beam.EndPoint = new(1, 0); foreach (var (at, css) in new[] { (0f, "#e5f0ff00"), (.1f, "#e5f0ff08"), (.24f, "#e5f0ff1b"), (.39f, "#e5f0ff37"), (.5f, "#e5f0ff40"), (.61f, "#e5f0ff37"), (.76f, "#e5f0ff1b"), (.9f, "#e5f0ff08"), (1f, "#e5f0ff00") }) beam.ColorStops.Add(Compose.C.CreateColorGradientStop(at, GlassBody.Ui(css)));
+        shine.Brush = beam; shine.Size = new((float)(2 * Shine * s.Scale), 1); shine.RelativeOffsetAdjustment = new(0, 1, 0); shine.Opacity = 0; root.Children.InsertAtTop(shine); glass.Root.Children.InsertAtTop(root);
+        win = Ui.Clear("Breakwater rail", glass.Hwnd, false); win.PreviewMouseMove += (_, e) => { if (Comfort.Still || Comfort.Saver || Comfort.HighContrast) return; lightX.Target = e.GetPosition(win).X; if (lit.X < .01) lightX.Snap(lightX.Target); lit.Target = 1; Frame.Run(Light); }; win.MouseLeave += (_, _) => { lit.Target = 0; Frame.Run(Light); }; Space = new(win.Handle(), s, true);
         var left = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left }; var right = new StackPanel { Orientation = Orientation.Horizontal };
         bool roomy = s.Bounds.W / s.Scale > 950, middling = s.Bounds.W / s.Scale > 650;
         void Key(StackPanel to, string id, object face, string name, Action<double> act, bool show = true)

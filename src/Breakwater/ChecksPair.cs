@@ -12,6 +12,14 @@ static partial class SelfTest
         }
     }
 
+    static void Lumen_()
+    {
+        Is(Lumen.Ramp(.2, .28, .7) == 0 && Lumen.Ramp(.7, .28, .7) == 1 && Math.Abs(Lumen.Ramp(.49, .28, .7) - .5) < 1e-9, "LUMEN ramp ends and middle");
+        Is(Lumen.Grown(28, 28, 428) == 0 && Lumen.Grown(228, 28, 428) == .5 && Lumen.Grown(500, 28, 428) == 1 && Lumen.Grown(5, 5, 5) == 1, "LUMEN height as progress");
+        Is(Lumen.Travel(0) == .165 && Lumen.Travel(-250) == .215 && Lumen.Travel(2000) == .27, "LUMEN travel time");
+        Is(Lumen.Stretch(0) == (14.4, 3.2) && Lumen.Stretch(1) == (14.4, 3.2) && Lumen.Stretch(.48) == (25.6, 2.4), "LUMEN active light shape");
+        Is(Lumen.Gone(0) == 1 && Lumen.Born(290) == 1 && Enumerable.Range(0, 291).All(ms => Lumen.Gone(ms) == 0 || Lumen.Born(ms) == 0), "LUMEN two sets of words never show at once");
+    }
     static void PanelPixels()
     {
         foreach (double scale in new[] { 1, 1.25, 1.5, 1.75, 2 })

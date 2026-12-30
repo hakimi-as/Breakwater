@@ -93,7 +93,7 @@ sealed class App : Application
     {
         if (closing) return; closing = true;
         foreach (var step in new Action[] { () => tray?.Dispose(), Taskbar.Restore, () => Shell?.Dispose(), Desktop.Stop, Bridge.Stop, Audio.Stop, Brightness.Stop, () => messages?.Dispose() }) try { step(); } catch (Exception e) { Log.Error("exit", e); }
-        Current.Shutdown(); Ui.InvokeShutdown();
+        Pack.Stop(); Current.Shutdown(); Ui.InvokeShutdown();
     }
     public static bool AtLogon
     {
@@ -224,15 +224,18 @@ sealed class Shell : IDisposable
     }
     void Clear()
     {
-        Tally.Hit("clear"); Widgets.Clear(); Panel.DropAll(); Ghost.Hide(); foreach (var n in notches) n.Dispose(); foreach (var d in new IDisposable?[] { player, toast }) d?.Dispose(); foreach (var d in docks) d.Dispose(); foreach (var r in rails) r.Dispose(); docks.Clear(); rails.Clear(); notches.Clear();
+        Tally.Hit("clear"); Widgets.Clear(); Cutouts.Clear(); Panel.DropAll(); Ghost.Hide(); foreach (var n in notches) n.Dispose(); foreach (var d in new IDisposable?[] { player, toast }) d?.Dispose(); foreach (var d in docks) d.Dispose(); foreach (var r in rails) r.Dispose(); docks.Clear(); rails.Clear(); notches.Clear();
     }
-    public void Screens() { if (building) return; Tally.Hit("screens"); Compose.DropDevice(); Clear(); Build(); OnMedia(); OnFocus(); Tucks(); Widgets.Sync(); }
+    public void Screens() { if (building) return; Tally.Hit("screens"); Compose.DropDevice(); Cutouts.Again(() => { Clear(); Build(); }); OnMedia(); OnFocus(); Tucks(); Widgets.Sync(); }
     public void Dispose()
     {
         Desktop.Changed -= OnWindows; Store.Changed -= OnStore; Store.Committed -= OnCommit; Comfort.Changed -= Refresh; Media.Changed -= OnMedia; Focus.Changed -= OnFocus; Bridge.Changed -= OnBridge; Devices.Heard -= OnHeard; edge.Stop(); Clear();
     }
     /// <summary>Not over a full-screen app. Whatever it was stays in the notch's list.</summary>
     public void Say(string text, Weight w = Weight.Word, string? act = null, Action? go = null) { if (rails.Count > 0 && !Desktop.Taken(rails[0].Screen.Handle)) toast?.Say(text, w, act, go); }
+    public void Reword(string act, string text) => toast?.Reword(act, text);
+    /// <summary>Takes back a message whose action no longer means anything.</summary>
+    public void Unsay(string act) => toast?.Drop(act);
     bool hint; public void Hint(bool on) { if (hint == on) return; hint = on; if (on) toast?.Say("Drop on the dock to keep it on the File Shelf", Weight.Held); else toast?.Dismiss(); }
     public void Search() { if (rails.Count > 0) SearchPanel.For(ScreenHere()).Toggle(); }
     public void Switcher() { var s = ScreenHere(); Fan.OpenSwitcher(docks.FirstOrDefault(d => d.Screen.Handle == s.Handle) ?? Main); }
@@ -274,7 +277,7 @@ sealed class Shell : IDisposable
     void OnStore()
     {
         var t = Store.Touched; const Touch dock = Touch.Size | Touch.Lens | Touch.Glass;
-        if ((t & Touch.Glass) != 0) { GlassFade = glass == Glass.Name ? .07 : .52; glass = Glass.Name; foreach (var r in rails) r.Restyle(); Panel.RestyleAll(); toast?.Restyle(); foreach (var n in notches) n.Restyle(); player?.Restyle(); }
+        if ((t & Touch.Glass) != 0) { GlassFade = glass == Glass.Name ? .07 : .52; glass = Glass.Name; foreach (var r in rails) r.Restyle(); Panel.RestyleAll(); Cutouts.Restyle(); toast?.Restyle(); foreach (var n in notches) n.Restyle(); player?.Restyle(); }
         if ((t & dock) != 0) foreach (var d in docks) d.Restyle(t);
         if ((t & Touch.Pins) != 0) foreach (var d in docks) d.Sync();
         if ((t & (Touch.Widget | Touch.Notch)) != 0) foreach (var d in docks) d.Stock(); if ((t & (Touch.Player | Touch.Lens)) != 0) player?.Update();
@@ -287,7 +290,7 @@ sealed class Shell : IDisposable
     public Notch NotchHere() { var s = ScreenHere(); return notches.FirstOrDefault(n => n.Screen.Handle == s.Handle) ?? notches[0]; }
     public Notch? NotchOn(Screen32 s) => notches.FirstOrDefault(n => n.Screen.Handle == s.Handle);
     /// <summary>Whether they may be seen, or what they may say, has changed.</summary>
-    public void Notches() { foreach (var n in notches) { n.Settle(); if (Scenes.Private) n.Shut(false); n.Restyle(); } if (Scenes.Private) Panel.CloseActive(false); foreach (var d in docks) d.Stock(); player?.Update(); }
+    public void Notches() { foreach (var n in notches) { n.Settle(); if (Scenes.Private) n.Shut(false); n.Restyle(); } if (Scenes.Private) Panel.CloseActive(false); Cutouts.Settle(); foreach (var d in docks) d.Stock(); player?.Update(); }
     public void Refresh() { GlassFade = .52; foreach (var d in docks) { d.Restyle(); d.Sync(); d.Fill(); } foreach (var r in rails) r.Restyle(); Panel.RestyleAll(); toast?.Restyle(); foreach (var n in notches) n.Restyle(); player?.Restyle(); OnMedia(); Tucks(); }
     string song = ""; void OnMedia()
     {
@@ -343,7 +346,7 @@ sealed class Rail : IDisposable
     const double Shine = 68; readonly SpriteVisual shine = Compose.C.CreateSpriteVisual(); Spring lightX = new(0), lit = new(0);
     /// <summary>A light on the lower edge that follows the pointer.</summary>
     bool Light(double dt, double now) { if (win.Handle() == 0) return false; bool more = lightX.Step(dt, 38, .94, .1) | lit.Step(dt, 4.7 / (lit.Target > 0 ? .09 : .16), 1, .004); shine.Offset = new((float)((lightX.X - Shine) * Screen.Scale), -1, 0); shine.Opacity = (float)M.Clamp(lit.X); return more; }
-    public nint Hwnd => win.Handle();
+    bool turned; public nint Hwnd => win.Handle();
     public readonly Reserve Space;
     public bool Tucked => tucked && !Gone; bool Gone => Desktop.Taken(Screen.Handle);
     public Rail(Screen32 s)
@@ -365,7 +368,12 @@ sealed class Rail : IDisposable
         Hint("pods", "Scroll to adjust · Middle-click to mute"); Hint("battery", "Scroll for brightness"); Hint("bt", "Right-click to add a device");
         keys["pods"].PreviewMouseWheel += (_, e) => { e.Handled = true; if (Audio.Output.Ok) volume.Set(Math.Clamp(volume.Shown + Math.Sign(e.Delta) * .02, 0, 1)); }; keys["battery"].PreviewMouseWheel += (_, e) => { e.Handled = true; if (Brightness.Now.Ok) light.Set(Math.Clamp(light.Shown + Math.Sign(e.Delta) * .05, 0, 1)); };
         keys["pods"].PreviewMouseDown += (_, e) => { if (e.ChangedButton == System.Windows.Input.MouseButton.Middle && Audio.Output is { Ok: true } o) { e.Handled = true; _ = Audio.SetMute(false, o.Target, !o.Muted); } }; keys["pods"].MouseRightButtonUp += (_, _) => Drawer.For(s).Show("sound", 2, toggle: true); if (keys.TryGetValue("bt", out var blue)) blue.MouseRightButtonUp += (_, _) => { var d = Drawer.For(s); d.Show("bt"); if (!Blue.Seeking) d.Seek(); };
-        void Hint(string id, string how) { if (keys.TryGetValue(id, out var b) && b.ToolTip is ToolTip t) t.Content = Ui.Column(2, Ui.Text((string)t.Content, 12, 600), Ui.Text(how, 11.5, 400, .8)); } Key(right, "search", Ui.Icon("spot", 16), "Search", _ => SearchPanel.For(s).Toggle()); Key(right, "cc", Ui.Icon("cc", 16), "Control Center", _ => ControlPanel.For(s).Toggle(false)); Key(right, "clock", clock, "Calendar", _ => AgendaPanel.For(s).Toggle());
+        void Hint(string id, string how) { if (keys.TryGetValue(id, out var b) && b.ToolTip is ToolTip t) t.Content = Ui.Column(2, Ui.Text((string)t.Content, 12, 600), Ui.Text(how, 11.5, 400, .8)); } Key(right, "search", Ui.Icon("spot", 16), "Search", _ => SearchPanel.For(s).Toggle()); Key(right, "cc", Ui.Icon("cc", 16), "Control Center", _ => ControlPanel.For(s).Toggle(false)); Key(right, "clock", clock, "Calendar", _ => { if (!turned) AgendaPanel.For(s).Toggle(); }); if (Store.Now.TimeDial) Hint("clock", "Hold and scroll to explore time");
+        // Held and turned, the clock is a dial. The click that ends it opens no calendar.
+        var dial = keys["clock"]; var hold = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) }; void Dial_() { hold.Stop(); if (turned) return; turned = true; var p = DialPanel.For(s); p.Held = () => dial.IsMouseOver || turned; if (Panel.Active != p) p.Launch(false); }
+        hold.Tick += (_, _) => Dial_(); dial.PreviewMouseLeftButtonDown += (_, _) => { turned = false; if (Store.Now.TimeDial && !(Panel.Active is DialPanel)) hold.Start(); }; dial.PreviewMouseLeftButtonUp += (_, _) => { hold.Stop(); win.Dispatcher.BeginInvoke(() => turned = false); };
+        dial.PreviewMouseWheel += (_, e) => { if (!Store.Now.TimeDial) return; bool open = Panel.Active is DialPanel o && o.On(s); if (!open && e.LeftButton != System.Windows.Input.MouseButtonState.Pressed) return; e.Handled = true; if (!open) Dial_(); DialPanel.For(s).Wheel(e.Delta); };
+        dial.MouseRightButtonUp += (_, _) => { if (Store.Now.TimeDial) MenuPanel.Show(s, "clock", dial.TranslatePoint(new(0, 0), win).X); };
         DockPanel.SetDock(right, Dock.Right); row = new() { Children = { right, left } }; under.Children.Add(glow); under.Children.Add(mark); Canvas.SetLeft(glow, 0); Canvas.SetLeft(mark, 0); Canvas.SetTop(glow, (Height - 28) / 2); Canvas.SetTop(mark, Height - 5.6); win.Content = new Border { Background = Brushes.Transparent, Child = new Grid { Margin = new(16, 0, 16, 0), RenderTransform = slide, Children = { under, row } } };
         win.PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) Panel.CloseActive(); }; win.MouseEnter += (_, _) => { over = true; leave.Stop(); }; win.MouseLeave += (_, _) => { over = false; leave.Start(); Slip(glow, 0, 0, 0); }; leave.Tick += (_, _) => { leave.Stop(); Settle(); };
         minute.Tick += (_, _) => Time(); Time(); Panel.Switched += Update; Desktop.Changed += Update; Battery.Changed += Power; Audio.Changed += Voice; Radios.Changed += Links; Power(""); Voice(); Links(); win.Place(r); Restyle(); Update(); Settle(true); if (!tucked) up.Snap(0); glass.Show(true); win.Show(); win.Place(r); Frame.Run(Step);
@@ -374,7 +382,7 @@ sealed class Rail : IDisposable
     public void Restyle() { bool hc = Comfort.HighContrast, solid = Comfort.Opaque, keel = Shell.Glass.Name == "Keel"; if (pane != (keel ? "k" : "c")) { pane = keel ? "k" : "c"; back.Brush = Compose.LiveBackdrop(keel ? .24f : 1.3f); } back.IsVisible = !solid; colour.Color = GlassBody.Ui(hc ? "#000000" : solid ? "#101317" : keel ? "#101317d6" : "#07070a80"); Update(); }
     public void Update()
     {
-        var on = Panel.Active is { } open && open.On(Screen) ? open switch { MenuPanel m => m.Id, Drawer d => d.Page == "sound" ? "pods" : d.Page, DevicesPanel => "pods", SearchPanel => "search", ControlPanel => "cc", AgendaPanel => "clock", _ => "" } : "";
+        var on = Panel.Active is { } open && open.On(Screen) ? open switch { MenuPanel m => m.Id, Drawer d => d.Page == "sound" ? "pods" : d.Page, DevicesPanel => "pods", SearchPanel => "search", ControlPanel => "cc", AgendaPanel or DialPanel => "clock", _ => "" } : "";
         foreach (var (id, b) in keys) { bool lit = id == on; b.Background = lit ? Ui.B("#ffffff0d") : Brushes.Transparent; AutomationProperties.SetItemStatus(b, lit ? "Open" : ""); }
         Mark(keys.GetValueOrDefault(on)); var front = Desktop.Windows.FirstOrDefault(w => w.Hwnd == Desktop.LastApp && !w.Minimized && w.Monitor == Screen.Handle); name.Text = front == null || Scenes.Private ? "Desktop" : Catalog.PinOf(front)?.Name ?? "Desktop"; AutomationProperties.SetName(keys["desktop"], name.Text + ", desktop menu");
         keys["tray"].Visibility = Store.Saved.HideTaskbar ? Visibility.Visible : Visibility.Collapsed;

@@ -83,6 +83,8 @@ static class Clips
     public static void Remove(Clip c) { if (c.Pinned) Desk.Set(d => d with { Pinned = [.. d.Pinned.Where(p => p != c.Text)] }); else here.Remove(c); Changed?.Invoke(); }
     public static void Clear() { here.Clear(); Changed?.Invoke(); }
     public static bool Copy(string s) { try { Clipboard.SetText(s); return true; } catch (Exception e) when (e is COMException or ExternalException) { return false; } }
+    /// <summary>Copies words that belong in no clipboard history, on this PC or in the cloud.</summary>
+    public static bool Quiet(string s) { try { var d = new DataObject(); d.SetData(DataFormats.UnicodeText, s); foreach (var f in new[] { "ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard" }) d.SetData(f, new MemoryStream(new byte[4])); Clipboard.SetDataObject(d, true); return true; } catch (Exception e) when (e is COMException or ExternalException) { return false; } }
     public static bool Copy(Clip c) { if (c.Text != null) return Copy(c.Text); try { Clipboard.SetImage(c.Image!); return true; } catch (Exception e) when (e is COMException or ExternalException) { return false; } }
 }
 
@@ -115,7 +117,12 @@ record Place(string Name, double Lat, double Lon);
 
 static class Weather
 {
-    public record Hour(DateTime At, double Degrees, int Code); public record Report(double Degrees, string Sky, bool Day, DateTime At, double? High = null, double? Low = null, Hour[]? Hours = null); public const string Source = "Open-Meteo";
+    public record Hour(DateTime At, double Degrees, int Code); public record Report(double Degrees, string Sky, bool Day, DateTime At, double? High = null, double? Low = null, Hour[]? Hours = null, Hour[]? All = null, TimeSpan Offset = default)
+    {
+        /// <summary>What was forecast for the hour a moment falls in, by the clock of the place. Nothing when that hour was not reported.</summary>
+        public Hour? At_(DateTimeOffset t) { var l = t.ToOffset(Offset).DateTime; return All?.FirstOrDefault(h => h.At <= l && l < h.At.AddHours(1)); }
+    }
+    public const string Source = "Open-Meteo";
     public static Report? Now { get; private set; } public static bool Failed { get; private set; } public static event Action? Changed; static DateTime asked; static Place? of; static bool busy;
     public static bool Metric => Store.Saved.Fahrenheit is { } f ? !f : new RegionInfo(CultureInfo.CurrentCulture.Name is "" ? "en-GB" : CultureInfo.CurrentCulture.Name).IsMetric;
     public static bool Stale => Now is { } r && DateTime.Now - r.At > TimeSpan.FromHours(3);
@@ -125,13 +132,13 @@ static class Weather
     {
         if (Store.Saved.City is not { } c) { Now = null; of = null; return; } if (of != c) { Now = null; of = c; force = true; } if (busy || !force && DateTime.Now - asked < TimeSpan.FromMinutes(30)) return; busy = true; asked = DateTime.Now;
         var n = await Online.Get($"https://api.open-meteo.com/v1/forecast?latitude={Online.Num(c.Lat)}&longitude={Online.Num(c.Lon)}&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=2&timezone=auto"); busy = false; if (Store.Saved.City != c) { Look(); return; }
-        if (n?["current"] is JsonObject o && o["temperature_2m"] is { } t && o["weather_code"] is { } w) { Now = new((double)t, Sky((int)w), (int?)o["is_day"] != 0, DateTime.Now, (double?)n["daily"]?["temperature_2m_max"]?[0], (double?)n["daily"]?["temperature_2m_min"]?[0], Next(n["hourly"], (string?)o["time"])); Failed = false; } else { Failed = true; asked = DateTime.Now.AddMinutes(-25); } Changed?.Invoke();
+        if (n?["current"] is JsonObject o && o["temperature_2m"] is { } t && o["weather_code"] is { } w) { Now = new((double)t, Sky((int)w), (int?)o["is_day"] != 0, DateTime.Now, (double?)n["daily"]?["temperature_2m_max"]?[0], (double?)n["daily"]?["temperature_2m_min"]?[0], Next(n["hourly"], (string?)o["time"]), Next(n["hourly"], "2000-01-01", 48), TimeSpan.FromSeconds((int?)n["utc_offset_seconds"] ?? 0)); Failed = false; } else { Failed = true; asked = DateTime.Now.AddMinutes(-25); } Changed?.Invoke();
     }
     /// <summary>This hour and the next ones, by the clock of the place itself.</summary>
-    public static Hour[] Next(JsonNode? h, string? now)
+    public static Hour[] Next(JsonNode? h, string? now, int most = 7)
     {
         if (h?["time"] is not JsonArray at || h["temperature_2m"] is not JsonArray t || h["weather_code"] is not JsonArray w || !DateTime.TryParse(now, CultureInfo.InvariantCulture, out var from)) return []; var all = new List<Hour>();
-        for (int i = 0; i < at.Count && i < t.Count && i < w.Count && all.Count < 7; i++) if (DateTime.TryParse((string?)at[i], CultureInfo.InvariantCulture, out var d) && d > from.AddHours(-1) && t[i] is { } deg && w[i] is { } code) all.Add(new(d, (double)deg, (int)code)); return [.. all];
+        for (int i = 0; i < at.Count && i < t.Count && i < w.Count && all.Count < most; i++) if (DateTime.TryParse((string?)at[i], CultureInfo.InvariantCulture, out var d) && d > from.AddHours(-1) && t[i] is { } deg && w[i] is { } code) all.Add(new(d, (double)deg, (int)code)); return [.. all];
     }
     public static string Degrees(double c) => $"{(Metric ? c : c * 9 / 5 + 32):0}°";
     public static string Sky(int code) => code switch { 0 => "Clear", 1 or 2 => "Partly cloudy", 3 => "Cloudy", 45 or 48 => "Fog", >= 51 and <= 57 => "Drizzle", 61 or 80 => "Light rain", 63 or 81 => "Rain", 65 or 82 => "Heavy rain", 66 or 67 => "Freezing rain", >= 71 and <= 77 or 85 or 86 => "Snow", >= 95 and <= 99 => "Thunderstorm", _ => "Unknown" };

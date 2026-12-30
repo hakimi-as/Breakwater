@@ -55,6 +55,10 @@ sealed class SearchPanel : Panel
         yield return new("Workspaces", "Desktop", () => SpacesPanel.For(s).Launch(), null, "screen", "rewind layout history scenes"); yield return new("File Shelf", "Desktop", () => StartPanel.OpenShelf(s), null, "tray", "files"); yield return new("Calendar", "Desktop", () => AgendaPanel.For(s).Launch(), null, "bell", "agenda date today");
         yield return new(Focus.On ? "End focus" : "Start focus", "Desktop", () => { if (Focus.On) Focus.Stop(); else Focus.Start(); }, null, "moon", "timer 25 minutes"); yield return new("Pebblewick", "Desktop", () => Companion.Toggle("Pebblewick"), null, "town", "wallpaper town"); yield return new("Volt", "Desktop", () => Companion.Toggle("Volt"), null, "bolt", "companion pet show hide");
         if (Media.Now is { CanToggle: true } m) yield return new((m.Playing ? "Pause " : "Play ") + (Scenes.Private ? "music" : m.Title), "Desktop", () => _ = Media.Toggle(), null, m.Playing ? "pause" : "play", "music play pause");
+        if (Store.Now.TimeDial) yield return new("Explore time", "Desktop", () => DialPanel.For(s).Launch(), null, "clock", "time dial clock later forecast prayer agenda hours");
+        if (Cutouts.All.Count > 0) yield return new("Close live cutouts", "Desktop", Cutouts.Clear, null, "close", "cutout pinned part window");
+        if (Replay.Can) yield return new("Replay 12 seconds", "Desktop", Replay.Go, null, "replay", "music back rewind again song");
+        if (Store.Now.DropActions && Shelf.Files.Count > 0) { yield return new("Create ZIP from the Shelf", "Desktop", () => _ = Pack.Make([.. Shelf.Files], Win, b => Busy = b), null, "zip", "archive compress files"); yield return new("Copy Shelf paths", "Desktop", () => Load.Paths([.. Shelf.Files]), null, "copy", "file path clipboard"); }
         if (!Scenes.Private) foreach (var f in Shelf.Files) yield return new(Path.GetFileName(f), "Desktop", () => StartPanel.OpenShelf(s), null, "file", "shelf");
     }
     void Find()

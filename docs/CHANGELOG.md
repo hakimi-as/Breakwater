@@ -1,5 +1,15 @@
 # Changes
 
+## 11.1.0-rc.18
+
+Five new things to do with what is already on the screen. Each has a switch under Settings, Desktop, Interactions.
+
+- Live cutouts: keep one part of a window in view, live, in a small pane of its own. Start it from the crop button in a dock preview, or with a right-click on the preview. The part lifts out of the window and flies to its place. Two at a time; they end with the window or with Breakwater.
+- Travelling playhead: when the lyrics open, the mark of the song's position leaves the notch, travels down and becomes the mark of the track, and goes back the same way.
+- Replay 12 seconds: middle-click a cover, press J in the player, or find it in Search. Return goes back to where you were.
+- Time dial: hold the clock and scroll, or right-click it. A day to either side slides beneath a fixed mark, with the forecast, the next prayer and the next entry of that moment, and the time in another city. What is not known is said to be unknown.
+- Drop actions: drag files onto the notch to keep them on the Shelf, make a ZIP beside them or copy their paths; links and text have actions of their own. An archive never replaces a file, leaves links to other places out, and copied paths stay out of the clipboard history.
+
 ## 11.1.0-rc.17
 
 The last part of Keel: the desktop widgets, the Settings window, the window previews and the messages.

@@ -130,7 +130,9 @@ static class Media
     public static Task Toggle(bool byUser = true) { if (byUser) Activity.Touched(); return Do(s => s.GetPlaybackInfo().Controls.IsPlayPauseToggleEnabled ? s.TryTogglePlayPauseAsync() : Playing(s) ? s.TryPauseAsync() : s.TryPlayAsync()); }
     public static Task Next() => Do(s => s.TrySkipNextAsync());
     public static Task Previous() => Do(s => s.TrySkipPreviousAsync());
-    public static Task Seek(TimeSpan t) => Do(s => s.TryChangePlaybackPositionAsync(t.Ticks));
+    public static Task Seek(TimeSpan t) { Replay.Forget(); return Do(s => s.TryChangePlaybackPositionAsync(t.Ticks)); }
+    /// <summary>The same without a word when it fails: whether the player took it.</summary>
+    public static async Task<bool> Jump(TimeSpan t) { if (session is not { } s) return false; try { return await s.TryChangePlaybackPositionAsync(t.Ticks); } catch (Exception e) when (e is COMException or InvalidOperationException) { return false; } }
 }
 
 record RadioView(bool Ok, bool On, string Detail);

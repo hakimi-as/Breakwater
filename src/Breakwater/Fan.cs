@@ -50,7 +50,7 @@ sealed class Fan : Panel
     protected override UIElement Build()
     {
         Release(); cells.Clear(); if (Tile is { Folder: true }) return Apps(); var all = List; int n = Math.Min(all.Length, 15), cols = Math.Clamp(n, 1, n > 8 ? 5 : 4); double shot = n < 2 ? 260 : n > 8 ? 160 : 216, high = n < 2 ? 146 : n > 8 ? 90 : 122; Width = n < 2 ? 288 : cols * (shot + 12) + 16; var many = Native.Screens();
-        var name = Ui.Text(Tile?.Pin.Name ?? "All windows", 15, 600); name.MaxWidth = Width - 140; name.HorizontalAlignment = HorizontalAlignment.Left; AutomationProperties.SetHeadingLevel(name, AutomationHeadingLevel.Level1); var count = Ui.Text(all.Length == 0 ? "Not running" : all.Length == 1 ? "1 window" : $"{all.Length} windows", 12); count.Foreground = Ui.B("#b8bec4"); var top = Ui.Sides(Tile is { } mine ? Ui.Row(10, Ui.AppIcon(mine.Pin.Target, 20), name) : name, count); top.Height = 36; top.Margin = new(0, 0, 0, 4); var body = new StackPanel { Children = { top } };
+        var name = Ui.Text(Tile?.Pin.Name ?? "All windows", 15, 600); name.MaxWidth = Width - 140; name.HorizontalAlignment = HorizontalAlignment.Left; AutomationProperties.SetHeadingLevel(name, AutomationHeadingLevel.Level1); var count = Ui.Text(all.Length == 0 ? "Not running" : all.Length == 1 ? "1 window" : $"{all.Length} windows", 12); count.Foreground = Ui.B("#b8bec4"); UIElement side = count; if (Store.Now.Cutouts && !Scenes.Private && all.Any(w => !w.Minimized)) { var cut = Tiles.Round("scan", "Keep part of this window in view", () => Cut(), 32, null, 18); cut.ToolTip = new ToolTip { Content = Lang.S("Keep part of this window in view") }; side = Ui.Row(6, count, cut); } var top = Ui.Sides(Tile is { } mine ? Ui.Row(10, Ui.AppIcon(mine.Pin.Target, 20), name) : name, side); top.Height = 36; top.Margin = new(0, 0, 0, 4); var body = new StackPanel { Children = { top } };
         foreach (var win in all.Take(n))
         {
             int j = shots.Count; var title = Scenes.Private ? $"{Catalog.PinOf(win)?.Name ?? "Window"} {j + 1}" : win.Title; var target = Tile?.Pin.Target ?? Dock!.All.FirstOrDefault(t => t.Windows.Contains(win))?.Pin.Target ?? win.Exe ?? ""; bool rests = n == 1 && win.Minimized; var frame = new Border { Height = rests ? 88 : high, Background = rests ? null : Ui.B("#0d101399"), CornerRadius = new(10), Child = rests ? Resting(win, title, target, () => Pick(j)) : Ui.AppIcon(target, 44) };
@@ -60,6 +60,7 @@ sealed class Fan : Panel
             var shut = Tiles.Round("close", "Close " + title, () => Desktop.Close(win), 26, null, 12); shut.Opacity = 0; var label = Ui.Sides(words, shut); label.Margin = new(2, 6, 0, 2); label.MinHeight = 28; if (rests) label.Visibility = Visibility.Collapsed;
             var b = Ui.Button(new StackPanel { Children = { frame, label } }, title + (note == "" ? "" : ", " + note), () => Pick(j), null, 14, new(6)); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.VerticalContentAlignment = VerticalAlignment.Top; b.RenderTransform = new TranslateTransform(); void Closes(bool on) => shut.Opacity = on || b.IsMouseOver || b.IsKeyboardFocusWithin ? 1 : 0; b.MouseEnter += (_, _) => Closes(true); b.MouseLeave += (_, _) => Closes(false); b.IsKeyboardFocusWithinChanged += (_, _) => Closes(false);
             var s = new Shot { Win = win, Key = b, Frame = frame }; shots.Add(s); b.MouseEnter += (_, _) => Mark(j); b.GotKeyboardFocus += (_, _) => Paint(j);
+            b.MouseRightButtonUp += (_, e) => { e.Handled = true; Cut(j); };
             b.PreviewMouseDown += (_, e) => { if (e.ChangedButton == MouseButton.Middle) { e.Handled = true; Desktop.Close(win); } };
             b.PreviewMouseLeftButtonUp += (_, e) => { Native.GetCursorPos(out var p); if (Native.MonitorFromPoint(p, 2) != Screen.Handle && Native.ScreenOf(Native.MonitorFromPoint(p, 2)) is { } to) { e.Handled = true; b.ReleaseMouseCapture(); Desktop.MoveTo(win, to); CloseActive(); } };
         }
@@ -131,11 +132,17 @@ sealed class Fan : Panel
         if (j >= shots.Count) return; var w = shots[j].Win; var d = Dock; var t = Tile ?? d?.All.FirstOrDefault(x => x.Windows.Contains(w)); CloseActive(false);
         if (t != null && d != null) d.Raise(t, w); else if (!Desktop.Activate(w)) App.Fail("Windows kept focus where it was.");
     }
+    /// <summary>Opens the window to draw around a part of it.</summary>
+    void Cut(int j = -1)
+    {
+        if (!Store.Now.Cutouts || shots.Count == 0) return; if (j < 0) { j = chosen; if (shots[j].Win.Minimized) j = shots.FindIndex(s => !s.Win.Minimized); } if (j < 0) return; var w = shots[j].Win; Framing.Show(Screen, w, Tile?.Pin.Target ?? Dock!.All.FirstOrDefault(t => t.Windows.Contains(w))?.Pin.Target ?? w.Exe ?? "", null, this);
+    }
     void Keys(object s, KeyEventArgs e)
     {
         if (e.OriginalSource is Slider) return; bool shot = e.OriginalSource is not Button b || shots.Any(x => x.Key == b);
         if (e.Key is Key.Left or Key.Right && shot) { Mark(chosen + (e.Key == Key.Right ? 1 : -1)); e.Handled = true; }
         else if (e.Key == Key.Enter && shot && shots.Count > 0) { Pick(chosen); e.Handled = true; }
+        else if ((e.Key == Key.Apps || (e.Key == Key.System ? e.SystemKey : e.Key) == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift) && shot && shots.Count > 0) { e.Handled = true; Cut(chosen); }
         else if (e.Key == Key.Delete && shot && shots.Count > 0) { Desktop.Close(shots[chosen].Win); e.Handled = true; }
     }
     /// <summary>Windows came or went while it is open.</summary>

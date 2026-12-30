@@ -15,6 +15,8 @@ namespace Breakwater;
 class Sheet : IDisposable
 {
     protected readonly Overlay Glass; public readonly GlassBody Body; public readonly Window Win; public readonly double K;
+    /// <summary>What its window covers now, in pixels.</summary>
+    protected Rect32 WinAt => winAt;
     protected double Radius; readonly Grid stage = new(); readonly TranslateTransform slide = new(); readonly RectangleGeometry clip = new();
     protected readonly Border Host = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     public Spring Shown = new(0); Spring x, y, w, h; Rect32 winAt; bool visible, disposed; protected double OpenedAt = -1;
@@ -190,7 +192,7 @@ enum Weight { Word, Act, Bad, Held }
 /// <summary>The one place where Breakwater says what happened: a line above the dock, with a way back when there is one.</summary>
 sealed class Toast : Sheet
 {
-    readonly Screen32 s; readonly DispatcherTimer gone = new(DispatcherPriority.Input); (string text, Weight rank, string? act, Action? go)? next; Weight rank; double left, full; Rectangle? line; double tall, width;
+    readonly Screen32 s; readonly DispatcherTimer gone = new(DispatcherPriority.Input); (string text, Weight rank, string? act, Action? go)? next; string? offered; TextBlock? said; Weight rank; double left, full; Rectangle? line; double tall, width;
     /// <summary>The first pixel, seen from above, that is taken by the dock or by what stands on it.</summary>
     public Func<int>? Floor;
     protected override (double w, double z, double sw, double sz) Flow => (31, .89, 31, 1);
@@ -202,9 +204,9 @@ sealed class Toast : Sheet
     public static bool Waits(Weight now, Weight next) => next < now;
     public void Say(string text, Weight w = Weight.Word, string? act = null, Action? go = null)
     {
-        if (Open && Waits(rank, w)) { next = (text, w, act, go); return; } rank = w; bool bad = w == Weight.Bad, wide = act != null; line = null;
-        var t = Ui.Text(text, wide ? 14 : 13, 500); t.TextWrapping = TextWrapping.Wrap; t.VerticalAlignment = VerticalAlignment.Center; AutomationProperties.SetLiveSetting(t, bad ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite); var row = new DockPanel { Margin = new(16, 10, wide ? 12 : 16, 10), VerticalAlignment = VerticalAlignment.Center };
-        if (bad || wide) { var mark = Ui.Icon(bad ? "warn" : "check", wide ? 20 : 18, bad ? Ui.B("#ff9c95") : null); var under = new Rectangle { Width = 14, Height = 1.6, RadiusX = .8, RadiusY = .8, Fill = Ui.B("#ffcb78"), Margin = new(0, 3, 0, 0), Visibility = bad ? Visibility.Collapsed : Visibility.Visible }; var lead = Ui.Column(0, mark, under); ((FrameworkElement)lead).VerticalAlignment = VerticalAlignment.Center; ((FrameworkElement)lead).Margin = new(0, 0, 12, 0); DockPanel.SetDock(lead, System.Windows.Controls.Dock.Left); row.Children.Add(lead); }
+        if (Open && Waits(rank, w)) { next = (text, w, act, go); return; } rank = w; offered = act; said = null; bool bad = w == Weight.Bad, wide = act != null; line = null;
+        var t = Ui.Text(text, wide ? 14 : 13, 500); said = t; t.TextWrapping = TextWrapping.Wrap; t.VerticalAlignment = VerticalAlignment.Center; AutomationProperties.SetLiveSetting(t, bad ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite); var row = new DockPanel { Margin = new(16, 10, wide ? 12 : 16, 10), VerticalAlignment = VerticalAlignment.Center };
+        if (bad || wide) { var mark = Ui.Icon(bad ? "warn" : w == Weight.Held ? "zip" : "check", wide ? 20 : 18, bad ? Ui.B("#ff9c95") : null); var under = new Rectangle { Width = 14, Height = 1.6, RadiusX = .8, RadiusY = .8, Fill = Ui.B("#ffcb78"), Margin = new(0, 3, 0, 0), Visibility = bad ? Visibility.Collapsed : Visibility.Visible }; var lead = Ui.Column(0, mark, under); ((FrameworkElement)lead).VerticalAlignment = VerticalAlignment.Center; ((FrameworkElement)lead).Margin = new(0, 0, 12, 0); DockPanel.SetDock(lead, System.Windows.Controls.Dock.Left); row.Children.Add(lead); }
         if (wide) { var a = Ui.Text(act!, 13, 600); a.Foreground = Ui.B("#ffcb78"); var b = Ui.Button(a, act!, () => { next = null; Dismiss(); go!(); }, "#ffcb7814", 9, new(12, 0, 12, 0)); b.Height = 32; b.MinWidth = 64; b.Margin = new(12, 0, 0, 0); b.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(b, System.Windows.Controls.Dock.Right); row.Children.Add(b); }
         row.Children.Add(t); var all = new Grid { MinHeight = wide ? 56 : 44, Children = { row } }; row.Measure(new(360, 300)); width = wide ? 384 : Math.Max(176, Math.Ceiling(Math.Min(360, row.DesiredSize.Width + 1))); full = left = Stay(text.Length, w, Pause()); if (wide) { line = new() { Height = 1.6, Fill = Ui.B("#ffcb78"), Opacity = .7, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Width = width - 32, Margin = new(16, 0, 0, 3), RadiusX = .8, RadiusY = .8 }; all.Children.Add(line); }
         bool there = Open; Radius = wide ? 16 : 14; tall = Fill(all, width); Stand(!there); Reveal(); if (there) t.BeginAnimation(UIElement.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(100)));
@@ -213,6 +215,9 @@ sealed class Toast : Sheet
         if (System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(t) is { } peer) peer.RaiseAutomationEvent(System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged);
         gone.Stop(); if (w == Weight.Held) return; gone.Interval = TimeSpan.FromSeconds(wide ? 1 : full); gone.Start();
     }
+    /// <summary>Other words in the message that is up, in place.</summary>
+    public void Reword(string act, string text) { if (Open && offered == act && said != null) said.Text = text; }
+    public void Drop(string act) { if (Open && offered == act) { gone.Stop(); Dismiss(); } }
     void Tick()
     {
         if (line == null) { gone.Stop(); Dismiss(); return; } if (Win.IsMouseOver || Win.IsKeyboardFocusWithin) return; left--; line.Width = Math.Max(0, (width - 32) * left / full); if (left <= 0) { gone.Stop(); Dismiss(); }

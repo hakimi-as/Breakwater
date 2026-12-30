@@ -103,6 +103,12 @@ record Settings
     public bool PauseOnMic { get; init; }
     /// <summary>Headphones that leave while in use pause what plays.</summary>
     public bool PauseOnLeave { get; init; } = true;
+    // The five interactions of version 11.1, each with a switch of its own.
+    public bool Cutouts { get; init; } = true;
+    public bool Playhead { get; init; } = true;
+    public bool Replay { get; init; } = true;
+    public bool TimeDial { get; init; } = true;
+    public bool DropActions { get; init; } = true;
     public int FocusMinutes { get; init; } = 25;
     /// <summary>Both are places the user picked. Without them nothing is asked for.</summary>
     public Place? City { get; init; }

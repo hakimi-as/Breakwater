@@ -1,5 +1,9 @@
 # Changes
 
+## 11.1.0-rc.13
+
+- While the music widget is on the desktop or the dock, Home closes up to one line for it instead of leaving its place empty.
+
 ## 11.1.0-rc.12
 
 The second part of Keel: Home and the music view. And AirPods Pro that you can see.

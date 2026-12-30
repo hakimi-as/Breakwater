@@ -84,7 +84,8 @@ static partial class Pages
     /// <summary>What stands in a column while its widget is somewhere else.</summary>
     static FrameworkElement Away(int id, Berth berth, double height)
     {
-        var back = Cta("Bring back", () => Widgets.Return(id), "backin", true); back.HorizontalAlignment = HorizontalAlignment.Left; back.Height = 32; var name = Ui.Text(Boards.Widgets[id], 13, 500); name.Foreground = Ui.B("#b8bec4"); var where = Ui.Text(berth == Berth.Dock ? "On the dock" : "On desktop", 15, 600); var col = Ui.Column(6, name, where, back); col.VerticalAlignment = VerticalAlignment.Center; return new Border { Height = height, Child = col };
+        var back = Cta("Bring back", () => Widgets.Return(id), "backin", true); back.HorizontalAlignment = HorizontalAlignment.Left; back.Height = 32; var name = Ui.Text(Boards.Widgets[id], 13, 500); name.Foreground = Ui.B("#b8bec4"); var where = Ui.Text(berth == Berth.Dock ? "On the dock" : "On desktop", 15, 600); if (id == 0) { where.FontSize = 13; name.VerticalAlignment = where.VerticalAlignment = VerticalAlignment.Center; return new Border { Height = height, Child = Ui.Sides(Ui.Row(12, Ui.Icon("song", 18), name, where), back) }; }
+        var col = Ui.Column(6, name, where, back); col.VerticalAlignment = VerticalAlignment.Center; return new Border { Height = height, Child = col };
     }
     static FrameworkElement Paired(Notch n)
     {

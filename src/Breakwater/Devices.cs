@@ -168,6 +168,8 @@ static class Devices
         if (!Store.Saved.Models.TryGetValue(d.Key, out var m) || !m.Confirmed || m.Media == null) return null;
         var p = Path.Combine(MediaFolder, m.Media); return File.Exists(p) || Directory.Exists(p) ? p : null;
     }
+    /// <summary>The pictures Breakwater drew itself for this model, or null. Only for a model that is known, never by the name alone.</summary>
+    public static string? Drawn(string? model) => model is "AirPods Pro" or "AirPods Pro (2nd generation)" or "AirPods Pro (2nd generation, USB-C)" ? "pods" : null;
     public static string MediaFolder => Path.Combine(Store.Folder, "media");
     public static void Bind(AudioDevice d, string model, string? media) => Store.Set(s => s with { Models = new(s.Models) { [d.Key] = new(model, null, EvidenceOf(d), media ?? (s.Models.TryGetValue(d.Key, out var old) && old.Model == model ? old.Media : null), true) } });
     public static void Forget(string key) => Store.Set(s => { var m = new Dictionary<string, ModelMatch>(s.Models); m.Remove(key); return s with { Models = m }; });

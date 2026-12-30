@@ -64,7 +64,7 @@ sealed class Notch : IDisposable
     void Fly()
     {
         double u = flyT / FlyFor, e = (homeward ? home_ : away).GetSplineProgress(M.Clamp(u)), ms = u * 290; ghost.Width = M.Mix(flyFrom.Width, flyTo.Width, e); ghost.Height = M.Mix(flyFrom.Height, flyTo.Height, e); Canvas.SetLeft(ghost, M.Mix(flyFrom.X, flyTo.X, e)); Canvas.SetTop(ghost, M.Mix(flyFrom.Y, flyTo.Y, e)); leaves.CornerRadius = comes.CornerRadius = new(M.Mix(16, 18, homeward ? 1 - e : e));
-        past.Opacity = 1 - Lumen.Ramp(ms, 0, 90); leaves.Opacity = leaves.Child != null ? 1 : 1 - Lumen.Ramp(ms, 45, gone.Source == null ? 130 : 205); comes.Opacity = leaves.Background is ImageBrush { Stretch: Stretch.Uniform } ? Lumen.Ramp(ms, 20, 150) : 1; gone.Opacity = Lumen.Gone(ms); born.Opacity = Lumen.Born(ms); page.Opacity = grip.Opacity = Lumen.Ramp(ms, 165, 285);
+        past.Opacity = 1 - Lumen.Ramp(ms, 0, 90); leaves.Opacity = leaves.Child != null ? homeward ? 1 - Lumen.Ramp(ms, 110, 220) : Lumen.Ramp(ms, 0, 110) : 1 - Lumen.Ramp(ms, 45, gone.Source == null ? 130 : 205); comes.Opacity = homeward ? 1 : Lumen.Ramp(ms, 20, 150); gone.Opacity = Lumen.Gone(ms); born.Opacity = Lumen.Born(ms); page.Opacity = grip.Opacity = Lumen.Ramp(ms, 165, 285);
     }
     /// <summary>A file dialog or a drag of ours is going on, which is not a reason to close.</summary>
     public bool Busy;
@@ -112,6 +112,8 @@ sealed class Notch : IDisposable
     public bool Leans => Store.Saved.DockEdge == Edge.Hybrid && Mode != NotchMode.Invisible && Desktop.Working.Contains(Screen.Handle);
     /// <summary>Something is being dragged over it, perhaps a file: then it is there to be dropped on.</summary>
     public void Hold(bool on) { if (held == on) return; held = on; Lay(); }
+    /// <summary>The device that has just come has a picture, and the cap is tall enough to show it.</summary>
+    bool Pictured => first?.Rank == Rank.Device && !State.Open && !Scenes.Private && Activity.Card is { Demo: false } d && Devices.Drawn(Devices.ModelOf(d)) != null;
     bool Split => !Slim && other != null && !State.Open && first != null;
     void Heard() { (first, other, rest) = Activity.Acts.See(T, Scenes.Private); if (Activity.Acts.Next < double.PositiveInfinity) pulse.Start(); Sing(); Refresh(); Lay(); }
     void Pulse()
@@ -191,9 +193,11 @@ sealed class Notch : IDisposable
     public void Refresh() { if (disposed || !Open) return; if (view?.Key?.Invoke() is { } k && k != built || built == "") { if (!(Win.IsKeyboardFocusWithin && Keyboard.FocusedElement is TextBox)) Build(true); } else view?.Tick?.Invoke(); }
     public void Rebuild() { Build(true); Lay(); }
     public static double PageHeight(Screen32 screen) => Math.Max(120, Math.Floor(screen.Bounds.H / screen.Scale) - 110);
+    /// <summary>A page that is being opened, rather than one brought up to date where it stands.</summary>
+    public bool Fresh { get; private set; } = true;
     void Build(bool same = false)
     {
-        var had = same && Win.IsKeyboardFocusWithin && Keyboard.FocusedElement is DependencyObject o ? AutomationProperties.GetName(o) : null; view?.Gone?.Invoke(); var was = view; view = Pages.Make(State.Page, this); if (!same) { if (was != null) Lift(was, view); past.Tag = at0; plain = at0 == "sing" && was != null; at0 = State.Page; } built = view.Key?.Invoke() ?? "-"; // Reserve the page insets and grip when display scaling leaves little vertical room.
+        var had = same && Win.IsKeyboardFocusWithin && Keyboard.FocusedElement is DependencyObject o ? AutomationProperties.GetName(o) : null; view?.Gone?.Invoke(); var was = view; Fresh = !same; view = Pages.Make(State.Page, this); if (!same) { if (was != null) Lift(was, view); past.Tag = at0; plain = at0 == "sing" && was != null; at0 = State.Page; } built = view.Key?.Invoke() ?? "-"; // Reserve the page insets and grip when display scaling leaves little vertical room.
         if (Home && view.View is ScrollViewer scroller)
             scroller.MaxHeight = Math.Min(scroller.MaxHeight, PageHeight(Screen));
         page.Child = view.View; if (!same) { turn.Snap(0); turn.Target = 1; } view.Tick?.Invoke(); Tabs(); beat.Start();
@@ -202,7 +206,7 @@ sealed class Notch : IDisposable
     static UIElement? Named(DependencyObject o, string name) { if (o is UIElement { Focusable: true, IsVisible: true } u && AutomationProperties.GetName(u) == name) return u; for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) if (Named(VisualTreeHelper.GetChild(o, i), name) is { } f) return f; return null; }
     void Tabs()
     {
-        tabs.Visibility = line.Visibility = Home ? Visibility.Collapsed : Visibility.Visible; if (Home) { page.Margin = State.Page == "sing" ? new(20, 16, 20, 0) : Pages.Thin(State.Page) ? new(17, 7, 17, 0) : new(17, 13, 17, 0); return; } page.Margin = new(20, 21, 20, 10);
+        tabs.Visibility = line.Visibility = Home ? Visibility.Collapsed : Visibility.Visible; if (Home) { page.Margin = State.Page == "sing" ? new(20, 16, 20, 0) : State.Page is "home" or "music" ? new(24, 12, 24, 0) : Pages.Thin(State.Page) ? new(17, 7, 17, 0) : new(17, 13, 17, 0); return; } page.Margin = new(20, 21, 20, 10);
         var on = Pages.Tab(State.Page); var all = Store.Now.NotchPages; if (!all.Contains(on)) on = "more"; var key = string.Join(",", all) + on; if (key == tabKey) return; tabKey = key; bool had = tabs.IsKeyboardFocusWithin; tabs.Children.Clear();
         foreach (var id in all.Append("more")) { var i = Ui.Icon(Pages.Icon(id), 19); i.Opacity = id == on ? 1 : .72; var b = Ui.Button(i, Pages.Name(id) + (id == on ? ", selected" : ""), () => Go(id), id == on ? "#ffffff1c" : null, 19, new(0)); b.Tag = id; b.Width = 56; b.Height = 40; b.Margin = new(all.Length == 5 ? 5 : 9, 0, all.Length == 5 ? 5 : 9, 0); b.ToolTip = new ToolTip { Content = Pages.Name(id), Background = Ui.B("#202024"), Foreground = Brushes.White, BorderBrush = Ui.B("#ffffff30") }; tabs.Children.Add(b); if (had && id == on) b.Focus(); }
     }
@@ -223,6 +227,7 @@ sealed class Notch : IDisposable
         {
             case Rank.Music when Media.Now is { } t: return (Ends(new Border { Width = 24 }, Wave(t.Pale, t.Playing)), Sung ? Full : 196, $"m{t.Playing}{t.Pale}", $"{(t.Playing ? "Playing" : "Paused")}: {t.Title}, {t.Artist}");
             case Rank.Focus: return (Ends(Ui.Icon("timer", 17, Ui.B("#ffcb78")), Time()), 166, "f", "Focus, " + ControlPanel.Clock(Focus.Left) + " left");
+            case Rank.Device when Pictured: { var x = Activity.Card!; var name = Trim(Word(x.Name, 14), 190); var line = Ui.Text(string.Join("  ·  ", new[] { x.Presence, Devices.BatteryOf(x) is { } p ? $"{p}%" : null }.Where(v => v != null)), 12); line.Foreground = Ui.B("#caced3"); var words = Ui.Column(1, name, line); words.VerticalAlignment = VerticalAlignment.Center; var pic = new Image { Source = Stage.Still(Devices.Drawn(Devices.ModelOf(x))!), Height = 54, VerticalAlignment = VerticalAlignment.Center }; RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality); var row = Ui.Row(12, pic, words); row.HorizontalAlignment = HorizontalAlignment.Left; row.Margin = new(16, 0, 16, 0); return (row, 316, $"D{x.Key}{x.Name}{line.Text}", x.Name + ", " + line.Text); }
             case Rank.Device when Activity.Card is { } d: return (Ends(Ui.Icon(DevicesPanel.Glyph(d.Kind), 18), Trim(Word(d.Name), 190)), Math.Clamp(74 + Measure(d.Name), 166, 270), "d" + d.Key + d.Name, d.Name + ", " + d.Presence);
             case Rank.Level when Activity.Level is { } v: { var bar = new Index(118); bar.Show(v.Value ?? 0); return (Ends(Ui.Icon(v.Icon, 17), v.Value == null ? Word(v.Text) : bar), v.Value == null ? 200 : 196, $"l{v.Icon}{v.Value:0.000}{v.Text}", v.Value is { } n ? $"{v.Text} {n:P0}" : v.Text); }
             case Rank.Mic: return (Ends(Ui.Icon("mic", 17, Ui.B("#ff9f5a")), Trim(Word(Activity.MicApp ?? ""), 120)), 176, "c" + Activity.MicApp, Activity.MicApp + " is using the microphone");
@@ -237,7 +242,7 @@ sealed class Notch : IDisposable
         if (disposed || !shown) return; var (v, width, key, say) = Cap(); bool on = State.Open, dual = Split, busy = first?.Rank is >= Rank.Transfer; slim = Slim; double floats = slim ? 0 : Mode == NotchMode.Island || Mode == NotchMode.Adaptive && !on && (dual || busy) ? 1 : 0;
         if (key != capKey) { capKey = key; face.Child = v; if (v != null) { face.BeginAnimation(UIElement.OpacityProperty, null); } } else if (key == "f" && Find(face.Child) is { } time) time.Text = ControlPanel.Clock(Focus.Left);
         AutomationProperties.SetName(cap, say); AutomationProperties.SetItemStatus(cap, on ? "Expanded" : "Collapsed"); if (Media.Now is { } t) { if (track != t.Title + t.Art?.GetHashCode()) { track = t.Title + t.Art?.GetHashCode(); cover.Background = t.Art == null ? Ui.B("#ffffff18") : new ImageBrush(t.Art) { Stretch = Stretch.UniformToFill }; cover.Child = t.Art == null ? Ui.Icon("song", 30) : null; light.Fill = new RadialGradientBrush(Color.FromArgb(120, t.Tone.R, t.Tone.G, t.Tone.B), Color.FromArgb(0, t.Tone.R, t.Tone.G, t.Tone.B)) { Center = new(.3, .1), GradientOrigin = new(.3, .1), RadiusX = .75, RadiusY = .8 }; } }
-        if (on) { card.Width = Wide; Canvas.SetLeft(card, (Window - Wide) / 2); card.InvalidateMeasure(); card.Measure(new(Wide, double.PositiveInfinity)); w.Target = Math.Min(Wide, Screen.Bounds.W / K - 24); h.Target = Math.Min(Math.Ceiling(card.DesiredSize.Height), (at.H) / K - 14); high = open.Target > 0 ? Math.Min(high, h.Target) : h.Target; Aim(); } else if (slim) { w.Target = 56; h.Target = 5; } else { w.Target = width; h.Target = v != null || Mode != NotchMode.Notch && Mode != NotchMode.Invisible ? Sung ? verse.Tall : 36 : Mode == NotchMode.Invisible ? 2 : 28; }
+        if (on) { card.Width = Wide; Canvas.SetLeft(card, (Window - Wide) / 2); card.InvalidateMeasure(); card.Measure(new(Wide, double.PositiveInfinity)); w.Target = Math.Min(Wide, Screen.Bounds.W / K - 24); h.Target = Math.Min(Math.Ceiling(card.DesiredSize.Height), (at.H) / K - 14); high = open.Target > 0 ? Math.Min(high, h.Target) : h.Target; Aim(); } else if (slim) { w.Target = 56; h.Target = 5; } else { w.Target = width; h.Target = v != null || Mode != NotchMode.Notch && Mode != NotchMode.Invisible ? Sung ? verse.Tall : Pictured ? 64 : 36 : Mode == NotchMode.Invisible ? 2 : 28; }
         if (on && !singing) verse.Clear(); if (!on) { if (open.Target > 0) high = Math.Max(high, h.X); low = h.Target; Land(); }
         x.Target = dual ? NotchShape.Shift : 0; second.Target = dual ? 1 : 0; float_.Target = floats; open.Target = on ? 1 : 0; fly.Target = on && Media.Now != null && !Scenes.Private && (Home ? view?.Art != null : State.Page == "music") ? 1 : 0; hue.Target = on && Media.Now != null && !Scenes.Private && (Home || fly.Target == 1) && Store.Now.AlbumColour ? State.Page != "sing" ? 1 : Comfort.Saver ? 0 : .45 : 0;
         if (dual) { var icon = other!.Rank switch { Rank.Focus => "timer", Rank.Music => "song", Rank.Mic => "mic", Rank.Device => "phones", Rank.Level => "sound", _ => "bell" }; if (bubbleKey != icon + other.Id) { bubbleKey = icon + other.Id; bubble.Content = Ui.Icon(icon, 16, other.Rank == Rank.Focus ? Ui.B("#ffcb78") : null); AutomationProperties.SetName(bubble, other.Rank switch { Rank.Focus => "Show the focus timer", Rank.Music => "Show the music", _ => "Show what else is going on" }); } }
@@ -258,7 +263,7 @@ sealed class Notch : IDisposable
     }
     void Paint()
     {
-        double c = Window / 2 + x.X, f = M.Clamp(float_.X), o = M.Clamp(open.X), top = f * M.Mix(4, 7, o), W = Math.Max(2, w.X), H = Math.Max(2, h.X), rad = M.Mix(M.Mix(18, Round, o), M.Mix(22, Round, o), f), sh = Mode == NotchMode.Invisible && W < 60 ? 0 : Math.Min(16, H / 2); double snap(double v) => moving ? v : Math.Round(v * K) / K; W = snap(W / 2) * 2; H = snap(H); top = snap(top); c = snap(c);
+        double c = Window / 2 + x.X, f = M.Clamp(float_.X), o = M.Clamp(open.X), top = f * M.Mix(4, 7, o), W = Math.Max(2, w.X), H = Math.Max(2, h.X), rad = M.Mix(M.Mix(18, Round, o), M.Mix(22, Round, o), f), sh = Mode == NotchMode.Invisible && W < 60 ? 0 : Math.Min(M.Mix(16, 24, o), H / 2); double snap(double v) => moving ? v : Math.Round(v * K) / K; W = snap(W / 2) * 2; H = snap(H); top = snap(top); c = snap(c);
         var pieces = new List<Vector2[]> { NotchShape.Outline(c, top, W, H, sh, rad, 1 - f) }; double b = M.Clamp(second.X, 0, 1.2);
         if (b > .02)
         {
@@ -288,7 +293,7 @@ sealed class Notch : IDisposable
         {
             // Floating, it still reaches up to the edge of the screen, where a pointer comes to rest by itself. Windows needs the trace of ink the cap has there.
             nint Of(IEnumerable<Vector2> p) { var a = p.Select(v => new Point32((int)Math.Round(v.X * K), (int)Math.Round(v.Y * K))).ToArray(); return Native.CreatePolygonRgn(a, a.Length, 2); }
-            double top = float_.X * (Open ? 7 : 4), sh = Mode == NotchMode.Invisible && w.X < 60 ? 0 : Math.Min(16, h.X / 2); r = w.X < 4 ? Native.CreateRectRgn(0, 0, 0, 0) : Of(NotchShape.Outline(Window / 2 + x.X, top, w.X + 1, h.X + 1, sh, Open ? Round : 18, 1 - float_.X)); if (top > 0 && !Open && w.X >= 4) { var b = Native.CreateRectRgn((int)((Window / 2 + x.X - w.X / 2) * K), 0, (int)((Window / 2 + x.X + w.X / 2) * K), (int)Math.Ceiling((top + 6) * K)); Native.CombineRgn(r, r, b, 2); Native.DeleteObject(b); } if (second.X > .5) { var b = Of(Shapes.RoundRect((float)(Window / 2 + NotchShape.BubbleAt(w.X) - 15), (float)(Math.Max(NotchShape.BubbleTop, top) + (Open ? 0 : Mid)) - .5f, 30, 30, 15)); Native.CombineRgn(r, r, b, 2); Native.DeleteObject(b); }
+            double top = float_.X * (Open ? 7 : 4), sh = Mode == NotchMode.Invisible && w.X < 60 ? 0 : Math.Min(Open ? 24 : 16, h.X / 2); r = w.X < 4 ? Native.CreateRectRgn(0, 0, 0, 0) : Of(NotchShape.Outline(Window / 2 + x.X, top, w.X + 1, h.X + 1, sh, Open ? Round : 18, 1 - float_.X)); if (top > 0 && !Open && w.X >= 4) { var b = Native.CreateRectRgn((int)((Window / 2 + x.X - w.X / 2) * K), 0, (int)((Window / 2 + x.X + w.X / 2) * K), (int)Math.Ceiling((top + 6) * K)); Native.CombineRgn(r, r, b, 2); Native.DeleteObject(b); } if (second.X > .5) { var b = Of(Shapes.RoundRect((float)(Window / 2 + NotchShape.BubbleAt(w.X) - 15), (float)(Math.Max(NotchShape.BubbleTop, top) + (Open ? 0 : Mid)) - .5f, 30, 30, 15)); Native.CombineRgn(r, r, b, 2); Native.DeleteObject(b); }
         }
         Native.SetWindowRgn(Win.Handle(), r, true);       // Windows owns the region from here
     }

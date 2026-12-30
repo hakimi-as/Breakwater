@@ -28,7 +28,7 @@ static class Compact
 
     static Path_ Shape(string d, string css, string? line = null, double w = 0) => new() { Data = Geometry.Parse(d), Fill = line == null ? Ui.B(css) : null, Stroke = line == null ? null : Ui.B(line), StrokeThickness = w, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
     /// <summary>The sky now, 30 by 30: sun or moon, and what is in front of it.</summary>
-    static FrameworkElement Sky()
+    public static FrameworkElement Sky()
     {
         var c = new Canvas { Width = 30, Height = 30 }; if (Weather.Now is not { } w) { c.Children.Add(Ui.Icon("sun", 26)); return c; } bool clear = w.Sky == "Clear", part = w.Sky == "Partly cloudy";
         if (clear || part)

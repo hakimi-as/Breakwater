@@ -3,3 +3,4 @@ obj/
 dist/
 # the original package; its contents are in design/
 Breakwater_Tide_Claude.zip
+tools/__pycache__/

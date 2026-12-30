@@ -1,5 +1,16 @@
 # Changes
 
+## 11.1.0-rc.12
+
+The second part of Keel: Home and the music view. And AirPods Pro that you can see.
+
+- AirPods Pro, first and second generation, have a model of their own. It turns once when they connect and you can drag it round, on the card, in Devices and in Device Studio. It was drawn for Breakwater; nothing of it is Apple's. Your own clip, photos or model file still come first, and now any of them can be used for AirPods too.
+- When the card cannot open, the small notice in the notch shows them as well.
+- Home has no boxes any more. The song stands across the top with its sleeve and record; weather, prayer and focus stand in three columns under it. Workspaces, their widgets and pulling them out work as before.
+- The record slides out of its sleeve when Home opens. When the song changes it goes back in, the sleeves trade places and the new one comes out. Not with reduced motion.
+- The music view is wider: cover, record or cassette on the left, the song and its buttons beside it.
+- The last blue and green accents in the notch are amber.
+
 ## 11.1.0-rc.11
 
 The first part of Keel, a new look for the whole of Breakwater.

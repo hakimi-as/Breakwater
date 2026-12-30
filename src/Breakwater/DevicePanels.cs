@@ -13,15 +13,20 @@ using Microsoft.Win32;
 using Panel_ = System.Windows.Controls.Panel;
 namespace Breakwater;
 
-/// <summary>Shows the verified picture of a device: its own clip, a real model or a real photo turntable. With none of those, a plain symbol and never a lookalike.</summary>
+/// <summary>Shows the verified picture of a device: its own clip, a real model or a real photo turntable. Then what Breakwater drew for that model itself, and a plain symbol for a device it does not know.</summary>
 sealed class Stage : Border
 {
     readonly Grid inside = new(); MediaElement? clip; Action<double>? turn; double angle; Point grab; bool wantPlay; readonly double tall; object? job;
     public event Action<string>? Failed;
     public Stage(double height) { tall = height; Height = height; Background = Ui.B("#06091332"); CornerRadius = new(18); BorderBrush = Ui.B("#ffffff10"); BorderThickness = new(1); Child = inside; ClipToBounds = true; }
-    public void Show(string kind, string? media)
+    public bool Turns => turn != null;
+    static string Frame_(string set, int i) => $"pack://application:,,,/Breakwater;component/assets/{set}/{i:00}.png"; static readonly Dictionary<string, BitmapImage> stills = [];
+    /// <summary>One small picture of a model Breakwater drew, from the side it comes to rest at.</summary>
+    public static BitmapImage Still(string set) { if (stills.TryGetValue(set, out var b)) return b; b = new(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelHeight = 128; b.UriSource = new(Frame_(set, 7)); b.EndInit(); b.Freeze(); return stills[set] = b; }
+    public void Show(string kind, string? media, string? model = null)
     {
         Stop(); inside.Children.Clear(); turn = null; Cursor = null;
+        if (media == null && Devices.Drawn(model) is { } set) { try { Photos([.. Enumerable.Range(0, 72).Select(i => Frame_(set, i))]); } catch (Exception e) when (Unreadable(e)) { Fail(kind, e.Message); } return; }
         if (media == null) { Symbol(kind); return; }
         try
         {
@@ -39,7 +44,7 @@ sealed class Stage : Border
         catch (Exception e) when (Unreadable(e)) { if (job == mine) Fail(kind, e.Message); }
     }
     /// <summary>The fictional headphones of the design package. Only the card marked as a demo shows them.</summary>
-    internal static string DemoFrame(int i) => $"pack://application:,,,/Breakwater;component/assets/demo/{i:00}.png";
+    internal static string DemoFrame(int i) => Frame_("demo", i);
     public void Demo() { Stop(); inside.Children.Clear(); try { Photos([.. Enumerable.Range(0, 72).Select(i => DemoFrame(i))]); } catch (Exception e) when (e is IOException or NotSupportedException or COMException or ArgumentException) { Fail("Headphones", e.Message); } }
     void Fail(string kind, string why) { Stop(); inside.Children.Clear(); Symbol(kind); Failed?.Invoke(why); }
     void Symbol(string kind) => inside.Children.Add(new Border { Width = 52, Height = 52, CornerRadius = new(26), Background = Ui.B("#ffffff14"), Child = Ui.Icon(DevicesPanel.Glyph(kind), 26) });
@@ -145,10 +150,10 @@ sealed class DevicesPanel : Panel
         if (stage.Parent is Panel_ old) old.Children.Remove(stage); if (bar.Parent is Panel_ b0) b0.Children.Remove(bar); var d = Picked; int on = Devices.All.Count(x => x.Active); var body = new StackPanel { Children = { Ui.Title("Audio devices", on == 1 ? "1 connected" : $"{on} connected") } };
         if (d == null) { body.Children.Add(Ui.Card(new TextBlock { Text = Audio.Output.Ok ? "Reading your devices…" : Audio.Output.Reason, TextWrapping = TextWrapping.Wrap, FontSize = 12 })); body.Children.Add(Links()); return body; }
         if (trialFor != d.Key) { trial = null; trialFor = d.Key; choosing = false; trouble = ""; }
-        var list = new StackPanel(); foreach (var x in Devices.All) { var row = Ui.Button(Ui.Sides(Ui.Row(10, Ui.Icon(Glyph(x.Kind), 17), new TextBlock { Text = Called(x), FontSize = 12, MaxWidth = 210, TextTrimming = TextTrimming.CharacterEllipsis }), x == d ? Ui.Icon("check", 13, Ui.B("#a9cfff")) : new Border()), $"{Called(x)}, {x.Status}", () => { key = x.Key; Rebuild(); }, x == d ? "#ffffff1c" : null, 12, new(10, 8, 10, 8)); row.HorizontalContentAlignment = HorizontalAlignment.Stretch; if (!x.Active) row.Opacity = .65; row.Margin = new(0, 0, 0, 4); list.Children.Add(row); } body.Children.Add(Scroll(list, 122));
-        string? model = Devices.ModelOf(d), media = trial ?? Devices.MediaOf(d); if (shown != d.Key + media) { shown = d.Key + media; trouble = ""; stage.Show(d.Kind, media); } stage.Margin = new(0, 10, 0, 12); body.Children.Add(stage);
+        var list = new StackPanel(); foreach (var x in Devices.All) { var row = Ui.Button(Ui.Sides(Ui.Row(10, Ui.Icon(Glyph(x.Kind), 17), new TextBlock { Text = Called(x), FontSize = 12, MaxWidth = 210, TextTrimming = TextTrimming.CharacterEllipsis }), x == d ? Ui.Icon("check", 13, Ui.B("#ffcb78")) : new Border()), $"{Called(x)}, {x.Status}", () => { key = x.Key; Rebuild(); }, x == d ? "#ffffff1c" : null, 12, new(10, 8, 10, 8)); row.HorizontalContentAlignment = HorizontalAlignment.Stretch; if (!x.Active) row.Opacity = .65; row.Margin = new(0, 0, 0, 4); list.Children.Add(row); } body.Children.Add(Scroll(list, 122));
+        string? model = Devices.ModelOf(d), media = trial ?? Devices.MediaOf(d); string face = d.Key + media + (Scenes.Private ? null : model); if (shown != face) { shown = face; trouble = ""; stage.Show(d.Kind, media, Scenes.Private ? null : model); } stage.Margin = new(0, 10, 0, 12); body.Children.Add(stage);
         var name = new TextBlock { Text = Called(d), FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center }; body.Children.Add(name);
-        var facts = new List<string> { d.Status }; if (Devices.BatteryOf(d) is { } pct && d.Active) facts.Add($"{pct}%"); string line = string.Join(" · ", facts), info = Scenes.Private ? "" : trouble != "" ? trouble : trial != null ? "Preview only. Keep it if this is the exact product." : media != null ? model! : model != null ? Recognise.IsApple(model) ? model + ". Apple's own pairing clip has not been added." : model + ". No matching clip or model yet." : d.Kind == "Earbuds" || d.Kind.StartsWith("Head") ? "Exact model not confirmed." : d.Kind + ".";
+        var facts = new List<string> { d.Status }; if (Devices.BatteryOf(d) is { } pct && d.Active) facts.Add($"{pct}%"); string line = string.Join(" · ", facts), info = Scenes.Private ? "" : trouble != "" ? trouble : trial != null ? "Preview only. Keep it if this is the exact product." : media != null || Devices.Drawn(model) != null ? model! : model != null ? Recognise.IsApple(model) ? model + ". Apple's own pairing clip has not been added." : model + ". No matching clip or model yet." : d.Kind == "Earbuds" || d.Kind.StartsWith("Head") ? "Exact model not confirmed." : d.Kind + ".";
         body.Children.Add(new TextBlock { Text = line + "\n" + info, FontSize = 11.5, Opacity = .85, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Margin = new(12, 5, 12, 10), LineHeight = 16 });
         if (d.Default && Audio.Output.Ok) { bar.Show(Audio.Output.Value); var i = Ui.Icon("sound", 15); i.Margin = new(4, 0, 9, 0); body.Children.Add(new DockPanel { Margin = new(0, 0, 0, 10), Children = { i, bar } }); }
         if (choosing) Choose(body, d); else Actions(body, d, model, media); body.Children.Add(Links()); return Scroll(body);
@@ -166,10 +171,10 @@ sealed class DevicesPanel : Panel
     }
     void Browse(AudioDevice d, string model)
     {
-        bool apple = Recognise.IsApple(model); Busy = true; string? file = null;
-        try { var o = new OpenFileDialog { Title = apple ? $"Apple's original pairing clip for {model}" : $"Clip, .glb model or first turntable photo for {model}", Filter = apple ? "Video|*.mp4;*.mov;*.m4v;*.wmv" : "Product media|*.mp4;*.mov;*.m4v;*.wmv;*.glb;*.jpg;*.jpeg;*.png|All files|*.*" }; if (o.ShowDialog(Win) == true) file = o.FileName; } finally { Busy = false; }
+        Busy = true; string? file = null;
+        try { var o = new OpenFileDialog { Title = $"Clip, .glb model or first turntable photo for {model}", Filter = "Product media|*.mp4;*.mov;*.m4v;*.wmv;*.glb;*.jpg;*.jpeg;*.png|All files|*.*" }; if (o.ShowDialog(Win) == true) file = o.FileName; } finally { Busy = false; }
         if (file == null) return; if (Devices.All.All(x => x.Key != d.Key)) { App.Notice("That device has gone. Select it again."); return; }
-        if (Path.GetExtension(file).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png") file = Path.GetDirectoryName(file)!; if (apple && (Directory.Exists(file) || file.EndsWith(".glb", StringComparison.OrdinalIgnoreCase))) { trouble = "AirPods only use Apple's original footage."; Rebuild(); return; } trial = file; Win.Activate(); Rebuild();
+        if (Path.GetExtension(file).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png") file = Path.GetDirectoryName(file)!; trial = file; Win.Activate(); Rebuild();
     }
     void Choose(StackPanel body, AudioDevice d)
     {

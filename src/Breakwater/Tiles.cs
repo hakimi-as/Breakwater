@@ -48,7 +48,7 @@ static class Meters
 static class Tiles
 {
     public static readonly string[] Opens = ["music", "weather", "prayer", "planner", "timer", "game", "today", "note", "audio", "standby", "photos", "audio", "clocks", "clocks", "commands"]; static readonly int[] hush = [0, 3, 6, 7, 10];
-    public static readonly Brush Mint = Ui.B("#8fe5cc"), Warm = Ui.B("#ffbe93"), Soft = Ui.B("#b6b6be"), Box = Ui.B("#ffffff0c"), Edge = Ui.B("#ffffff14");
+    public static readonly Brush Mint = Ui.B("#ffcb78"), Warm = Ui.B("#ffbe93"), Soft = Ui.B("#b6b6be"), Box = Ui.B("#ffffff0c"), Edge = Ui.B("#ffffff14");
     public static string Time(TimeSpan t) => ControlPanel.Clock(TimeSpan.FromSeconds(Math.Ceiling(t.TotalSeconds)));
     public static (string name, int days) Days() { var today = DateOnly.FromDateTime(DateTime.Today); var d = Store.Now.WidgetDay is { } x && x.At >= today ? x : new Day(Lang.S("New Year"), new(today.Year + 1, 1, 1)); return (d.Name, d.At.DayNumber - today.DayNumber); }
     /// <summary>The two lines of a widget. Nothing here is made up: an empty source says it is empty.</summary>
@@ -88,7 +88,7 @@ static class Tiles
     static RadialGradientBrush Glow(Color c, double x, double y, double rx, double ry, double end = 1) => new(c, A(c, 0)) { Center = new(x, y), GradientOrigin = new(x, y), RadiusX = rx, RadiusY = ry, GradientStops = { [1] = { Offset = end } } };
     /// <summary>The cards of Home are lit from one place, the upper right.</summary>
     public static LinearGradientBrush Rise(params string[] c) => new(new GradientStopCollection { new(Finish.Css(c[0]), 0), new(Finish.Css(c[1]), .38), new(Finish.Css(c[2]), .72), new(Finish.Css(c[3]), 1) }, new Point(0, 1), new Point(1, 0));
-    public static Brush Above => Glow(Finish.Css("#dae7ff12"), .88, .06, .68, .95); public static Brush Dusk => Rise("#211d2d", "#30253b", "#403146", "#514155"); public static Brush Ember => Glow(Finish.Css("#ffaa7042"), .92, 1, .6, .95); public static LinearGradientBrush Calm => Rise("#102327", "#132d33", "#1a3b40", "#285055");
+    public static Brush Above => Glow(Finish.Css("#dae7ff12"), .88, .06, .68, .95); public static Brush Dusk => Rise("#211d2d", "#30253b", "#403146", "#514155"); public static Brush Ember => Glow(Finish.Css("#ffaa7042"), .92, 1, .6, .95); public static LinearGradientBrush Calm => Rise("#15181b", "#1a1e21", "#20252a", "#2b3137");
     public static Grid SongPaint(Track? t, double round) { if (t == null) return Layers(round, Rise("#171b29", "#222a3c", "#2c354b", "#3b4863"), Above); var tone = t?.Tone ?? Finish.Css("#4a4a55"); var lit = t?.Lit ?? Finish.Css("#6a6a78"); return Layers(round, new LinearGradientBrush(new GradientStopCollection { new(Mix(Finish.Css("#191517"), tone, .62), 0), new(Mix(Finish.Css("#111015"), lit, .16), .66), new(Finish.Css("#201b1d"), 1) }, new Point(0, .1), new Point(1, .9)), Glow(A(lit, .33), .2, .18, .6, .8, .9)); }
     static readonly string[][] skies = [["#262854", "#ac718d", "#ffbc81", "#52305d", "#ffedba"], ["#2f6fb0", "#7fb4dc", "#d5e9f2", "#6b8fa8", "#fff6d8"], ["#10182f", "#182449", "#384b80", "#1a1c40", "#e5ecff"]];
     /// <summary>Hills under the light there is outside: dawn and dusk, day, or night.</summary>
@@ -110,7 +110,7 @@ static class Tiles
         if (Scenes.Private || Store.Now.WidgetPhoto is not { } f) return null; if (photo is { } k && k.key == f) return k.pic; BitmapSource? b = null;
         try { if (!Shelf.Remote(f) && File.Exists(f)) { var i = new BitmapImage(); i.BeginInit(); i.CacheOption = BitmapCacheOption.OnLoad; i.DecodePixelWidth = 640; i.UriSource = new(f); i.EndInit(); i.Freeze(); b = i; } } catch (Exception e) when (e is IOException or NotSupportedException or FileFormatException or UnauthorizedAccessException or COMException) { Log.Error("photo", e); } photo = (f, b); return b;
     }
-    static FrameworkElement Crescent() => new Viewbox { Width = 66, Height = 58, IsHitTestVisible = false, Child = new Canvas { Width = 66, Height = 58, Children = { new Path_ { Fill = Ui.B("#ffdba4"), Data = Geometry.Parse("M13 13A21.5 21.5 0 1 0 47 38 21.5 21.5 0 0 1 13 13Z") }, new Path_ { Stroke = Ui.B("#ffe4ae"), StrokeThickness = 1.3, StrokeLineJoin = PenLineJoin.Round, Data = Geometry.Parse("M54 3 56 9 62 11 56 13 54 19 52 13 46 11 52 9Z") } } } };
+    public static FrameworkElement Crescent() => new Viewbox { Width = 66, Height = 58, IsHitTestVisible = false, Child = new Canvas { Width = 66, Height = 58, Children = { new Path_ { Fill = Ui.B("#ffdba4"), Data = Geometry.Parse("M13 13A21.5 21.5 0 1 0 47 38 21.5 21.5 0 0 1 13 13Z") }, new Path_ { Stroke = Ui.B("#ffe4ae"), StrokeThickness = 1.3, StrokeLineJoin = PenLineJoin.Round, Data = Geometry.Parse("M54 3 56 9 62 11 56 13 54 19 52 13 46 11 52 9Z") } } } };
 
     // ------------------------------------------------------------ the record
     public static FrameworkElement Disc(double size, Track? t)

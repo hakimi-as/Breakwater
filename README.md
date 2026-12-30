@@ -161,7 +161,7 @@ Settings and the error log are in `%LOCALAPPDATA%\Breakwater`. The log never hol
 - **Game mode** shows processor, graphics and memory use. Windows offers no frame rate or temperature.
 - **Not available:** phone calls, download progress, other apps' notifications and translation. Nothing on this PC supplies them to Breakwater, so it does not pretend to have them.
 - **Changing the default speaker** opens Windows Settings.
-- **AirPods animation:** none is included. Only genuine footage you supply is played.
+- **AirPods animation:** Apple's own is not included. AirPods Pro (first and second generation) turn as a model drawn for Breakwater by `tools/pods.py`; footage or photos you supply come first. Other devices show a symbol.
 - **Glass** blurs what is behind it but does not bend it, which would need constant screen capture.
 
 What was and was not checked is listed row by row for [version 11](docs/evidence/v11-acceptance.csv) and [version 10](docs/evidence/acceptance.csv). Measurements are in [CAPABILITIES.md](docs/CAPABILITIES.md).

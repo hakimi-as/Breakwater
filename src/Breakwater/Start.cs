@@ -30,7 +30,7 @@ static class Shelf
         {
             bool remote = Remote(f), dir = !remote && Directory.Exists(f), gone = !remote && !dir && !File.Exists(f); string name = Path.GetFileName(f.TrimEnd('\\'));
             string note = gone ? "Not where it was" : remote ? asked == f ? "Network file. Press again to open it" : "On the network" : dir ? "Folder" : Bytes(new FileInfo(f).Length);
-            var open = Ui.Button(Ui.Row(12, gone || remote ? new Border { Width = 26, Height = 26, Child = Ui.Icon("file", 22) } : Ui.AppIcon(f, 26), Ui.Column(1, new TextBlock { Text = name, FontSize = 13, MaxWidth = 220, TextTrimming = TextTrimming.CharacterEllipsis }, Ui.Text(note, 11, 400, .7))), $"{name}, {note}", async () => { if (gone) { Locate(f, owner, busy); return; } if (remote && asked != f) { asked = f; again(); return; } close(); if (await Catalog.Launch(f) is { } why) App.Notice($"{name} did not open. {why}"); }, null, 10, new(4, 6, 4, 6)); open.HorizontalContentAlignment = HorizontalAlignment.Left; if (gone) open.Opacity = .62;
+            var open = Ui.Button(Ui.Row(12, gone || remote ? new Border { Width = 26, Height = 26, Child = Ui.Icon("file", 22) } : Ui.AppIcon(f, 26), Ui.Column(1, new TextBlock { Text = name, FontSize = 13, MaxWidth = 220, TextTrimming = TextTrimming.CharacterEllipsis }, Ui.Text(note, 11, 400, .7))), $"{name}, {note}", async () => { if (gone) { Locate(f, owner, busy); return; } if (remote && asked != f) { asked = f; again(); return; } close(); if (await Catalog.Launch(f) is { } why) App.Fail($"{name} did not open. {why}"); }, null, 10, new(4, 6, 4, 6)); open.HorizontalContentAlignment = HorizontalAlignment.Left; if (gone) open.Opacity = .62;
             Point from = default; open.PreviewMouseLeftButtonDown += (_, e) => from = e.GetPosition(open);
             open.PreviewMouseMove += (_, e) => { if (gone || e.LeftButton != MouseButtonState.Pressed || (e.GetPosition(open) - from).Length < 6) return; e.Handled = true; busy(true); try { DragDrop.DoDragDrop(open, new DataObject(DataFormats.FileDrop, new[] { f }), DragDropEffects.Copy | DragDropEffects.Link); } finally { busy(false); } };
             var away = Ui.Button(Ui.Icon("close", 13), "Remove " + name + " from the shelf", () => Remove(f), null, 14, new(8)); box.Children.Add(Ui.Sides(open, gone ? Ui.Row(2, Ui.Button(Ui.Text("Locate", 11.5), "Locate " + name, () => Locate(f, owner, busy), "#ffffff12", 10, new(9, 5, 9, 5)), away) : away));
@@ -135,7 +135,7 @@ sealed class StartPanel : Panel
     {
         if (p.Target != Catalog.Bin && App.Shell!.DockOn(Screen)?.All.FirstOrDefault(t => t.Pin.Target.Equals(p.Target, StringComparison.OrdinalIgnoreCase)) is { } t && (t.Windows.Length > 0 || p.Target == Catalog.Boat)) { CloseActive(false); App.Shell.DockOn(Screen)!.Click(t); return; }
         if (Catalog.Missing(p) || await Catalog.Launch(p.Target) is not { } why) { if (!Catalog.Missing(p)) { CloseActive(false); return; } why = "It is no longer where it was."; }
-        if (Active != this) { App.Notice($"{p.Name} did not open. {why}"); return; }
+        if (Active != this) { App.Fail($"{p.Name} did not open. {why}"); return; }
         trouble = ($"{p.Name} did not open. {why}", () => Run(p), IsPinned(p) ? () => Repair(p) : null); Rebuild();
     }
     static Pin[] Pins => Store.Now.Pins ?? Catalog.Defaults(); static bool IsPinned(Pin p) => Pins.Any(x => x.Target.Equals(p.Target, StringComparison.OrdinalIgnoreCase));

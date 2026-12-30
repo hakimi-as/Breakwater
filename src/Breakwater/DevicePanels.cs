@@ -195,7 +195,7 @@ sealed class DevicesPanel : Panel
     {
         Busy = true; string? file = null;
         try { var o = new OpenFileDialog { Title = $"Clip, .glb model or first turntable photo for {model}", Filter = "Product media|*.mp4;*.mov;*.m4v;*.wmv;*.glb;*.jpg;*.jpeg;*.png|All files|*.*" }; if (o.ShowDialog(Win) == true) file = o.FileName; } finally { Busy = false; }
-        if (file == null) return; if (Devices.All.All(x => x.Key != d.Key)) { App.Notice("That device has gone. Select it again."); return; }
+        if (file == null) return; if (Devices.All.All(x => x.Key != d.Key)) { App.Fail("That device has gone. Select it again."); return; }
         if (Path.GetExtension(file).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png") file = Path.GetDirectoryName(file)!; trial = file; Win.Activate(); Rebuild();
     }
     void Choose(StackPanel body, AudioDevice d)

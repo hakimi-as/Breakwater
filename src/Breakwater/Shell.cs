@@ -22,6 +22,10 @@ sealed class App : Application
     public static event Action? SessionKept;
     public static bool Locked { get; private set; }
     public static void Notice(string text) { if (Current != null) Ui.BeginInvoke(() => Shell?.Say(text)); }
+    /// <summary>Something did not work.</summary>
+    public static void Fail(string text) { if (Current != null) Ui.BeginInvoke(() => Shell?.Say(text, Weight.Bad)); }
+    /// <summary>Something was done that can be taken back.</summary>
+    public static void Undoable(string text, Action undo) { if (Current != null) Ui.BeginInvoke(() => Shell?.Say(text, Weight.Act, Lang.S("Undo"), undo)); }
     static readonly uint command = Native.RegisterWindowMessageW("Breakwater.Tide.Command"), taskbarCreated = Native.RegisterWindowMessageW("TaskbarCreated");
     const string MessageTitle = "Breakwater messages"; static HwndSource? messages; static Tray? tray; static int faults; static bool closing;
 
@@ -37,6 +41,7 @@ sealed class App : Application
         using var one = new Mutex(true, @"Local\Breakwater.Tide.1", out bool first);
         if (!first) { Send(args.Contains("--safe") ? 3 : 1); return 0; }
         if (args.Contains("--safe")) { Taskbar.Restore(); Store.Load(); Safe(); }
+        ToolTipService.InitialShowDelayProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(600)); ToolTipService.BetweenShowDelayProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(70));
         var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.Resources.MergedDictionaries.Add(new() { Source = new("pack://application:,,,/Breakwater;component/Theme.xaml") });
         app.DispatcherUnhandledException += (_, e) => { if (e.Exception.HResult == unchecked((int)0x88980406)) Bail(); Log.Error("ui", e.Exception); e.Handled = true; if (++faults > 20) Quit(); };
         AppDomain.CurrentDomain.UnhandledException += (_, e) => { if (e.ExceptionObject is Exception x) Log.Error("fatal", x); Taskbar.Restore(); };
@@ -215,7 +220,7 @@ sealed class Shell : IDisposable
     {
         Tally.Hit("build"); building = true; look = Shape; var s = Store.Saved; var use = Native.Screens().Where(x => s.AllMonitors || x.Primary).ToArray(); feet.Clear();
         foreach (var x in use) rails.Add(new(x)); foreach (var x in use) docks.Add(new(x)); Strips();
-        toast = new(use[0]); player = new(docks[0]); docks[0].Carries = true; docks[0].Stock(true); foreach (var x in use) notches.Add(new(x, rails.First(r => r.Screen.Handle == x.Handle).Hwnd)); building = false;
+        toast = new(use[0]) { Floor = () => docks.Count > 0 ? docks[0].Ceiling : use[0].Bounds.B }; player = new(docks[0]); docks[0].Carries = true; docks[0].Stock(true); foreach (var x in use) notches.Add(new(x, rails.First(r => r.Screen.Handle == x.Handle).Hwnd)); building = false;
     }
     void Clear()
     {
@@ -227,8 +232,8 @@ sealed class Shell : IDisposable
         Desktop.Changed -= OnWindows; Store.Changed -= OnStore; Store.Committed -= OnCommit; Comfort.Changed -= Refresh; Media.Changed -= OnMedia; Focus.Changed -= OnFocus; Bridge.Changed -= OnBridge; Devices.Heard -= OnHeard; edge.Stop(); Clear();
     }
     /// <summary>Not over a full-screen app. Whatever it was stays in the notch's list.</summary>
-    public void Say(string text) { if (rails.Count > 0 && !Desktop.Taken(rails[0].Screen.Handle)) toast?.Say(text); }
-    bool hint; public void Hint(bool on) { if (hint == on) return; hint = on; if (on) toast?.Say("Drop on the dock to keep it on the File Shelf", true); else toast?.Dismiss(); }
+    public void Say(string text, Weight w = Weight.Word, string? act = null, Action? go = null) { if (rails.Count > 0 && !Desktop.Taken(rails[0].Screen.Handle)) toast?.Say(text, w, act, go); }
+    bool hint; public void Hint(bool on) { if (hint == on) return; hint = on; if (on) toast?.Say("Drop on the dock to keep it on the File Shelf", Weight.Held); else toast?.Dismiss(); }
     public void Search() { if (rails.Count > 0) SearchPanel.For(ScreenHere()).Toggle(); }
     public void Switcher() { var s = ScreenHere(); Fan.OpenSwitcher(docks.FirstOrDefault(d => d.Screen.Handle == s.Handle) ?? Main); }
     public void TakeFocus() => Main.TakeFocus();
@@ -312,12 +317,12 @@ static class Companion
     public static async void Toggle(string name)
     {
         var id = name.ToLowerInvariant();
-        if (Bridge.Has(id)) { var r = await Bridge.Request(id, new() { ["toggle"] = true }); if (r != "accepted") App.Notice($"{name} is busy and kept things as they are."); return; }
-        if (Process.GetProcessesByName(name).Length > 0) { App.Notice($"This version of {name} does not have the Breakwater link yet."); return; }
-        if (Find(name) is not { } a) { App.Notice($"{name} is not installed on this PC."); return; }
-        App.Notice(await Catalog.Launch(a.Target) is { } why ? $"{name} did not open. {why}" : $"Opening {name}…");
+        if (Bridge.Has(id)) { var r = await Bridge.Request(id, new() { ["toggle"] = true }); if (r != "accepted") App.Fail($"{name} is busy and kept things as they are."); return; }
+        if (Process.GetProcessesByName(name).Length > 0) { App.Fail($"This version of {name} does not have the Breakwater link yet."); return; }
+        if (Find(name) is not { } a) { App.Fail($"{name} is not installed on this PC."); return; }
+        if (await Catalog.Launch(a.Target) is { } why) App.Fail($"{name} did not open. {why}"); else App.Notice($"Opening {name}…");
     }
-    public static async void OpenPost() { if (await Bridge.Request("pebblewick", new() { ["open"] = "post" }) != "accepted") App.Notice("Pebblewick could not open the Post just now."); }
+    public static async void OpenPost() { if (await Bridge.Request("pebblewick", new() { ["open"] = "post" }) != "accepted") App.Fail("Pebblewick could not open the Post just now."); }
 }
 
 /// <summary>The thin bar along the top.</summary>
@@ -352,7 +357,7 @@ sealed class Rail : IDisposable
         bool roomy = s.Bounds.W / s.Scale > 950, middling = s.Bounds.W / s.Scale > 650;
         void Key(StackPanel to, string id, object face, string name, Action<double> act, bool show = true)
         {
-            if (!show) return; Button b = null!; b = Ui.Button(face, name, () => act(b.TranslatePoint(new(0, 0), win).X), null, 8, new(8, 0, 8, 0)); b.Height = 28; b.MinWidth = 32; Ui.SetHover(b, Brushes.Transparent); b.MouseEnter += (_, _) => Slip(glow, b.TranslatePoint(new(0, 0), row).X, b.ActualWidth, 1); b.ToolTip = new ToolTip { Content = name, Background = Ui.B("#202024"), Foreground = Brushes.White, BorderBrush = Ui.B("#ffffff30") }; keys[id] = b; to.Children.Add(b);
+            if (!show) return; Button b = null!; b = Ui.Button(face, name, () => act(b.TranslatePoint(new(0, 0), win).X), null, 8, new(8, 0, 8, 0)); b.Height = 28; b.MinWidth = 32; Ui.SetHover(b, Brushes.Transparent); b.MouseEnter += (_, _) => Slip(glow, b.TranslatePoint(new(0, 0), row).X, b.ActualWidth, 1); b.ToolTip = new ToolTip { Content = name }; keys[id] = b; to.Children.Add(b);
         }
         void Menu(string id, bool show = true) { var t = Ui.Text(char.ToUpper(id[0]) + id[1..], 13, 400); Key(left, id, t, t.Text + " menu", x => MenuPanel.Show(s, id, x), show); keys.GetValueOrDefault(id)?.SetValue(FrameworkElement.ToolTipProperty, null); }
         name.MaxWidth = roomy ? 190 : 110; name.TextTrimming = TextTrimming.CharacterEllipsis; Key(left, "desktop", Ui.Row(8, Ui.Icon("desk", 16), name), "Desktop menu", x => MenuPanel.Show(s, "desktop", x)); foreach (var m in new[] { "file", "view", "window", "help" }) Menu(m, roomy); if (!roomy) Key(left, "all", Ui.Icon("dots", 18), "All menus", x => MenuPanel.Show(s, "all", x));

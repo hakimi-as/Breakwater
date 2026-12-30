@@ -269,7 +269,7 @@ static partial class Pages
                 {
                     if (installed == null || AppPair.Candidates(app).Length != 0 || Scenes.Private || App.Locked) return;
                     n.Shut(false);
-                    if (await Catalog.Launch(installed.Target) is { } why) App.Notice(why);
+                    if (await Catalog.Launch(installed.Target) is { } why) App.Fail(why);
                 }, null, true);
                 open.IsEnabled = installed != null;
                 body.Children.Add(Gap(Ui.Sides(Dim(installed == null ? "Open the app, then refresh." : "No open window"), open), 8));

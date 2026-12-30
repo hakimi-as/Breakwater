@@ -38,7 +38,7 @@ sealed partial class DockBar : IDisposable
     readonly Screen32 screen; readonly double k; readonly Overlay glassWin; readonly Window input; readonly Canvas keys = new() { Background = Brushes.Transparent };
     readonly ContainerVisual root = Compose.C.CreateContainerVisual(), row = Compose.C.CreateContainerVisual(), dots = Compose.C.CreateContainerVisual();
     readonly GlassBody bed, strip, tag; readonly SpriteVisual songLine = Compose.C.CreateSpriteVisual(); readonly SpriteVisual split = Compose.C.CreateSpriteVisual(), split0 = Compose.C.CreateSpriteVisual(), tagText = Compose.C.CreateSpriteVisual(), meter = Compose.C.CreateSpriteVisual(), meterBack = Compose.C.CreateSpriteVisual();
-    readonly List<Tile> tiles = [], spare = []; string? guest; int most; readonly DispatcherTimer dwell = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(320) }, leave = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(420) }, raise = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(550) };
+    readonly List<Tile> tiles = [], spare = []; string? guest; int most; readonly DispatcherTimer dwell = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(350) }, leave = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(420) }, raise = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(550) };
     readonly DispatcherTimer refine = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(160) }; readonly double h; double w, shade; double u, dh, gap; double px = -999, axis; bool inside, engaged; Spring spread = new(0), slide = new(1), extra = new(0), tagFade = new(0);
     /// <summary>The app in front has an amber line with an ivory mark under it, which crosses the dock when another one takes over.</summary>
     readonly ShapeVisual lamp = Compose.C.CreateShapeVisual(); readonly CompositionRoundedRectangleGeometry[] lampShape = [Compose.C.CreateRoundedRectangleGeometry(), Compose.C.CreateRoundedRectangleGeometry()]; static readonly System.Windows.Media.Animation.KeySpline glide = new(.22, .78, .2, 1);
@@ -128,6 +128,8 @@ sealed partial class DockBar : IDisposable
     bool Hosting => Panel.Active is { } p && p.On(screen) && (p is StartPanel or OptionsPanel || p.Behind is StartPanel);
     void OnPanel() { if (tiles.FirstOrDefault()?.Key is Opener o) o.Expanded = Hosting; if (Hosting) { leave.Stop(); Tuck(false); } else if (!leave.IsEnabled) Settle(); }
     public Rect32 Bounds => glassWin.Bounds;
+    /// <summary>Where a message may stand: above the shelf, above the icons and their name while the pointer is on them, or above the open previews.</summary>
+    public int Ceiling => Panel.Active is Fan f && f.Dock == this ? f.Target.T - (int)(12 * k) : screen.Bounds.B - (int)((Tucked ? 28 : Clear + 1 + (inside ? u * Store.Now.Magnification + 42 : 0)) * k);
     double Foot => gap + 12;
     public event Action? Moved;
 
@@ -369,7 +371,7 @@ sealed partial class DockBar : IDisposable
     Size tagSize; string tagKey = "";
     bool Label(double dt, double now)
     {
-        bool hud = now < hudUntil && shown != null; var t = hud ? shown : Panel.Active is Fan ? null : focus ?? (hot >= 0 && Panel.Active == null && held == null && (shown != null || now - hotSince > .15) ? tiles[hot] : null);
+        bool hud = now < hudUntil && shown != null; var t = hud ? shown : Panel.Active is Fan ? null : focus ?? (hot >= 0 && Panel.Active == null && held == null && (shown != null || now - hotSince > .24) ? tiles[hot] : null);
         if (hot >= 0 && lastHot != hot) { lastHot = hot; hotSince = now; if (tagFade.X > 0) hotSince = now - 1; } if (hot < 0) lastHot = -1;
         if (t != null) { if (!hud) SetTag(t, t.Pin.Name, -1); shown = t; } else if (!hud && tagFade.X == 0) shown = null;
         tagFade.Target = t != null ? 1 : 0; bool move = tagFade.Step(dt, Comfort.Still ? 300 : 34);
@@ -389,7 +391,7 @@ sealed partial class DockBar : IDisposable
     void SetTag(Tile t, string text, double value)
     {
         meterValue = value; var key = text + (value >= 0); if (key == tagKey) return; tagKey = key;
-        var e = new Border { Padding = value >= 0 ? new(12, 7, 84, 8) : new(11, 5, 11, 6), Child = Ui.Text(text, 12, value >= 0 ? 600 : 500) }; var bmp = Ui.Render(e, k); tagSize = e.DesiredSize;
+        var e = new Border { Padding = value >= 0 ? new(12, 7, 84, 8) : new(12, 6.5, 12, 7.5), Child = Ui.Text(text, 12, value >= 0 ? 600 : 500) }; var bmp = Ui.Render(e, k); tagSize = e.DesiredSize;
         tagText.Brush = Compose.Brush(bmp); tagText.Size = new(bmp.PixelWidth, bmp.PixelHeight);
     }
     void Hud(Tile t, string text, double value) { shown = t; SetTag(t, text, value); hudUntil = Frame.Now + 1.05; if (!Frame.Running) hudUntil = double.MaxValue; Frame.Run(Fix); Wake(); bool Fix(double d, double now) { hudUntil = now + 1.05; return false; } }
@@ -458,7 +460,7 @@ sealed partial class DockBar : IDisposable
         if (t.Windows.Length == 0 || another)
         {
             Bounce(t); Rewind.Remember("Before " + t.Pin.Name); if (t.Pin.Target != Catalog.Bin) { Frame.Run(Mark); Wake(); }
-            if (await Catalog.Launch(t.Pin.Target) is { } why) { t.Pending = -1; App.Notice($"{t.Pin.Name} did not open. {why}"); }
+            if (await Catalog.Launch(t.Pin.Target) is { } why) { t.Pending = -1; App.Fail($"{t.Pin.Name} did not open. {why}"); }
             return;
             bool Mark(double d, double now) { if (t.Windows.Length == 0) t.Pending = now; return false; }
         }

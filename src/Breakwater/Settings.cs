@@ -153,6 +153,8 @@ record Settings
         };
         return t;
     }
+    /// <summary>How many settings differ.</summary>
+    public static int Count(Settings a, Settings b) => props.Count(p => !Alike(p.GetValue(a), p.GetValue(b)));
     /// <summary>A change from elsewhere while a draft is open: it lands on what the draft has not touched.</summary>
     public static Settings Merge(Settings was, Settings next, Settings draft)
     {
@@ -226,7 +228,7 @@ static class Store
     /// <summary>Announces whatever has not been announced. It always speaks of the values as they are now, so a late frame cannot bring old ones back.</summary>
     public static void Tell() { Touched = Settings.Diff(told, Now); if (Touched == Touch.None) return; told = Now; Changed?.Invoke(); }
     /// <summary>False when the disk refused: the draft stays a draft and can be applied again.</summary>
-    public static bool Apply() { if (!Staged) return true; var was = saved; if (!Write(Now)) { App.Notice("Settings could not be saved. Press Apply to try again."); return false; } undo = was; saved = Now; Tell(); Committed?.Invoke(); return true; }
+    public static bool Apply() { if (!Staged) return true; var was = saved; if (!Write(Now)) { App.Fail("Settings could not be saved. Press Apply to try again."); return false; } undo = was; saved = Now; Tell(); Committed?.Invoke(); return true; }
     public static void Cancel() { if (!Staged) return; Now = saved!; Tell(); }
     public static void Undo() { if (undo == null) return; Now = saved = undo; undo = null; Keep(); }
     /// <summary>A direct change (a dock drag, a finish swatch). What is staged in the settings window stays staged.</summary>
@@ -241,7 +243,7 @@ static class Store
         var before = Saved; var next = edit(before).Clean(); if (Settings.Same(before, next)) return;
         if (undo != null) undo = edit(undo).Clean(); Now = Staged ? Settings.Merge(before, next, Now) : next; saved = next; Tell();
     }
-    static void Keep() { if (!Write(saved!)) App.Notice("Settings could not be saved. They last until Breakwater closes."); Tell(); Committed?.Invoke(); }
+    static void Keep() { if (!Write(saved!)) App.Fail("Settings could not be saved. They last until Breakwater closes."); Tell(); Committed?.Invoke(); }
     static bool Write(Settings s)
     {
         try

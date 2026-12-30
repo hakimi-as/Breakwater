@@ -127,7 +127,7 @@ static class Catalog
     }
     public static async void OpenSettings(string page)
     {
-        if (await Launch("ms-settings:" + page) != null && await Launch("ms-settings:") != null) App.Notice("Windows Settings did not open.");
+        if (await Launch("ms-settings:" + page) != null && await Launch("ms-settings:") != null) App.Fail("Windows Settings did not open.");
     }
 }
 

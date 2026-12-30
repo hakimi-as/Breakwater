@@ -113,7 +113,7 @@ static class Media
     static async Task Do(Func<Session_, Windows.Foundation.IAsyncOperation<bool>> f)
     {
         var s = session; if (s == null) return;
-        try { if (!await f(s)) App.Notice("The player did not accept that."); } catch (Exception e) when (e is COMException or InvalidOperationException) { App.Notice("The player is not responding."); }
+        try { if (!await f(s)) App.Fail("The player did not accept that."); } catch (Exception e) when (e is COMException or InvalidOperationException) { App.Fail("The player is not responding."); }
     }
     /// <summary>byUser: a press, which ends any claim of ours to resume the music later.</summary>
     static Session_[] halted = [];

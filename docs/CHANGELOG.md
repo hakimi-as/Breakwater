@@ -1,5 +1,16 @@
 # Changes
 
+## 11.1.0-rc.17
+
+The last part of Keel: the desktop widgets, the Settings window, the window previews and the messages.
+
+- All fifteen widgets are drawn anew, each with a face of its own: a record in its sleeve, the day's arc of prayers, a minute of measurements, a real dial. No title bar; the whole widget can be dragged, and its size and way back appear when the pointer rests on it. Right-click for the rest, and to move it with the arrow keys.
+- Tasks are ticked, notes written and the volume set right in the widget.
+- Settings is an ordinary window: it resizes, snaps and maximises. A live preview shows each change over your own wallpaper, and the glass can be compared over a dark and a light ground. Search with Ctrl F, Undo step by step with Ctrl Z, and any single setting can be put back by itself.
+- Closing Settings with changes that are not applied asks first.
+- Window previews are larger. A window that is put away says so and offers Restore, or shows its own song with play and skip.
+- Messages stand in one place above the dock. Moving a widget, unpinning an app from its preview and clearing the quick note can be undone there.
+
 ## 11.1.0-rc.16
 
 Five small things that spare a trip to Windows' settings.

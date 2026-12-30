@@ -191,7 +191,7 @@ sealed class PlacePanel : Panel
     protected override UIElement Build()
     {
         var at = Widgets.Where(id); Button B(string icon, string name, Berth to, bool can = true) { var words = Ui.Row(11, Ui.Icon(icon, 16), Ui.Text(name, 13)); var b = Ui.Button(at == to ? Ui.Sides(words, Ui.Icon("check", 14)) : words, name, () => { CloseActive(); Widgets.Move(id, Screen, to); }, null, 11, new(10, 8, 10, 8)); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.IsEnabled = at != to && can; return b; }
-        var body = Ui.Column(1, B("backin", "Move to Home", Berth.Home), B("desk", "Move to desktop", Berth.Desktop), B("dock", "Move to dock", Berth.Dock, Compact.Takes(id))); KeyboardNavigation.SetDirectionalNavigation(body, KeyboardNavigationMode.Cycle); return body;
+        var body = Ui.Column(1, B("backin", "Move to Home", Berth.Home), B("desk", "Move to desktop", Berth.Desktop), B("dock", "Move to dock", Berth.Dock, Compact.Takes(id))); if (at == Berth.Desktop) { var steer = Ui.Button(Ui.Row(11, Ui.Icon("arrows", 16), Ui.Text("Move with the arrow keys", 13)), "Move with the arrow keys", () => { CloseActive(); Widgets.Steer(id); }, null, 11, new(10, 8, 10, 8)); steer.HorizontalContentAlignment = HorizontalAlignment.Stretch; body.Children.Add(steer); } KeyboardNavigation.SetDirectionalNavigation(body, KeyboardNavigationMode.Cycle); return body;
     }
 }
 enum Berth { Home, Desktop, Dock }

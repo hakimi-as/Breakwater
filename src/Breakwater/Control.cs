@@ -35,7 +35,7 @@ sealed class ControlPanel : Panel
         Audio.Changed += Show; Brightness.Changed += Show; Radios.Changed += Show; Media.Changed += Show; Focus.Changed += Show; Bridge.Changed += Show; Store.Changed += Show; tick.Tick += (_, _) => Time(); Restyle();
     }
     public override void Dispose() { Audio.Changed -= Show; Brightness.Changed -= Show; Radios.Changed -= Show; Media.Changed -= Show; Focus.Changed -= Show; Bridge.Changed -= Show; Store.Changed -= Show; tick.Stop(); base.Dispose(); }
-    static async Task Check(Task<bool> t) { if (!await t) App.Notice("The device did not take that change."); }
+    static async Task Check(Task<bool> t) { if (!await t) App.Fail("The device did not take that change."); }
 
     // ------------------------------------------------------------ pieces
     static TextBlock Value() { var t = Ui.Text("", 17, 600); System.Windows.Documents.Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular); return t; }

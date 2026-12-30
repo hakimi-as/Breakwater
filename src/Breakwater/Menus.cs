@@ -33,7 +33,7 @@ sealed class MenuPanel : Panel
     }
     static Item Flip(string icon, string name, bool on, Func<Settings, Settings> f) => new(icon, name, () => Store.Set(f), on ? "On" : "Off");
     /// <summary>What Win+D does, asked of Explorer itself.</summary>
-    public static void Desk_() { if (!Explorer("ToggleDesktop")) App.Notice("Windows did not show the desktop."); }
+    public static void Desk_() { if (!Explorer("ToggleDesktop")) App.Fail("Windows did not show the desktop."); }
     public static bool Explorer(string verb) { try { var t = Type.GetTypeFromProgID("Shell.Application")!; t.InvokeMember(verb, BindingFlags.InvokeMethod, null, Activator.CreateInstance(t), null); return true; } catch (Exception e) when (e is TargetInvocationException or System.Runtime.InteropServices.COMException or ArgumentNullException) { return false; } }
     protected override UIElement Build()
     {
@@ -78,9 +78,9 @@ sealed class OptionsPanel : Panel
         {
             case "Search": SearchPanel.For(Screen).Launch(); return;
             case "Desktop": MenuPanel.Desk_(); return;
-            case "Run": if (!MenuPanel.Explorer("FileRun")) App.Notice("Windows did not open Run."); return;
+            case "Run": if (!MenuPanel.Explorer("FileRun")) App.Fail("Windows did not open Run."); return;
         }
-        if (await Catalog.Launch(o.Target, o.Admin) is { } why) App.Notice($"{Lang.S(o.Name!)} did not open. {why}");
+        if (await Catalog.Launch(o.Target, o.Admin) is { } why) App.Fail($"{Lang.S(o.Name!)} did not open. {why}");
     }
     protected override UIElement Build()
     {

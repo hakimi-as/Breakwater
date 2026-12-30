@@ -13,7 +13,7 @@ namespace Breakwater;
 sealed class Fan : Panel
 {
     static Fan Of(Screen32 s) => Get(s, x => new Fan(x));
-    readonly GlassBody neck; readonly DispatcherTimer grace = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(160) };
+    readonly GlassBody neck; readonly DispatcherTimer grace = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(250) };
     sealed class Shot { public AppWindow Win = null!; public Button Key = null!; public Border Frame = null!; public nint Thumb; public Point32 Size; }
     readonly List<Shot> shots = []; readonly List<Button> cells = []; string held = ""; int chosen; (double x, double top) anchor;
     public DockBar? Dock { get; private set; }
@@ -21,7 +21,7 @@ sealed class Fan : Panel
     /// <summary>Opened by resting on an icon, so it leaves by itself.</summary>
     public bool Hovering { get; private set; }
 
-    Fan(Screen32 s) : base("Windows", s, 540, 25, new(14, 13, 14, 10), false)
+    Fan(Screen32 s) : base("Windows", s, 540, 18, new(14, 8, 14, 8), false)
     {
         neck = new(false, s.Scale, 4); neck.Visual.RelativeSizeAdjustment = Vector2.One; neck.Visual.IsVisible = false; Glass.Root.Children.InsertAtBottom(neck.Visual); Rise = 26;
         grace.Tick += (_, _) => { if (!Hovering) { grace.Stop(); return; } if (OnTheWay()) return; grace.Stop(); if (Active == this) CloseActive(false); };
@@ -49,20 +49,21 @@ sealed class Fan : Panel
     AppWindow[] List => Tile?.Windows ?? Desktop.Windows;
     protected override UIElement Build()
     {
-        Release(); cells.Clear(); if (Tile is { Folder: true }) return Apps(); var all = List; int n = Math.Min(all.Length, 15), cols = Math.Clamp(n, 1, n > 8 ? 5 : n > 3 ? 4 : 3); Width = n == 0 ? 270 : Math.Min(Math.Max(270, cols * 171 + 28), cols > 3 ? 760 : 540); var many = Native.Screens();
-        var body = new StackPanel { Children = { Ui.Title(Tile?.Pin.Name ?? "All windows", all.Length == 0 ? "Not running" : all.Length == 1 ? "1 window" : $"{all.Length} windows") } };
-        ((FrameworkElement)body.Children[0]).Margin = new(4, 0, 4, 11);
+        Release(); cells.Clear(); if (Tile is { Folder: true }) return Apps(); var all = List; int n = Math.Min(all.Length, 15), cols = Math.Clamp(n, 1, n > 8 ? 5 : 4); double shot = n < 2 ? 260 : n > 8 ? 160 : 216, high = n < 2 ? 146 : n > 8 ? 90 : 122; Width = n < 2 ? 288 : cols * (shot + 12) + 16; var many = Native.Screens();
+        var name = Ui.Text(Tile?.Pin.Name ?? "All windows", 15, 600); name.MaxWidth = Width - 140; name.HorizontalAlignment = HorizontalAlignment.Left; AutomationProperties.SetHeadingLevel(name, AutomationHeadingLevel.Level1); var count = Ui.Text(all.Length == 0 ? "Not running" : all.Length == 1 ? "1 window" : $"{all.Length} windows", 12); count.Foreground = Ui.B("#b8bec4"); var top = Ui.Sides(Tile is { } mine ? Ui.Row(10, Ui.AppIcon(mine.Pin.Target, 20), name) : name, count); top.Height = 36; top.Margin = new(0, 0, 0, 4); var body = new StackPanel { Children = { top } };
         foreach (var win in all.Take(n))
         {
-            int j = shots.Count; var title = Scenes.Private ? $"{Catalog.PinOf(win)?.Name ?? "Window"} {j + 1}" : win.Title; var frame = new Border { Height = n > 8 ? 76 : 94, Background = Ui.B("#14141b99"), CornerRadius = new(10), Child = Ui.AppIcon(Tile?.Pin.Target ?? Dock!.All.FirstOrDefault(t => t.Windows.Contains(win))?.Pin.Target ?? win.Exe ?? "", 36) };
+            int j = shots.Count; var title = Scenes.Private ? $"{Catalog.PinOf(win)?.Name ?? "Window"} {j + 1}" : win.Title; var target = Tile?.Pin.Target ?? Dock!.All.FirstOrDefault(t => t.Windows.Contains(win))?.Pin.Target ?? win.Exe ?? ""; bool rests = n == 1 && win.Minimized; var frame = new Border { Height = rests ? 88 : high, Background = rests ? null : Ui.B("#0d101399"), CornerRadius = new(10), Child = rests ? Resting(win, title, target, () => Pick(j)) : Ui.AppIcon(target, 44) };
             var where = many.Length > 1 ? $"Display {Array.FindIndex(many, m => m.Handle == win.Monitor) + 1}" : null; var note = string.Join(" · ", new[] { win.Minimized ? "Minimized" : null, where }.Where(s => s != null));
-            var label = new StackPanel { Margin = new(4, 7, 4, 2), Children = { Ui.Text(title, 11.5) } }; if (many.Length > 1 || all.Any(a => a.Minimized)) label.Children.Add(Ui.Text(note, 10.5, 400, .7));
-            var b = Ui.Button(new StackPanel { Children = { frame, label } }, title + (note == "" ? "" : ", " + note), () => Pick(j), "#ffffff0c", 14, new(5)); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.VerticalContentAlignment = VerticalAlignment.Top; b.RenderTransform = new TranslateTransform();
+            // the picture is drawn by Windows over everything in this window, so the close button stands under it
+            var caption = Ui.Text(title, n > 8 ? 12 : 14, 600); caption.MaxWidth = shot - 34; caption.HorizontalAlignment = HorizontalAlignment.Left; var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { caption } }; if (many.Length > 1 || all.Any(a => a.Minimized)) { var under = Ui.Text(note, 12); under.Foreground = Ui.B("#b8bec4"); words.Children.Add(under); }
+            var shut = Tiles.Round("close", "Close " + title, () => Desktop.Close(win), 26, null, 12); shut.Opacity = 0; var label = Ui.Sides(words, shut); label.Margin = new(2, 6, 0, 2); label.MinHeight = 28; if (rests) label.Visibility = Visibility.Collapsed;
+            var b = Ui.Button(new StackPanel { Children = { frame, label } }, title + (note == "" ? "" : ", " + note), () => Pick(j), null, 14, new(6)); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.VerticalContentAlignment = VerticalAlignment.Top; b.RenderTransform = new TranslateTransform(); void Closes(bool on) => shut.Opacity = on || b.IsMouseOver || b.IsKeyboardFocusWithin ? 1 : 0; b.MouseEnter += (_, _) => Closes(true); b.MouseLeave += (_, _) => Closes(false); b.IsKeyboardFocusWithinChanged += (_, _) => Closes(false);
             var s = new Shot { Win = win, Key = b, Frame = frame }; shots.Add(s); b.MouseEnter += (_, _) => Mark(j); b.GotKeyboardFocus += (_, _) => Paint(j);
             b.PreviewMouseDown += (_, e) => { if (e.ChangedButton == MouseButton.Middle) { e.Handled = true; Desktop.Close(win); } };
             b.PreviewMouseLeftButtonUp += (_, e) => { Native.GetCursorPos(out var p); if (Native.MonitorFromPoint(p, 2) != Screen.Handle && Native.ScreenOf(Native.MonitorFromPoint(p, 2)) is { } to) { e.Handled = true; b.ReleaseMouseCapture(); Desktop.MoveTo(win, to); CloseActive(); } };
         }
-        if (n > 0) body.Children.Add(Ui.Grid(cols, 7, [.. shots.Select(s => s.Key)]));
+        if (n > 0) { var grid = Ui.Grid(cols, 0, [.. shots.Select(s => s.Key)]); grid.Margin = new(-6, 0, -6, 0); body.Children.Add(grid); }
         if (all.Length > n) body.Children.Add(Ui.Note($"{all.Length - n} more windows are open."));
         if (Tile is { } tile) { Mixer(body, tile); Actions(body, tile, many); }
         return body;
@@ -94,17 +95,33 @@ sealed class Fan : Panel
         }
         Update(); body.Children.Add(new DockPanel { Margin = new(2, 9, 2, 0), Children = { sign, pct, bar } }); Audio.Changed += Update; bar.Unloaded += (_, _) => Audio.Changed -= Update;
     }
+    /// <summary>A window that is put away has no picture. It says what it is, or what it plays when the song is surely its own.</summary>
+    static UIElement Resting(AppWindow win, string title, string target, Action open)
+    {
+        var box = new Border { Padding = new(14, 0, 10, 0) }; void Fill()
+        {
+            bool sings = !Scenes.Private && Media.Now is { } now && Sings(now.AppId, Catalog.PinOf(win)); var one = Ui.Text(sings ? Media.Now!.Title : title, 14, 600); var two = Ui.Text(sings ? Media.Now!.Artist : Lang.S("Minimized"), 12); two.Foreground = Ui.B("#b8bec4"); one.MaxWidth = two.MaxWidth = sings ? 88 : 100; one.HorizontalAlignment = two.HorizontalAlignment = HorizontalAlignment.Left; UIElement right;
+            if (sings) right = Ui.Row(0, Tiles.Round("prev", "Previous track", () => _ = Media.Previous(), 28, null, 14), Tiles.Round(Media.Now!.Playing ? "pause" : "play", Media.Now.Playing ? "Pause" : "Play", () => _ = Media.Toggle(), 28, null, 16), Tiles.Round("next", "Next track", () => _ = Media.Next(), 28, null, 14)); else { right = Ui.Button(Ui.Text("Restore", 12, 550), "Restore " + title, open, "#ffffff14", 9, new(11, 0, 11, 0)); ((Button)right).Height = 32; }
+            UIElement face = sings ? Ui.Cover(Media.Now!.Art, 48, 8) : Ui.AppIcon(target, 44); var all = Ui.Sides(Ui.Row(12, face, Ui.Column(2, one, two)), right); foreach (FrameworkElement e in all.Children) e.VerticalAlignment = VerticalAlignment.Center; ((FrameworkElement)((System.Windows.Controls.Panel)all.Children.OfType<StackPanel>().First(p => p.Children.Contains(face))).Children[1]).VerticalAlignment = VerticalAlignment.Center; box.Child = all;
+        }
+        Fill(); void Again() => box.Dispatcher.BeginInvoke(Fill); Media.Changed += Again; box.Unloaded += (_, _) => Media.Changed -= Again; return box;
+    }
+    /// <summary>Whether a player's name for itself belongs to this app.</summary>
+    public static bool Sings(string id, Pin? p)
+    {
+        if (p == null || id == "") return false; if (p.Target.EndsWith("\\" + id, StringComparison.OrdinalIgnoreCase) || id.Equals(p.Exe, StringComparison.OrdinalIgnoreCase)) return true; var file = System.IO.Path.GetFileNameWithoutExtension(p.Exe ?? ""); return file != "" && file.Equals(System.IO.Path.GetFileNameWithoutExtension(id), StringComparison.OrdinalIgnoreCase);
+    }
     void Actions(StackPanel body, Tile t, Screen32[] many)
     {
-        var keys = new List<Button>(); bool boat = t.Pin.Target == Catalog.Boat;
-        keys.Add(Ui.Pill(boat ? "Settings" : t.Windows.Length == 0 ? "Open" : "New", () => { CloseActive(false); if (boat) SettingsWindow.Open(); else { Dock!.Bounce(t); _ = Start(); } }));
+        var keys = new List<Button>(); bool boat = t.Pin.Target == Catalog.Boat; void Add(string text, Action go, bool ends = false) { var w = Ui.Text(text, 12, 500); var b = Ui.Button(w, text, go, null, 9, new(4, 0, 4, 0)); b.Height = 36; if (ends) { b.MouseEnter += (_, _) => w.Foreground = Ui.B("#ff9c95"); b.MouseLeave += (_, _) => w.ClearValue(TextBlock.ForegroundProperty); } keys.Add(b); }
+        Add(boat ? "Settings" : t.Windows.Length == 0 ? "Open" : "New", () => { CloseActive(false); if (boat) SettingsWindow.Open(); else { Dock!.Bounce(t); _ = Start(); } });
         if (!boat && t.Windows.Length > 0) { AutomationProperties.SetName(keys[0], "New window"); keys[0].ToolTip = "New window"; }
-        keys.Add(Ui.Pill(t.Pinned ? "Unpin" : "Pin", () => { var pins = Store.Now.Pins ?? Catalog.Defaults(); Store.Set(s => s with { Pins = t.Pinned ? [.. pins.Where(p => p.Target != t.Pin.Target)] : [.. pins, t.Pin] }); CloseActive(); }));
-        if (many.Length > 1 && t.Windows.Length > 0) keys.Add(Ui.Pill("Next display", () => { var w = shots[chosen].Win; int i = Array.FindIndex(many, m => m.Handle == w.Monitor); Desktop.MoveTo(w, many[(i + 1) % many.Length]); }));
-        if (t.Windows.Length > 0) keys.Add(Ui.Pill(t.Windows.Length == 1 ? "Close" : "Close all", () => { foreach (var w in t.Windows) Desktop.Close(w); CloseActive(false); }));
-        keys.Add(Ui.Pill("Mixer", () => Drawer.For(Screen).Show("sound", 2)));
-        var g = Ui.Grid(Math.Min(4, keys.Count), 7, [.. keys]); g.Margin = new(-3.5, 6.5, -3.5, -3.5); body.Children.Add(g);
-        async Task Start() { if (await Catalog.Launch(t.Pin.Target) is { } why) App.Notice($"{t.Pin.Name} did not open. {why}"); }
+        Add(t.Pinned ? "Unpin" : "Pin", () => { var pins = Store.Now.Pins ?? Catalog.Defaults(); bool off = t.Pinned; Store.Set(s => s with { Pins = off ? [.. pins.Where(p => p.Target != t.Pin.Target)] : [.. pins, t.Pin] }); CloseActive(); if (off) App.Undoable($"{t.Pin.Name}: {Lang.S("Unpinned")}", () => Store.Set(s => s with { Pins = pins })); });
+        if (many.Length > 1 && t.Windows.Length > 0) Add("Next display", () => { var w = shots[chosen].Win; int i = Array.FindIndex(many, m => m.Handle == w.Monitor); Desktop.MoveTo(w, many[(i + 1) % many.Length]); });
+        if (Audio.SessionsOf(t.Pin.Exe ?? t.Windows.FirstOrDefault()?.Exe).Length > 0) Add("Mixer", () => Drawer.For(Screen).Show("sound", 2));
+        if (t.Windows.Length > 0) Add(t.Windows.Length == 1 ? "Close" : "Close all", () => { foreach (var w in t.Windows) Desktop.Close(w); CloseActive(false); }, true);
+        var g = Ui.Grid(keys.Count > 4 && Width < 300 ? 3 : keys.Count, 0, [.. keys]); g.Margin = new(-6, 2, -6, 0); body.Children.Add(new Border { Height = .8, Background = Ui.B("#ffffff1f"), Margin = new(0, 6, 0, 0) }); body.Children.Add(g);
+        async Task Start() { if (await Catalog.Launch(t.Pin.Target) is { } why) App.Fail($"{t.Pin.Name} did not open. {why}"); }
     }
     protected override void FocusFirst() { Win.Focus(); if (shots.Count > 0) Mark(0); else cells.FirstOrDefault()?.Focus(); }
     void Mark(int j) { if (shots.Count == 0) return; chosen = (j % shots.Count + shots.Count) % shots.Count; Paint(chosen); if (!Hovering) shots[chosen].Key.Focus(); }
@@ -112,7 +129,7 @@ sealed class Fan : Panel
     void Pick(int j)
     {
         if (j >= shots.Count) return; var w = shots[j].Win; var d = Dock; var t = Tile ?? d?.All.FirstOrDefault(x => x.Windows.Contains(w)); CloseActive(false);
-        if (t != null && d != null) d.Raise(t, w); else if (!Desktop.Activate(w)) App.Notice("Windows kept focus where it was.");
+        if (t != null && d != null) d.Raise(t, w); else if (!Desktop.Activate(w)) App.Fail("Windows kept focus where it was.");
     }
     void Keys(object s, KeyEventArgs e)
     {
@@ -147,7 +164,7 @@ sealed class Fan : Panel
         for (int j = 0; j < shots.Count; j++)
         {
             var s = shots[j]; double p = Open ? M.Clamp((t - .05 - j * .026) / .26) : 1; p = 1 - Math.Pow(1 - p, 3); s.Key.Opacity = p; ((TranslateTransform)s.Key.RenderTransform).Y = 18 * (1 - p); if (s.Thumb == 0 || s.Size.X == 0 || !s.Frame.IsVisible || s.Frame.ActualWidth < 10) continue;
-            var at = s.Frame.TransformToAncestor(Win).TransformBounds(new(0, 0, s.Frame.ActualWidth, s.Frame.ActualHeight)); at.Inflate(-4, -4); double q = Math.Min(at.Width / s.Size.X, at.Height / s.Size.Y), w = s.Size.X * q, h = s.Size.Y * q, x = at.X + (at.Width - w) / 2, y = at.Y + (at.Height - h) / 2;
+            var at = s.Frame.TransformToAncestor(Win).TransformBounds(new(0, 0, s.Frame.ActualWidth, s.Frame.ActualHeight)); double q = Math.Min(at.Width / s.Size.X, at.Height / s.Size.Y), w = s.Size.X * q, h = s.Size.Y * q, x = at.X + (at.Width - w) / 2, y = at.Y + (at.Height - h) / 2;
             Native.DwmUpdateThumbnailProperties(s.Thumb, new() { Flags = 1 | 4 | 8, Dest = new((int)Math.Round(x * K), (int)Math.Round(y * K), (int)Math.Round((x + w) * K), (int)Math.Round((y + h) * K)), Opacity = (byte)(255 * p * fade), Visible = 1 });
             if (p > .5 && s.Frame.Child != null) s.Frame.Child.Visibility = Visibility.Hidden;
         }

@@ -25,13 +25,15 @@ static class Spin
 static class Meters
 {
     public record Sample(double Cpu, double Memory, double? Gpu, DateTime At); public static Sample? Now { get; private set; } public static event Action? Changed;
+    /// <summary>The last minute, as it was measured. Nothing is filled in where nobody was looking.</summary>
+    public static readonly Queue<Sample> Past = []; public static void Keep(Sample s) { Now = s; Past.Enqueue(s); while (Past.Count > 60 || s.At - Past.Peek().At > TimeSpan.FromSeconds(61)) Past.Dequeue(); }
     static readonly Worker work = new("meters"); static (long idle, long all) was; static nint query, gpu; static bool tried; static long asked;
     [DllImport("kernel32")] static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
     [StructLayout(LayoutKind.Sequential)] struct Memory_ { public int Size; public uint Load; public ulong Total, Free, A, B, C, D, E; } [DllImport("kernel32")] static extern bool GlobalMemoryStatusEx(ref Memory_ m);
     [DllImport("pdh", CharSet = CharSet.Unicode)] static extern int PdhOpenQueryW(string? source, nint user, out nint q); [DllImport("pdh", CharSet = CharSet.Unicode)] static extern int PdhAddEnglishCounterW(nint q, string path, nint user, out nint c); [DllImport("pdh")] static extern int PdhCollectQueryData(nint q);
     [DllImport("pdh", CharSet = CharSet.Unicode)] static extern int PdhGetFormattedCounterArrayW(nint c, uint format, ref int size, out int n, nint items); [StructLayout(LayoutKind.Sequential)] struct Item { public nint Name; public int Status; public double Value; }
     /// <summary>At most once a second.</summary>
-    public static void Look() { if (Environment.TickCount64 - asked < 1000) return; asked = Environment.TickCount64; work.Post(() => { if (Read() is { } s) App.Ui.BeginInvoke(() => { Now = s; Changed?.Invoke(); }); }); }
+    public static void Look() { if (Environment.TickCount64 - asked < 900) return; asked = Environment.TickCount64; work.Post(() => { if (Read() is { } s) App.Ui.BeginInvoke(() => { Keep(s); Changed?.Invoke(); }); }); }
     static Sample? Read()
     {
         if (!GetSystemTimes(out var i, out var k, out var u)) return null; long all = k + u; var (wi, wa) = was; was = (i, all); var m = new Memory_ { Size = Marshal.SizeOf<Memory_>() }; GlobalMemoryStatusEx(ref m); var g = Gpu(); return wa == 0 || all <= wa ? null : new(M.Clamp(1 - (i - wi) / (double)(all - wa)) * 100, m.Load, g, DateTime.Now);
@@ -113,12 +115,12 @@ static class Tiles
     public static FrameworkElement Crescent() => new Viewbox { Width = 66, Height = 58, IsHitTestVisible = false, Child = new Canvas { Width = 66, Height = 58, Children = { new Path_ { Fill = Ui.B("#ffdba4"), Data = Geometry.Parse("M13 13A21.5 21.5 0 1 0 47 38 21.5 21.5 0 0 1 13 13Z") }, new Path_ { Stroke = Ui.B("#ffe4ae"), StrokeThickness = 1.3, StrokeLineJoin = PenLineJoin.Round, Data = Geometry.Parse("M54 3 56 9 62 11 56 13 54 19 52 13 46 11 52 9Z") } } } };
 
     // ------------------------------------------------------------ the record
-    public static FrameworkElement Disc(double size, Track? t)
+    public static FrameworkElement Disc(double size, Track? t, bool rests = false)
     {
         var rings = new RadialGradientBrush { RadiusX = .022, RadiusY = .022, SpreadMethod = GradientSpreadMethod.Repeat, GradientStops = { new(Colors.Transparent, 0), new(Colors.Transparent, .4), new(Finish.Css("#ffffff20"), .5), new(Colors.Transparent, .8) } }; Ellipse E(double d, Brush b) => new() { Width = d, Height = d, Fill = b, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         // Two lights across the grooves turn with the label.
-        var shine = new Path_ { Fill = Ui.B("#ffffff1a"), Data = Geometry.Parse("M50 50 72 5A50 50 0 0 1 92 24ZM50 50 28 95A50 50 0 0 1 8 76Z"), Stretch = Stretch.None }; var light = new Canvas { Width = 100, Height = 100, Children = { shine }, Clip = new EllipseGeometry(new(50, 50), 48, 48) }; var turning = new Grid { RenderTransformOrigin = new(.5, .5), RenderTransform = Spin.Disc, Children = { new Viewbox { Width = size, Height = size, Child = light }, E(size * .39, t?.Art is { } a ? new ImageBrush(a) { Stretch = Stretch.UniformToFill } : Ui.B("#5b5350")), E(size * .04, Ui.B("#16161a")) } };
-        return Spin.On(new Grid { Width = size, Height = size, IsHitTestVisible = false, Children = { E(size, Line(140, ("#1b1819", 0), ("#4a4544", .2), ("#121114", .36), ("#070708", .6), ("#3f3937", .8), ("#121114", 1))), E(size * .97, rings), turning } });
+        var shine = new Path_ { Fill = Ui.B("#ffffff1a"), Data = Geometry.Parse("M50 50 72 5A50 50 0 0 1 92 24ZM50 50 28 95A50 50 0 0 1 8 76Z"), Stretch = Stretch.None }; var light = new Canvas { Width = 100, Height = 100, Children = { shine }, Clip = new EllipseGeometry(new(50, 50), 48, 48) }; var turning = new Grid { RenderTransformOrigin = new(.5, .5), RenderTransform = rests ? Transform.Identity : Spin.Disc, Children = { new Viewbox { Width = size, Height = size, Child = light }, E(size * .39, t?.Art is { } a ? new ImageBrush(a) { Stretch = Stretch.UniformToFill } : Ui.B("#5b5350")), E(size * .04, Ui.B("#16161a")) } };
+        var all = new Grid { Width = size, Height = size, IsHitTestVisible = false, Children = { E(size, Line(140, ("#1b1819", 0), ("#4a4544", .2), ("#121114", .36), ("#070708", .6), ("#3f3937", .8), ("#121114", 1))), E(size * .97, rings), turning } }; return rests ? all : Spin.On(all);
     }
     public static FrameworkElement Tape(Track t)
     {
@@ -174,16 +176,16 @@ static class Tiles
     public static (string say, Action go) Player(Action choose, bool narrow = false)
     {
         var app = Players.Select(Catalog.Named).FirstOrDefault(x => x != null); if (app == null) return (Lang.S(narrow ? "Choose app" : "Choose music app"), choose);
-        return (narrow && app.Name.Length > 9 ? Lang.S("Open player") : $"{Lang.S("Open")} {app.Name}", async () => { if (await Catalog.Launch(app.Target) is { } why) App.Notice($"{app.Name} did not open. {why}"); });
+        return (narrow && app.Name.Length > 9 ? Lang.S("Open player") : $"{Lang.S("Open")} {app.Name}", async () => { if (await Catalog.Launch(app.Target) is { } why) App.Fail($"{app.Name} did not open. {why}"); });
     }
     static readonly string[] Players = ["Spotify", "Apple Music", "YouTube Music", "TIDAL", "Deezer", "Media Player"];
     static long pressed;
     /// <summary>A press on the small timer starts and pauses it. Twice in a row adds five minutes.</summary>
     public static void Press() { long now = Environment.TickCount64; bool twice = now - pressed < Native.GetDoubleClickTime(); pressed = twice ? 0 : now; if (twice) Focus.More(5); else Toggle(); }
-    static readonly Live loud = new(() => Audio.Output, (t, v) => Audio.SetVolume(false, t, v), App.Notice); static long scrolled = -9999;
+    internal static readonly Live Loud = new(() => Audio.Output, (t, v) => Audio.SetVolume(false, t, v), App.Notice); static long scrolled = -9999;
     /// <summary>The wheel over the song: as much as Windows' own volume keys for each step.</summary>
-    public static void Louder(double steps) { var r = Audio.Output; if (!r.Ok) return; if (r.Muted && steps > 0) _ = Audio.SetMute(false, r.Target, false); scrolled = Environment.TickCount64; loud.Set(M.Clamp(loud.Shown + steps * .02)); }
+    public static void Louder(double steps) { var r = Audio.Output; if (!r.Ok) return; if (r.Muted && steps > 0) _ = Audio.SetMute(false, r.Target, false); scrolled = Environment.TickCount64; Loud.Set(M.Clamp(Loud.Shown + steps * .02)); }
     /// <summary>The volume, for a moment after the wheel changed it.</summary>
-    public static string? Loudness => Environment.TickCount64 - scrolled > 1200 ? null : Audio.Output.Muted ? Lang.S("Muted") : $"{Lang.S("Volume")} {loud.Shown * 100:0}%";
+    public static string? Loudness => Environment.TickCount64 - scrolled > 1200 ? null : Audio.Output.Muted ? Lang.S("Muted") : $"{Lang.S("Volume")} {Loud.Shown * 100:0}%";
     public static void Toggle() { if (!Focus.On) Focus.Start(kind: Focus.Kind); else Focus.Pause(!Focus.Paused); }
 }

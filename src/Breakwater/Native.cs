@@ -80,6 +80,7 @@ static class Native
     [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern nint GetModuleHandleW(string? n);
     [StructLayout(LayoutKind.Sequential)] public struct AnimationInfo { public int Size, MinAnimate; }
     [DllImport("user32")] public static extern bool SystemParametersInfoW(uint a, uint b, ref AnimationInfo c, uint f);
+    [DllImport("user32")] public static extern bool SystemParametersInfoW(uint a, uint b, ref uint c, uint f);
 
     [DllImport("dwmapi")] public static extern int DwmGetWindowAttribute(nint h, int a, out int v, int n);
     [DllImport("dwmapi")] public static extern int DwmGetWindowAttribute(nint h, int a, out Rect32 v, int n);

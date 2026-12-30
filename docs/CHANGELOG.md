@@ -1,5 +1,16 @@
 # Changes
 
+## 11.1.0-rc.16
+
+Five small things that spare a trip to Windows' settings.
+
+- Call check, a fourth page under Sound: where you hear a call, which microphone they hear, mute, a test sound and a live level. Test opens the microphone for half a minute at most, for its level only; nothing is recorded. It says so when calls use other devices than the rest.
+- Music pauses when the headphones in use disconnect, and the notch offers Resume. If they are back within ten seconds it goes on by itself. Can be turned off with the notch settings.
+- An app's volume in its dock preview is one slider with a figure, however many streams the app has open. Mixer opens all of them in the bar, not in Windows.
+- Sound and Search offer the way back to the previous output.
+- Bluetooth mice, keyboards and headphones that tell their battery are announced once at 15 % and once at 5 %.
+- Choosing a device in the notch now moves the sound there, where it used to open Windows' settings.
+
 ## 11.1.0-rc.15
 
 What the bar shows can now be changed right there, without going to Windows' settings.

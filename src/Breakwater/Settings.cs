@@ -101,6 +101,8 @@ record Settings
     public bool NotchLevels { get; init; } = true;
     public bool DeviceCards { get; init; } = true;
     public bool PauseOnMic { get; init; }
+    /// <summary>Headphones that leave while in use pause what plays.</summary>
+    public bool PauseOnLeave { get; init; } = true;
     public int FocusMinutes { get; init; } = 25;
     /// <summary>Both are places the user picked. Without them nothing is asked for.</summary>
     public Place? City { get; init; }

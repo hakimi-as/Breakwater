@@ -116,6 +116,17 @@ static class Media
         try { if (!await f(s)) App.Notice("The player did not accept that."); } catch (Exception e) when (e is COMException or InvalidOperationException) { App.Notice("The player is not responding."); }
     }
     /// <summary>byUser: a press, which ends any claim of ours to resume the music later.</summary>
+    static Session_[] halted = [];
+    /// <summary>Something waits for Resume.</summary>
+    public static bool Halted => halted.Length > 0;
+    /// <summary>Pauses everything that plays, and only that: a toggle could start what had just stopped by itself. True if something was.</summary>
+    public static async Task<bool> Halt()
+    {
+        if (manager == null) return false; var l = new List<Session_>(); foreach (var s in manager.GetSessions()) try { if (Playing(s) && await s.TryPauseAsync()) l.Add(s); } catch (COMException) { } halted = [.. l]; return l.Count > 0;
+    }
+    /// <summary>What Halt paused goes on, unless it already does or is gone.</summary>
+    public static async Task Resume() { var l = halted; halted = []; foreach (var s in l) try { if (!Playing(s)) await s.TryPlayAsync(); } catch (COMException) { } }
+    public static void Unhalt() => halted = [];
     public static Task Toggle(bool byUser = true) { if (byUser) Activity.Touched(); return Do(s => s.GetPlaybackInfo().Controls.IsPlayPauseToggleEnabled ? s.TryTogglePlayPauseAsync() : Playing(s) ? s.TryPauseAsync() : s.TryPlayAsync()); }
     public static Task Next() => Do(s => s.TrySkipNextAsync());
     public static Task Previous() => Do(s => s.TrySkipPreviousAsync());

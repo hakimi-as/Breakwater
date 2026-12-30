@@ -82,15 +82,17 @@ sealed class Fan : Panel
         }
         var grid = Ui.Grid(cols, 0, [.. cells]); KeyboardNavigation.SetDirectionalNavigation(grid, KeyboardNavigationMode.Contained); return new ScrollViewer { MaxHeight = 240, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = grid, Focusable = false };
     }
+    /// <summary>One volume for the app, however many streams it has open.</summary>
     void Mixer(StackPanel body, Tile t)
     {
-        foreach (var s in Audio.SessionsOf(t.Pin.Exe ?? t.Windows.FirstOrDefault()?.Exe).Take(3))
+        var exe = t.Pin.Exe ?? t.Windows.FirstOrDefault()?.Exe; Session[] Now() => Audio.SessionsOf(exe); if (Now().Length == 0) return; double? want = null; bool? drawn = null; var pct = Ui.Data("", 12, 600); pct.Width = 42; pct.TextAlignment = TextAlignment.Right; pct.VerticalAlignment = VerticalAlignment.Center; var sign = new Border { Width = 32 };
+        var bar = Ui.Slider(t.Pin.Name + " volume", Now().Max(s => s.Volume), v => { want = v; pct.Text = $"{v * 100:0}%"; foreach (var s in Now()) _ = Audio.SetSession(s.Key, v, null); }); bar.Margin = new(8, 0, 4, 0); DockPanel.SetDock(sign, System.Windows.Controls.Dock.Left); DockPanel.SetDock(pct, System.Windows.Controls.Dock.Right);
+        void Update()
         {
-            var icon = Ui.Icon(s.Muted ? "mute" : "sound", 15); var live = new Live(() => Audio.Sessions.FirstOrDefault(a => a.Key == s.Key) is { } a ? new(true, a.Key, a.Name, a.Volume, a.Muted, 0) : Reading.Off("gone"), (key, v) => Audio.SetSession(key, v, null), App.Notice);
-            var mute = Ui.Button(icon, s.Muted ? "Unmute" : "Mute", () => { _ = Audio.SetSession(s.Key, null, !s.Muted); }, null, 14, new(6)); var bar = Ui.Slider(t.Pin.Name + " volume", s.Volume, live.Set); bar.Margin = new(8, 0, 8, 0);
-            body.Children.Add(new DockPanel { Margin = new(2, 9, 2, 0), Children = { mute, bar } }); void Update() { if (!live.Pending && Audio.Sessions.FirstOrDefault(a => a.Key == s.Key) is { } a) { bar.Show(a.Volume); if (a.Muted != s.Muted && Active == this) App.Ui.BeginInvoke(() => { if (Active == this) Rebuild(); }); } }
-            Audio.Changed += Update; bar.Unloaded += (_, _) => Audio.Changed -= Update;
+            var all = Now(); if (all.Length == 0) return; bool off = all.All(s => s.Muted); if (drawn != off) { drawn = off; sign.Child = Ui.Button(Ui.Icon(off ? "mute" : "sound", 15), off ? "Unmute" : "Mute", () => { bool to = !Now().All(s => s.Muted); foreach (var s in Now()) _ = Audio.SetSession(s.Key, null, to); }, null, 14, new(6)); }
+            double v = all.Max(s => s.Volume); if (want is { } w && Math.Abs(w - v) < .02) want = null; if (Mouse.LeftButton == MouseButtonState.Pressed && bar.IsMouseOver) return; pct.Text = off ? Lang.S("Muted") : $"{v * 100:0}%"; bar.Show(v);
         }
+        Update(); body.Children.Add(new DockPanel { Margin = new(2, 9, 2, 0), Children = { sign, pct, bar } }); Audio.Changed += Update; bar.Unloaded += (_, _) => Audio.Changed -= Update;
     }
     void Actions(StackPanel body, Tile t, Screen32[] many)
     {
@@ -100,7 +102,7 @@ sealed class Fan : Panel
         keys.Add(Ui.Pill(t.Pinned ? "Unpin" : "Pin", () => { var pins = Store.Now.Pins ?? Catalog.Defaults(); Store.Set(s => s with { Pins = t.Pinned ? [.. pins.Where(p => p.Target != t.Pin.Target)] : [.. pins, t.Pin] }); CloseActive(); }));
         if (many.Length > 1 && t.Windows.Length > 0) keys.Add(Ui.Pill("Next display", () => { var w = shots[chosen].Win; int i = Array.FindIndex(many, m => m.Handle == w.Monitor); Desktop.MoveTo(w, many[(i + 1) % many.Length]); }));
         if (t.Windows.Length > 0) keys.Add(Ui.Pill(t.Windows.Length == 1 ? "Close" : "Close all", () => { foreach (var w in t.Windows) Desktop.Close(w); CloseActive(false); }));
-        keys.Add(Ui.Pill("Mixer ↗", () => { CloseActive(false); Catalog.OpenSettings("apps-volume"); }));
+        keys.Add(Ui.Pill("Mixer", () => Drawer.For(Screen).Show("sound", 2)));
         var g = Ui.Grid(Math.Min(4, keys.Count), 7, [.. keys]); g.Margin = new(-3.5, 6.5, -3.5, -3.5); body.Children.Add(g);
         async Task Start() { if (await Catalog.Launch(t.Pin.Target) is { } why) App.Notice($"{t.Pin.Name} did not open. {why}"); }
     }

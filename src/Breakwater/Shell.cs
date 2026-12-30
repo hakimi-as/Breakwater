@@ -299,7 +299,7 @@ sealed class Shell : IDisposable
     void OnHeard(News n)
     {
         if (n.Device is not { } d) return; if (n.What == What.Gone) { Activity.Gone(d.Key); foreach (var r in rails) r.Badge(false); return; } if (n.Introduces) { foreach (var x in docks) x.Glint(); if (!d.Demo) Bridge.Event("output.changed"); }
-        string? off = !Store.Now.DeviceCards && !d.Demo ? "cards are off" : Scenes.Quiet ? Scenes.Current + " is on" : !n.Introduces && n.What is not (What.Current or What.Output or What.Fallback) ? "nothing new to show" : null; Activity.Arrived(n, off == null); bool seen = false;
+        string? off = n.What == What.Fallback && Media.Halted ? "the pause is shown instead" : !Store.Now.DeviceCards && !d.Demo ? "cards are off" : Scenes.Quiet ? Scenes.Current + " is on" : !n.Introduces && n.What is not (What.Current or What.Output or What.Fallback) ? "nothing new to show" : null; Activity.Arrived(n, off == null); bool seen = false;
         foreach (var x in notches) { var why = off ?? x.Arrive("device"); seen |= why == null; Devices.Trace($"{Devices.Tag(d.Key)} on screen {notches.IndexOf(x) + 1}: {why ?? "shown"}"); } if (n.Introduces && !seen) foreach (var r in rails) r.Badge(true);
     }
 }

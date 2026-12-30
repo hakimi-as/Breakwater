@@ -88,6 +88,15 @@ sealed class Pausing
     public bool Ends(string? app, string title, bool playing, string output) { var m = mine; mine = null; return m is { } x && !playing && x == (app, title, output); }
 }
 
+/// <summary>Headphones that leave while they are in use, so that the music does not go on from the speakers.</summary>
+static class Parting
+{
+    /// <summary>The headphones that sound went to before and that are not there any more. Choosing another output, or a change of profile for a call, is not leaving.</summary>
+    public static AudioDevice? Lost(Endpoint[] before, Endpoint[] after) => Recognise.Group(before).FirstOrDefault(d => d.Default && d.Head) is { Output: true } d && !Recognise.Group(after).Any(x => x.Key == d.Key && x.Output) ? d : null;
+    /// <summary>A device's own battery: once at 15 % and once at 5 %. It has to be charged past 20 % before it counts anew.</summary>
+    public static (bool Say, int Warned) Weak(int percent, int warned) { int at = percent <= 5 ? 5 : percent <= 15 ? 15 : percent > 20 ? 100 : warned; return at < warned ? (true, at) : (false, at == 100 ? 100 : warned); }
+}
+
 static class NotchShape
 {
     /// <summary>The outline, clockwise, as one closed figure. attached 1 hangs from the edge on concave shoulders; 0 floats with four round corners.</summary>
@@ -127,11 +136,34 @@ static class Activity
         Audio.Changed += () =>
         {
             var o = Audio.Output; var m = Audio.Mic; if (o.Ok && sound.Ok && o.Target == sound.Target && (Math.Abs(o.Value - sound.Value) > .004 || o.Muted != sound.Muted)) Show(o.Muted ? "mute" : "sound", o.Muted ? "Muted" : "Volume", o.Muted ? 0 : o.Value);
-            if (m.Ok && voice.Ok && m.Target == voice.Target && m.Muted != voice.Muted) Show("mic", m.Muted ? "Microphone muted" : "Microphone on", null); (sound, voice) = (o, m); Talk();
+            if (m.Ok && voice.Ok && m.Target == voice.Target && m.Muted != voice.Muted) Show("mic", m.Muted ? "Microphone muted" : "Microphone on", null); (sound, voice) = (o, m); Talk(); if (!ReferenceEquals(ends, Audio.Endpoints)) { var was = ends; ends = Audio.Endpoints; if (Parting.Lost(was, ends) is { } gone) _ = Part(gone); else if (away != null && Recognise.Group(ends).Any(d => d.Default && d.Key == away)) Back(); }
         };
         Brightness.Changed += () => { var b = Brightness.Now; if (b.Ok && light.Ok && b.Target == light.Target && Math.Abs(b.Value - light.Value) > .004) Show("sun", "Brightness", b.Value); light = b; };
         Media.Changed += Music; Focus.Changed += Music; Store.Changed += Music; Focus.Finished += () => { Say("timer", Focus.Kind == 0 ? "Focus finished" : "Break finished", Focus.Kind == 0 ? "Time for a break" : "Ready when you are", "timer"); if (Store.Now.NotchHome && !Game.On && !Scenes.Private) App.Shell?.NotchHere().Arrive("alert"); };
-        Battery.Changed += what => { if (what != "") Say("", what, Battery.Percent is { } p ? $"{p}%" : "", "bolt"); }; Battery.Start(); Things.Plugged += (icon, name, on) => Say("", name, on ? "Connected" : "Disconnected", icon); Things.Start(); Music();
+        Battery.Changed += what => { if (what != "") Say("", what, Battery.Percent is { } p ? $"{p}%" : "", "bolt"); }; Battery.Start(); Things.Plugged += (icon, name, on) => Say("", name, on ? "Connected" : "Disconnected", icon); Things.Start(); Music(); _ = Cells();
+    }
+    static Endpoint[] ends = []; static string? away; static double left;
+    /// <summary>The headphones in use are gone: pause first, then say so, unless they are back at once.</summary>
+    public static async Task Part(AudioDevice d)
+    {
+        if (!Store.Saved.PauseOnLeave || !await Media.Halt()) return; (away, left) = (d.Key, Clock); double mine = left; await Task.Delay(1000); if (away != d.Key || left != mine || !Media.Halted) return;
+        Say("music", "Music paused", $"{d.Name}: {Lang.S("Disconnected")}", "pause", Rank.Mic); if (Store.Now.NotchHome && !Game.On && !Scenes.Private) App.Shell?.NotchHere().Arrive("alert");
+    }
+    /// <summary>Back within ten seconds, the music goes on by itself. Later it is for the user to say.</summary>
+    static void Back() { bool soon = Clock - left < 10; away = null; if (soon) { Done(); _ = Media.Resume(); } }
+    /// <summary>The pause has been dealt with, so its line goes.</summary>
+    public static void Done() { away = null; if (Past.RemoveAll(p => p.Icon == "pause") > 0) { Acts.Drop("message"); Changed?.Invoke(); } }
+    static readonly Dictionary<string, int> weak = [];
+    /// <summary>Every ten minutes the Bluetooth things in use are asked for their battery. Those that do not tell are left alone.</summary>
+    static async Task Cells()
+    {
+        await Task.Delay(60_000);
+        while (true)
+        {
+            foreach (var d in await Blue.Here())
+                if (d.Kind is not ("Phone" or "Computer") && await Devices.Charge(d.Key) is > 0 and int p) { var (say, now) = Parting.Weak(p, weak.GetValueOrDefault(d.Key, 100)); weak[d.Key] = now; if (say) Say("", $"{d.Name}: {p}%", "Battery is low", d.Icon); }
+            await Task.Delay(600_000);
+        }
     }
     static void Music()
     {
@@ -140,7 +172,7 @@ static class Activity
     }
     static void Show(string icon, string text, double? value) { if (!Store.Now.NotchLevels || Clock < ours || Panel.Active is ControlPanel) return; Level = new(icon, text, "", value); Acts.Put(new("level", Rank.Level, "device", Clock + 1.6)); Changed?.Invoke(); }
     /// <summary>A line with something to say, for four seconds. It is kept in the list of notices for this session.</summary>
-    public static void Say(string page, string text, string detail, string icon = "bell") { Message = new(icon, text, detail, null, DateTime.Now, page == "" ? "message" : page); Past.RemoveAll(p => p.Text == text && p.Page == Message.Page); Past.Insert(0, Message); if (Past.Count > 12) Past.RemoveAt(12); if (Game.On) { Game.Queue(); Changed?.Invoke(); return; } if (Store.Now.NotchLevels || page != "") Acts.Put(new("message", (Rank)42, Message.Page, Clock + 4, true)); Changed?.Invoke(); }
+    public static void Say(string page, string text, string detail, string icon = "bell", Rank rank = (Rank)42) { Message = new(icon, text, detail, null, DateTime.Now, page == "" ? "message" : page); Past.RemoveAll(p => p.Text == text && p.Page == Message.Page); Past.Insert(0, Message); if (Past.Count > 12) Past.RemoveAt(12); if (Game.On) { Game.Queue(); Changed?.Invoke(); return; } if (Store.Now.NotchLevels || page != "") Acts.Put(new("message", rank, Message.Page, Clock + 4, true)); Changed?.Invoke(); }
     public static void Arrived(News n, bool shown) { if (n.Device == null) return; card = n.Device; Why = n.What; if (shown) Acts.Put(new("device", Rank.Device, "device", Clock + 4.8, true)); Changed?.Invoke(); }
     public static void Gone(string key) { if (card?.Key != key) return; card = null; Acts.Drop("device"); Changed?.Invoke(); }
     /// <summary>An app has the microphone open. Whether that is a call, only the app knows, so it is not called one.</summary>
@@ -150,7 +182,7 @@ static class Activity
         if (now != "" && !was) { Acts.Put(new("mic", Rank.Mic, "call")); if (pausing.Begins(Store.Saved.PauseOnMic, t?.AppId, t?.Title ?? "", t?.Playing == true, Audio.Output.Target)) await Media.Toggle(false); }
         else if (now == "") { Acts.Drop("mic"); if (pausing.Ends(t?.AppId, t?.Title ?? "", t?.Playing == true, Audio.Output.Target)) await Media.Toggle(false); } Changed?.Invoke();
     }
-    public static void Touched() => pausing.Touched();
+    public static void Touched() { pausing.Touched(); Media.Unhalt(); Done(); }
 }
 
 static class Battery

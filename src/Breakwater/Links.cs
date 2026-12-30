@@ -151,6 +151,13 @@ static class Blue
         }
         catch (Exception e) when (e is COMException or UnauthorizedAccessException or ArgumentException) { Log.Error("bluetooth", e); }
     }
+    /// <summary>One look at what is connected now, without following it.</summary>
+    public static async Task<BlueDevice[]> Here()
+    {
+        var l = new List<BlueDevice>(); foreach (var s in new[] { BluetoothDevice.GetDeviceSelectorFromConnectionStatus(BluetoothConnectionStatus.Connected), BluetoothLEDevice.GetDeviceSelectorFromConnectionStatus(BluetoothConnectionStatus.Connected) })
+            try { foreach (var d in await DeviceInformation.FindAllAsync(s, [On, Box, Major, Minor, Look_], DeviceInformationKind.AssociationEndpoint)) l.Add(Of(d)); } catch (Exception e) when (e is COMException or UnauthorizedAccessException or ArgumentException) { }
+        return [.. Gather(l).Where(d => d.Connected && Guid.TryParse(d.Key, out _))];
+    }
     static void Tell() { All = Gather(known.Values.Select(Of)); var have = All.Select(d => d.Key).ToHashSet(); Near = [.. Gather(near.Values.Select(Of)).Where(d => !have.Contains(d.Key))]; Changed?.Invoke(); }
     static BlueDevice Of(DeviceInformation d)
     {

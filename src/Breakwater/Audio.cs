@@ -65,6 +65,9 @@ interface IConnector { void a(); void b(); void c(); void d(); void e(); void f(
 [ComImport, Guid("28F54685-06FD-11D2-B27A-00A0C9223196"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface IKsControl { [PreserveSig] int KsProperty(ref KsKey p, int size, nint data, int length, out int got); }
 
+[ComImport, Guid("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioClient { [PreserveSig] int Initialize(int mode, int flags, long buffer, long period, nint format, nint session); void a(); void b(); void c(); void d(); [PreserveSig] int GetMixFormat(out nint format); void e(); [PreserveSig] int Start(); [PreserveSig] int Stop(); }
+
 /// <summary>What Windows last confirmed about one control.</summary>
 record Reading(bool Ok, string Target, string Name, double Value, bool Muted, long Revision, string? Reason = null)
 { public static Reading Off(string why) => new(false, "", "", 0, false, 0, why); }
@@ -84,6 +87,8 @@ static class Audio
     public static Reading Mic { get; private set; } = Reading.Off("Reading Windows audio…");
     public static Endpoint[] Endpoints { get; private set; } = [];
     public static Session[] Sessions { get; private set; } = [];
+    /// <summary>The output before this one, while it is still there to go back to.</summary>
+    public static Endpoint? Previous => Endpoints.FirstOrDefault(e => e.Id == before && e.Active && !e.Default); static string? before;
     /// <summary>Programs that have the default microphone open now.</summary>
     public static string[] Talkers { get; private set; } = [];
     public static event Action? Changed;
@@ -165,12 +170,12 @@ static class Audio
             all!.EnumAudioEndpoints(flow, 1 | 8, out var c); c.GetCount(out var n);          // active and unplugged
             for (uint i = 0; i < n; i++) { c.Item(i, out var d); var e = Describe(d, def, calls, system); names[e.Id] = e.Name; list.Add(e); }
         }
-        var found = list.ToArray(); Publish(() => { Listed = true; if (!found.SequenceEqual(Endpoints)) Endpoints = found; });      // the same list keeps its reference, so nobody looks twice
+        var found = list.ToArray(); Publish(() => { Listed = true; if (Endpoints.FirstOrDefault(e => e.Render && e.Default) is { } old && found.FirstOrDefault(e => e.Render && e.Default) is { } now && now.Id != old.Id) before = old.Id; if (!found.SequenceEqual(Endpoints)) Endpoints = found; });      // the same list keeps its reference, so nobody looks twice
     }
     static void ReadSessions()
     {
         DropSessions(); var talk = new List<string>();
-        if (ears != null) { ears.GetSessionEnumerator(out var q); q.GetCount(out var m); for (int i = 0; i < m; i++) try { q.GetSession(i, out var c); c.GetSessionInstanceIdentifier(out var key); if (!live.TryAdd(key, (c, (ISimpleAudioVolume)c))) continue; c.RegisterAudioSessionNotification(events); if (c.GetState(out var st) >= 0 && st == 1 && c.IsSystemSoundsSession() != 0 && c.GetProcessId(out var pid) >= 0 && Native.Process(pid).path is { } exe) talk.Add(exe); } catch (Exception x) when (x is COMException or InvalidCastException) { } }
+        if (ears != null) { ears.GetSessionEnumerator(out var q); q.GetCount(out var m); for (int i = 0; i < m; i++) try { q.GetSession(i, out var c); c.GetSessionInstanceIdentifier(out var key); if (!live.TryAdd(key, (c, (ISimpleAudioVolume)c))) continue; c.RegisterAudioSessionNotification(events); if (c.GetState(out var st) >= 0 && st == 1 && c.IsSystemSoundsSession() != 0 && c.GetProcessId(out var pid) >= 0 && pid != Environment.ProcessId && Native.Process(pid).path is { } exe) talk.Add(exe); } catch (Exception x) when (x is COMException or InvalidCastException) { } }
         var using_ = talk.Distinct().ToArray(); if (manager == null) { Publish(() => { Sessions = []; Talkers = using_; }); return; }
         var list = new List<Session>();
         manager.GetSessionEnumerator(out var e); e.GetCount(out var n);
@@ -218,8 +223,23 @@ static class Audio
             catch (Exception x) when (x is COMException or InvalidCastException) { }
         return took;
     });
-    /// <summary>How loud the microphone hears now. It only moves while some app listens: Breakwater never opens the microphone for this.</summary>
-    public static Task<double> Hearing() => work.Run(() => { if (all == null || all.GetDefaultAudioEndpoint(1, 1, out var d) < 0 || d.Activate(typeof(IAudioMeterInformation).GUID, 23, 0, out var o) < 0) return 0; var m = (IAudioMeterInformation)o; try { return m.GetPeakValue(out var v) < 0 ? 0 : (double)v; } finally { Marshal.ReleaseComObject(m); } });
+    /// <summary>How loud the microphone hears now. It only moves while some app listens, or while the user has asked for a test.</summary>
+    public static Task<double> Hearing(bool calls = false) => work.Run(() => { if (all == null || all.GetDefaultAudioEndpoint(1, calls ? 2 : 1, out var d) < 0 || d.Activate(typeof(IAudioMeterInformation).GUID, 23, 0, out var o) < 0) return 0; var m = (IAudioMeterInformation)o; try { return m.GetPeakValue(out var v) < 0 ? 0 : (double)v; } finally { Marshal.ReleaseComObject(m); } });
+    static IAudioClient? test;
+    /// <summary>Opens the microphone so that its level moves, and only because the user pressed Test. What it hears is never read, kept or sent. 0 once it listens, otherwise what Windows said.</summary>
+    public static Task<int> Listen(bool on, bool calls = false) => work.Run(() =>
+    {
+        if (test != null) { try { test.Stop(); } catch (COMException) { } Marshal.FinalReleaseComObject(test); test = null; } if (!on) return 0; if (all == null) return -1;
+        int r = all.GetDefaultAudioEndpoint(1, calls ? 2 : 1, out var d); if (r < 0 || (r = d.Activate(typeof(IAudioClient).GUID, 23, 0, out var o)) < 0) return r; var c = (IAudioClient)o; nint f = 0;
+        try { if ((r = c.GetMixFormat(out f)) < 0 || (r = c.Initialize(0, 0, 2_000_000, 0, f, 0)) < 0 || (r = c.Start()) < 0) return r; test = c; return 0; } finally { Marshal.FreeCoTaskMem(f); if (test == null) Marshal.FinalReleaseComObject(c); }
+    });
+    /// <summary>Two soft notes, made here, on the output Windows uses for sound.</summary>
+    public static void Chime()
+    {
+        const int rate = 44100, n = rate * 9 / 10; var m = new MemoryStream(); var w = new BinaryWriter(m); w.Write("RIFF"u8); w.Write(36 + n * 2); w.Write("WAVEfmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16); w.Write("data"u8); w.Write(n * 2);
+        for (int i = 0; i < n; i++) { double t = i / (double)rate, v = 0; foreach (var (at, hz) in new[] { (0.0, 523.25), (.22, 783.99) }) if (t >= at) v += Math.Sin((t - at) * hz * Math.Tau) * Math.Min(1, (t - at) * 200) * Math.Exp(-(t - at) * 6); w.Write((short)(v * 6500 * Math.Min(1, (n - i) / 900.0))); }
+        m.Position = 0; new System.Media.SoundPlayer(m).Play();
+    }
     public static Task<bool> SetSession(string key, double? v, bool? mute) => work.Run(() =>
         live.TryGetValue(key, out var s) && (v is not { } n || s.v.SetMasterVolume((float)Math.Clamp(n, 0, 1), Us) >= 0) && (mute is not { } m || s.v.SetMute(m, Us) >= 0));
     /// <summary>The sessions of one app; more than one means the choice is the user's.</summary>

@@ -158,7 +158,7 @@ static partial class Pages
 
     // ------------------------------------------------------------ sound
     /// <summary>Windows gives apps no supported way to change the output, so its own page opens for that. What it answers shows up here by itself.</summary>
-    public static string Route(AudioDevice d) { if (d.Default) return $"{DevicesPanel.Called(d)}: {Lang.S("sound goes there already.")}"; Catalog.OpenSettings("sound"); return $"{Lang.S("Choose it in Windows Sound:")} {DevicesPanel.Called(d)}"; }
+    public static string Route(AudioDevice d) { if (d.Default) return $"{DevicesPanel.Called(d)}: {Lang.S("sound goes there already.")}"; if (d.Endpoints.FirstOrDefault(e => e.Render && e.Active) is { } to) { _ = Audio.Use(to); return $"{Lang.S("Sound goes to")} {DevicesPanel.Called(d)}"; } Catalog.OpenSettings("sound"); return $"{Lang.S("Choose it in Windows Sound:")} {DevicesPanel.Called(d)}"; }
     static PageView Turntable(Notch n)
     {
         var stage = new Stage(255) { BorderThickness = new(0), Background = Brushes.Transparent };

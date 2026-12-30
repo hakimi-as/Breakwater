@@ -14,14 +14,14 @@ sealed class SearchPanel : Panel
 {
     public static SearchPanel For(Screen32 s) => Get(s, x => new SearchPanel(x));
     public record Hit(string Name, string Group, Action Go, string? Target, string? Icon, string Words = "");
-    readonly TextBox box = new() { FontSize = 23, MaxLength = 120 }; readonly StackPanel root = new(), list = new() { Margin = new(10, 4, 10, 10) }; readonly TextBlock ghost = Ui.Text("Search", 23, 400, .57); string filter = "All"; Hit[] hits = []; int pick; readonly Button back;
-    SearchPanel(Screen32 s) : base("Search", s, 608, 27, new(0))
+    readonly TextBox box = new() { FontSize = 22, MaxLength = 120 }; readonly StackPanel root = new(), list = new() { Margin = new(10, 4, 10, 10) }; readonly TextBlock ghost = Ui.Text("Search", 22, 400, .57); string filter = "All"; Hit[] hits = []; int pick; readonly Button back;
+    SearchPanel(Screen32 s) : base("Search", s, 640, 20, new(0))
     {
         Origin = new(.5f, .15f); AutomationProperties.SetName(box, "Search apps, settings and actions"); ghost.IsHitTestVisible = false; ghost.Margin = new(3, 0, 0, 0); var icon = Ui.Icon("spot", 25); icon.Margin = new(0, 0, 14, 0);
         back = Ui.Button(Ui.Icon("back", 18), "Back to Start", () => Back(), "#ffffff12", 12, new(8)); back.Margin = new(0, 0, 13, 0); back.VerticalAlignment = VerticalAlignment.Center; root.Children.Add(new DockPanel { Height = 64, Margin = new(21, 0, 21, 0), Children = { back, icon, new Grid { Children = { box, ghost } } } }); root.Children.Add(list);
         box.TextChanged += (_, _) => { ghost.Visibility = box.Text == "" ? Visibility.Visible : Visibility.Hidden; Find(); }; box.PreviewKeyDown += (_, e) => { if (e.Key is Key.Down or Key.Up && hits.Length > 0) { pick = (pick + (e.Key == Key.Down ? 1 : hits.Length - 1)) % hits.Length; Draw(); e.Handled = true; } else if (e.Key == Key.Enter) { if (!e.IsRepeat) Accept(pick); e.Handled = true; } };
     }
-    protected override double Left(double w) => (w - Width) / 2;
+    protected override double Left(double w) => (w - Width) / 2; protected override bool Instant => true;
     protected override double Top(double h) => h * .22;
     protected override UIElement Build() { back.Visibility = Behind != null ? Visibility.Visible : Visibility.Collapsed; return root; }
     protected override void FocusFirst() { box.Text = ""; filter = "All"; Find(); box.Focus(); Keyboard.Focus(box); }
@@ -56,14 +56,16 @@ sealed class SearchPanel : Panel
         string q = box.Text.Trim().ToLowerInvariant(); pick = 0; var order = filter == "All" ? Commands.Read(box.Text) : null;
         hits = q == "" ? [] : [.. Things().Where(h => filter == "All" || h.Group == filter).Select(h => (h, s: Score(h.Name, h.Words, q))).Where(x => x.s < 99).OrderBy(x => x.s).ThenBy(x => x.h.Group == "Apps" ? 0 : 1).ThenBy(x => x.h.Name.Length).Select(x => x.h).DistinctBy(h => (h.Name, h.Group)).Take(6)]; if (order != null) { var s = Screen; hits = [new(order.Error ?? box.Text.Trim(), "Command", () => { if (order.Error != null) App.Notice(order.Error); else Pages.Do(order, s); }, null, "cmd"), .. hits.Take(5)]; } Draw();
     }
+    static object Free(Button b) { var c = b.Content; b.Content = null; return c; }
+    static Grid Marked(FrameworkElement e) => new() { Children = { e, new Border { Height = 2.4, CornerRadius = new(1.2), Background = Ui.B("#ffcb78"), VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, 0, -5) } } };
     void Draw()
     {
         list.Children.Clear(); list.Visibility = box.Text.Trim() == "" ? Visibility.Collapsed : Visibility.Visible;
         if (list.Visibility == Visibility.Visible)
         {
             list.Children.Add(new Border { Height = 1, Background = Ui.B("#ffffff1c"), Margin = new(-10, -4, -10, 4) });
-            var chips = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 5, 0, 8) }; foreach (var g in new[] { "All", "Apps", "Start", "Desktop", "Settings", "Devices" }) { var b = Ui.Button(Ui.Text(g, 12, 400, g == filter ? 1 : .8), g + (g == filter ? ", selected" : ""), () => { filter = g; Find(); box.Focus(); }, g == filter ? "#ffffff26" : null, 15, new(11, 4, 11, 4)); b.Margin = new(0, 0, 4, 0); chips.Children.Add(b); } list.Children.Add(chips);
-            for (int i = 0; i < hits.Length; i++) { int j = i; var h = hits[i]; FrameworkElement face = h.Target != null ? Ui.AppIcon(h.Target, 27) : new Border { Width = 27, Child = Ui.Icon(h.Icon!, 22) }; var b = Ui.Button(Ui.Sides(Ui.Row(13, face, Ui.Text(h.Name, 14)), Ui.Text(h.Group, 11, 400, .7)), $"{h.Name}, {h.Group}", () => Accept(j), i == pick ? "#ffffff1c" : null, 11, new(10, 0, 10, 0)); b.Height = 44; b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.Focusable = false; b.PreviewMouseMove += (_, _) => { if (pick != j) { pick = j; Draw(); } }; list.Children.Add(b); }
+            var chips = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 5, 0, 8) }; foreach (var g in new[] { "All", "Apps", "Start", "Desktop", "Settings", "Devices" }) { var b = Ui.Button(Ui.Text(g, 12, 400, g == filter ? 1 : .8), g + (g == filter ? ", selected" : ""), () => { filter = g; Find(); box.Focus(); }, null, 8, new(11, 4, 11, 6)); b.Margin = new(0, 0, 4, 0); if (g == filter) { var w = (FrameworkElement)Free(b); b.Content = Marked(w); } chips.Children.Add(b); } list.Children.Add(chips);
+            for (int i = 0; i < hits.Length; i++) { int j = i; var h = hits[i]; FrameworkElement face = h.Target != null ? Ui.AppIcon(h.Target, 28) : new Border { Width = 28, Child = Ui.Icon(h.Icon!, 22) }; var b = Ui.Button(Ui.Sides(Ui.Row(13, face, Ui.Text(h.Name, 15)), Ui.Text(h.Group, 12, 400, .7)), $"{h.Name}, {h.Group}", () => Accept(j), i == pick ? "#ffffff12" : null, 10, new(0, 0, 12, 0)); b.Content = new DockPanel { Children = { new Border { Width = 3, Height = 24, CornerRadius = new(1.5), Margin = new(0, 0, 11, 0), Background = i == pick ? Ui.B("#ffcb78") : null }, (UIElement)Free(b) } }; b.Height = 52; b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.Focusable = false; b.PreviewMouseMove += (_, _) => { if (pick != j) { pick = j; Draw(); } }; list.Children.Add(b); }
             if (hits.Length == 0) { var none = Ui.Text("No results", 13, 400, .75); none.Margin = new(10, 8, 0, 12); list.Children.Add(none); } else AutomationProperties.SetHelpText(box, $"{hits.Length} results. {hits[pick].Name} selected.");
         }
         if (Active == this) Rebuild();
@@ -91,90 +93,15 @@ sealed class FinishPanel : Panel
 }
 
 /// <summary>Separate glass tiles over the desktop. The player grows over the others instead of opening something new.</summary>
-sealed class ControlPanel : Panel
-{
-    public static ControlPanel For(Screen32 s) => Get(s, x => new ControlPanel(x));
-    protected override void Glint(double x, double y, double radius, double peak) { double within = peak / Shine.peak * .055; Body.Glint(x, y, radius, peak, within, 56 * K); front.Glint(x, y, radius, peak, within, 56 * K); }
-    protected override (double radius, double peak, double w, double z, double into, double away) Shine => (72, .42, 36, .91, .09, .19);
-    const double Row = 73, Wide = 138.5, Cell = 64.75; readonly Canvas canvas = new() { Width = 286, Height = 6 * Row + 31, Background = Brushes.Transparent }; readonly GlassBody front; Spring big = new(0); readonly List<(FrameworkElement e, double r)> tiles = []; readonly Canvas player = new() { ClipToBounds = true }; bool wantBig, warned;
-    readonly Border cover; readonly TextBlock title = Ui.Text("", 12, 600), artist = Ui.Text("", 11, 400, .75), time = Ui.Text("", 10.5, 400, .8), length = Ui.Text("", 10.5, 400, .8); readonly Button prev, play, next, grow, start; readonly Slider seek, bright, sound; bool seeking; readonly RotateTransform turn = new();
-    readonly Button bt, wifi, mic, output, screen, dock, town, volt, focus, mute; readonly TextBlock brightNote = Ui.Text("", 11, 400, .75), soundNote = Ui.Text("", 11, 400, .75); readonly Live light, volume;
-    readonly System.Windows.Threading.DispatcherTimer tick = new(System.Windows.Threading.DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(250) };
-    ControlPanel(Screen32 s) : base("Control Center", s, 286, 29, new(0))
-    {
-        Origin = new(.78f, 0); front = new(false, s.Scale, (float)(29 * s.Scale)); front.Visual.RelativeSizeAdjustment = Vector2.One; Glass.Root.Children.InsertAtTop(front.Visual);
-        canvas.MouseDown += (_, e) => { if (e.OriginalSource == canvas) CloseActive(); };
-        light = new(() => Brightness.Now, Brightness.Set, App.Notice); volume = new(() => Audio.Output, (t, v) => Audio.SetVolume(false, t, v), App.Notice);
-        bt = WideTile("bt", "Bluetooth", async () => await Radio_(RadioKind.Bluetooth, Radios.Bluetooth)); wifi = WideTile("wifi", "Wi-Fi", async () => await Radio_(RadioKind.WiFi, Radios.Wifi)); focus = WideTile("moon", "Focus", () => { if (Focus.On) Focus.Stop(); else Focus.Start(); });
-        Button Small(string icon, string name, Action go) { var b = Ui.Button(Ui.Icon(icon, 21), name, go, null, 32, new(0)); b.ToolTip = name; return b; }
-        mic = Small("mic", "Microphone", () => { var m = Audio.Mic; if (!m.Ok) { Catalog.OpenSettings("privacy-microphone"); return; } _ = Check(Audio.SetMute(true, m.Target, !m.Muted)); }); output = Small("pods", "Audio devices", () => DevicesPanel.For(Screen).Launch()); screen = Small("screen", "Display settings", () => { CloseActive(false); Catalog.OpenSettings("display"); }); dock = Small("dock", "Hide the dock until needed", () => Store.Set(v => v.Hiding(!v.Hides))); town = Small("town", "Pebblewick", () => Companion.Toggle("Pebblewick")); volt = Small("bolt", "Volt", () => Companion.Toggle("Volt"));
-        Add(bt, 0, 0, Wide, 64); Add(wifi, 0, Row, Wide, 64); Add(mic, 0, 2 * Row, Cell, 64); Add(output, 73.75, 2 * Row, Cell, 64); Add(screen, 147.5, 2 * Row, Cell, 64); Add(dock, 221.25, 2 * Row, Cell, 64); Add(town, 0, 3 * Row, Cell, 64); Add(volt, 73.75, 3 * Row, Cell, 64); Add(focus, 147.5, 3 * Row, Wide, 64);
-        bright = Ui.Slider("Display brightness", 0, light.Set); sound = Ui.Slider("Sound volume", 0, volume.Set); mute = Ui.Button(Ui.Icon("sound", 15), "Mute", () => { var o = Audio.Output; if (o.Ok) _ = Check(Audio.SetMute(false, o.Target, !o.Muted)); }, null, 12, new(3));
-        bright.ValueChanged += (_, _) => { if (Brightness.Now.Ok) brightNote.Text = $"{bright.Value * 100:0}%"; }; sound.ValueChanged += (_, _) => { if (Audio.Output is { Ok: true, Muted: false }) soundNote.Text = $"{sound.Value * 100:0}%"; };
-        Add(SliderTile("Display", brightNote, new Border { Padding = new(3), Child = Ui.Icon("sun", 15) }, bright), 0, 4 * Row, 286, 64, 24); Add(SliderTile("Sound", soundNote, mute, sound), 0, 5 * Row, 286, 64, 24);
-        var win = Ui.Button(Ui.Text("Windows settings ↗", 12), "Windows settings", () => HubPanel.For(Screen).Launch(), null, 15.5, new(0)); Add(win, 0, 6 * Row, 286, 31, 15.5);
-        cover = Ui.Cover(null, 42, 10); prev = Small("prev", "Previous track", () => _ = Media.Previous()); play = Small("play", "Play", () => _ = Media.Toggle()); next = Small("next", "Next track", () => _ = Media.Next()); grow = Ui.Button(Ui.Icon("expand", 13), "Expand the player", () => Grow(!wantBig), "#ffffff18", 13, new(6)); grow.RenderTransform = turn; grow.RenderTransformOrigin = new(.5, .5);
-        seek = Ui.Slider("Position in the song", 0, v => { if (Media.Now is { } t) { seeking = true; time.Text = Clock(TimeSpan.FromSeconds(v)); } }); seek.PreviewMouseLeftButtonUp += (_, _) => Commit(); seek.KeyUp += (_, _) => Commit(); void Commit() { if (!seeking) return; seeking = false; _ = Media.Seek(TimeSpan.FromSeconds(seek.Value)); }
-        var (does, go) = Tiles.Player(() => StartPanel.For(Screen).Visit("apps"), true); start = Ui.Button(Ui.Row(4, Ui.Text(does, 12), Ui.Icon("pop", 11)), does, () => { CloseActive(false); go(); }, null, 6, new(4, 1, 4, 1)); start.HorizontalAlignment = HorizontalAlignment.Left; start.Foreground = Ui.B("#cfdbf0");
-        foreach (var e in new UIElement[] { cover, title, artist, start, prev, play, next, seek, time, length, grow }) player.Children.Add(e); player.Background = Brushes.Transparent; player.MouseLeftButtonUp += (_, e) => { if (e.OriginalSource == player || e.OriginalSource is TextBlock) Grow(!wantBig); }; canvas.Children.Add(player);
-        Audio.Changed += Show; Brightness.Changed += Show; Radios.Changed += Show; Media.Changed += Show; Focus.Changed += Show; Bridge.Changed += Show; Store.Changed += Show; tick.Tick += (_, _) => Time(); Restyle();
-    }
-    public override void Dispose() { Audio.Changed -= Show; Brightness.Changed -= Show; Radios.Changed -= Show; Media.Changed -= Show; Focus.Changed -= Show; Bridge.Changed -= Show; Store.Changed -= Show; tick.Stop(); base.Dispose(); }
-    static async Task Check(Task<bool> t) { if (!await t) App.Notice("The device did not take that change."); }
-    void Add(FrameworkElement e, double x, double y, double w, double h, double r = 32) { e.Width = w; e.Height = h; Canvas.SetLeft(e, x); Canvas.SetTop(e, y); canvas.Children.Add(e); tiles.Add((e, r)); }
-    static Button WideTile(string icon, string name, Action go)
-    {
-        var round = new Border { Width = 39, Height = 39, CornerRadius = new(20), Background = Ui.B("#ffffff21"), Child = Ui.Icon(icon, 21) }; var note = Ui.Text("", 11, 400, .75); note.MaxWidth = 74; var b = Ui.Button(Ui.Row(8, round, Ui.Column(1, Ui.Text(name, 12, 600), note)), name, go, null, 32, new(9, 8, 6, 8)); b.HorizontalContentAlignment = HorizontalAlignment.Left; b.Tag = (round, note); return b;
-    }
-    static void State(Button b, bool on, string note, string name) { var (round, text) = ((Border, TextBlock))b.Tag; round.Background = Ui.B(on ? "#f0f5ffed" : "#ffffff1f"); System.Windows.Documents.TextElement.SetForeground(round, Ui.B(on ? "#15191c" : "#ffffff")); text.Text = note; AutomationProperties.SetName(b, $"{name}, {note}"); AutomationProperties.SetItemStatus(b, on ? "On" : "Off"); }
-    static void Lit(Button b, bool on, string name) { b.Background = Ui.B(on ? "#f0f5ffed" : "#00000000"); b.Foreground = Ui.B(on ? "#15191c" : "#ffffff"); b.ToolTip = name; AutomationProperties.SetName(b, name); }
-    static DockPanel SliderTile(string name, TextBlock note, FrameworkElement left, Slider s) { left.Margin = new(0, 0, 8, 0); var row = new DockPanel { Margin = new(0, 5, 0, 0), Children = { left, s } }; var top = Ui.Sides(Ui.Text(name, 12, 600), note); DockPanel.SetDock(top, Dock.Top); return new() { Children = { new Border { Padding = new(17, 9, 17, 0), Child = Ui.Column(0, top, row) } } }; }
-    async Task Radio_(RadioKind k, RadioView v)
-    {
-        string page = k == RadioKind.Bluetooth ? "bluetooth" : "network-wifi"; if (!v.Ok) { CloseActive(false); Catalog.OpenSettings(page); return; }
-        if (k == RadioKind.Bluetooth && v.On && !warned && await Radios.ConnectedInput() is > 0 and var n) { warned = true; App.Notice($"{(n == 1 ? "A Bluetooth keyboard, mouse or pen is" : n + " Bluetooth input devices are")} connected and would stop working. Press again to turn Bluetooth off."); return; }
-        warned = false; if (await Radios.Set(k, !v.On) is { } why) App.Notice(why + " You can change it in Windows settings.");
-    }
-    public void Toggle(bool player_) { if (Active == this && wantBig == player_) { CloseActive(); return; } Grow(player_); if (Active != this) Launch(); }
-    void Grow(bool on) { wantBig = on; big.Target = on ? 1 : 0; AutomationProperties.SetName(grow, on ? "Shrink the player" : "Expand the player"); foreach (var (e, _) in tiles) e.IsEnabled = !on; Show(); Wake(); }
-    protected override bool Escape() { if (!wantBig) return false; Grow(false); return true; }
-    protected override UIElement Build() { Show(); return canvas; }
-    protected override void FocusFirst() { (wantBig ? play : bt).Focus(); tick.Start(); if (Audio.Output.Ok == false) Audio.Refresh(); }
-    protected override void Closed() => tick.Stop(); protected override void Hidden() { wantBig = false; big.Snap(0); foreach (var (e, _) in tiles) e.IsEnabled = true; }
-    void Show()
-    {
-        if (!Visible && Active != this) return;
-        bool hush = Scenes.Private; string Of(RadioView v) => hush && v.Ok ? v.On ? "On" : "Off" : v.Detail; State(bt, Radios.Bluetooth.On, Of(Radios.Bluetooth), "Bluetooth"); State(wifi, Radios.Wifi.On, Of(Radios.Wifi), "Wi-Fi"); State(focus, Focus.On, Focus.On ? Focus.Paused ? "Paused" : Clock(Focus.Left) : "Off", "Focus");
-        var m = Audio.Mic; Lit(mic, m.Ok && !m.Muted, m.Ok ? (m.Muted ? "Microphone muted" : "Microphone on") + (hush ? "" : ": " + m.Name) : m.Reason!); Lit(output, false, "Audio devices"); Lit(dock, Store.Saved.Hides, "Hide the dock until needed"); Lit(town, Bridge.Town?.Shown == true, "Pebblewick: " + Companion.State("Pebblewick")); Lit(volt, Bridge.Pet?["visible"]?.GetValue<bool>() == true, "Volt: " + Companion.State("Volt"));
-        var b = Brightness.Now; bright.IsEnabled = b.Ok && !wantBig; if (!light.Pending) bright.Show(b.Value); brightNote.Text = b.Ok ? $"{bright.Value * 100:0}%" : "Not offered by this display"; bright.ToolTip = b.Reason ?? b.Name;
-        var o = Audio.Output; sound.IsEnabled = mute.IsEnabled = o.Ok && !wantBig; if (!volume.Pending) sound.Show(o.Value); soundNote.Text = o.Ok ? o.Muted ? "Muted" : $"{sound.Value * 100:0}%" : o.Reason; mute.Content = Ui.Icon(o.Muted ? "mute" : "sound", 15); AutomationProperties.SetName(mute, o.Muted ? "Unmute" : "Mute"); sound.ToolTip = hush ? null : o.Name;
-        var t = Media.Shown; cover.Background = t?.Art == null ? Ui.B("#ffffff18") : new ImageBrush(t.Art) { Stretch = Stretch.UniformToFill }; cover.Child = t?.Art == null ? Ui.Icon("music", 22) : null; title.Text = t?.Title ?? Lang.S(hush ? "Hidden" : "Ready to listen"); artist.Text = t?.Artist ?? (hush ? Lang.S("Presenting") : ""); start.Visibility = t == null && !hush ? Visibility.Visible : Visibility.Collapsed; play.IsEnabled = t?.CanToggle == true; prev.IsEnabled = t?.CanPrevious == true; next.IsEnabled = t?.CanNext == true; play.Content = Ui.Icon(t?.Playing == true ? "pause" : "play", 21); AutomationProperties.SetName(play, t?.Playing == true ? "Pause" : "Play"); foreach (var x in new[] { prev, play, next }) x.Opacity = x.IsEnabled ? 1 : .67; seek.IsEnabled = t?.CanSeek == true && wantBig; Time();
-    }
-    void Time() { var t = Media.Now; if (Active != this || seeking) return; double all = t == null ? 0 : (t.Length - t.Start).TotalSeconds; seek.Maximum = Math.Max(1, all); seek.SmallChange = 5; seek.LargeChange = 15; seek.Show(t == null ? 0 : (t.Here - t.Start).TotalSeconds); time.Text = t == null || all <= 0 ? "" : Clock(t.Here); length.Text = all <= 0 ? "" : Clock(t!.Length); if (Focus.On) State(focus, true, Focus.Paused ? "Paused" : Clock(Focus.Left), "Focus"); }
-    public static string Clock(TimeSpan t) => t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : $"{(int)t.TotalMinutes}:{t.Seconds:00}";
-    public override void Restyle() { base.Restyle(); front?.SetFinish(Shell.Glass); }
-    protected override bool Extra(double dt, double now)
-    {
-        bool more = big.Step(dt, Comfort.Still ? 200 : 17); double q = big.X, X = M.Mix(147.5, 0, q), W = M.Mix(138.5, 286, q), H = M.Mix(137, 172, q);
-        void At(FrameworkElement e, double x, double y, double w = double.NaN, double h = double.NaN) { Canvas.SetLeft(e, x); Canvas.SetTop(e, y); if (!double.IsNaN(w)) e.Width = Math.Max(0, w); if (!double.IsNaN(h)) e.Height = h; }
-        At(player, X, 0, W, H); double c = M.Mix(42, 60, q); cover.Width = cover.Height = c; At(cover, M.Mix(13, 17, q), M.Mix(12, 15, q)); At(title, M.Mix(13, 90, q), M.Mix(60, 22, q), M.Mix(112, 152, q)); At(artist, M.Mix(13, 90, q), M.Mix(75, 42, q), M.Mix(112, 152, q)); title.FontSize = q > .5 || start.Visibility == Visibility.Visible ? 14 : 12; At(start, M.Mix(9, 86, q), M.Mix(77, 42, q)); At(grow, W - 37, 12, 25, 25); turn.Angle = 180 * q;
-        double third = (W - 26) / 3, y = H - 40; At(prev, 13, y, third, 30); At(play, 13 + third, y, third, 30); At(next, 13 + 2 * third, y, third, 30); seek.Opacity = time.Opacity = length.Opacity = M.Clamp(q * 2 - 1); At(seek, 17, 84, W - 34); At(time, 18, 102); At(length, W - 18 - length.ActualWidth, 102);
-        double p = Shown.X, s = Comfort.Still ? 1 : .94 + .06 * p, ox = Target.L + Target.W * Origin.X - Glass.Bounds.L, oy = Target.T - Glass.Bounds.T + (Comfort.Still ? 0 : Rise * K * (1 - p)); double bx = Target.L - Glass.Bounds.L, by = Target.T - Glass.Bounds.T;
-        Vector2[] Card(double x, double y0, double w, double h, double r) => Shapes.RoundRect((float)(ox + (bx + x * K - ox) * s) + .5f, (float)(oy + y0 * K * s) + .5f, (float)(w * K * s) - 1, (float)(h * K * s) - 1, (float)(Math.Min(r, h / 2) * K * s));
-        Body.SetPaths([.. tiles.Select(t => Card(Canvas.GetLeft(t.e), Canvas.GetTop(t.e), t.e.Width, t.e.Height, t.r))]); Body.Shadow(0, 0, 0, 0, 0); Body.Visual.Opacity = (float)(M.Clamp(p * 2.4) * (1 - q)); foreach (var (e, _) in tiles) e.Opacity = 1 - q; canvas.IsHitTestVisible = true;
-        front.SetPath(Card(X, 0, W, H, 29)); var f = Card(X, 0, W, H, 29); front.Shadow(ox + (bx + X * K - ox) * s, oy, W * K * s, H * K * s, .5); front.Visual.Opacity = (float)M.Clamp(p * 2.4); return more;
-    }
-}
-
 sealed class HubPanel : Panel
 {
-    public static HubPanel For(Screen32 s) => Get(s, x => new HubPanel(x)); HubPanel(Screen32 s) : base("Windows settings", s, 346, 25, new(17)) => Origin = new(.78f, 0);
+    public static HubPanel For(Screen32 s) => Get(s, x => new HubPanel(x)); HubPanel(Screen32 s) : base("Windows settings", s, 408, 24, new(20)) => Origin = new(.78f, 0);
     public static readonly (string icon, string name, string page)[] Pages = [("sound", "Sound", "sound"), ("music", "Volume mixer", "apps-volume"), ("bt", "Bluetooth", "bluetooth"), ("wifi", "Wi-Fi", "network-wifi"), ("sun", "Display", "display"), ("mic", "Microphone", "privacy-microphone"), ("bell", "Notifications", "notifications"), ("moon", "Focus", "quiethours"), ("screen", "Taskbar", "taskbar"), ("power", "Power", "powersleep"), ("file", "Clipboard", "clipboard"), ("dark", "Colours", "colors")];
     protected override void FocusFirst() => Win.MoveFocus(new(FocusNavigationDirection.First));
     protected override UIElement Build()
     {
         Native.GetSystemPowerStatus(out var p); string power = p.Flag == 128 || p.Percent > 100 ? "Plugged in" : $"{p.Percent}%" + (p.Ac == 1 ? ", plugged in" : ", on battery");
-        var links = Ui.Grid(2, 6, [.. Pages.Select(l => { var b = Ui.Button(Ui.Sides(Ui.Row(10, Ui.Icon(l.icon, 17, Ui.B("#c2dcff")), Ui.Text(l.name, 12)), Ui.Text("↗", 11, 400, .6)), l.name + " in Windows settings", () => { CloseActive(false); Catalog.OpenSettings(l.page); }, "#ffffff0c", 12, new(10, 12, 10, 12)); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; return b; })]); var foot = Ui.Grid(2, 7, Ui.Pill("Audio devices", () => DevicesPanel.For(Screen).Launch()), Ui.Pill("Control Center", () => ControlPanel.For(Screen).Launch())); foot.Margin = new(-3.5, 8, -3.5, -3.5);
+        var links = Ui.Grid(2, 6, [.. Pages.Select(l => { var b = Ui.Button(Ui.Sides(Ui.Row(10, Ui.Icon(l.icon, 17, Ui.B("#caced3")), Ui.Text(l.name, 12)), Ui.Text("↗", 11, 400, .6)), l.name + " in Windows settings", () => { CloseActive(false); Catalog.OpenSettings(l.page); }, "#ffffff0c", 12, new(10, 12, 10, 12)); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; return b; })]); var foot = Ui.Grid(2, 7, Ui.Pill("Audio devices", () => DevicesPanel.For(Screen).Launch()), Ui.Pill("Control Center", () => ControlPanel.For(Screen).Launch())); foot.Margin = new(-3.5, 8, -3.5, -3.5);
         return Scroll(Ui.Column(0, Ui.Title("Windows settings", power), links, Ui.Note("These open Windows Settings. Changes made there show up here by themselves."), foot));
     }
 }
@@ -183,7 +110,7 @@ sealed class SpacesPanel : Panel
 {
     static double anchor = 110; int tab; Scene? asked; public static SpacesPanel For(Screen32 s, double x = 110) { anchor = x; return Get(s, v => new SpacesPanel(v)); }
     public static void Rewind(Screen32 s, double x) { var p = For(s, x); p.tab = 1; p.Launch(); }
-    SpacesPanel(Screen32 s) : base("Workspaces", s, 383, 25, new(17)) => Origin = new(.18f, 0);
+    SpacesPanel(Screen32 s) : base("Workspaces", s, 560, 24, new(20)) => Origin = new(.18f, 0);
     protected override double Left(double w) => anchor; protected override void Closed() { Ghost.Hide(); asked = null; }
     protected override void FocusFirst() => Win.MoveFocus(new(FocusNavigationDirection.First));
     /// <summary>A small desktop in the finish's own colours.</summary>
@@ -196,7 +123,7 @@ sealed class SpacesPanel : Panel
     {
         var icons = new StackPanel { Orientation = Orientation.Horizontal }; foreach (var e in exes) if (Icon(e) is { } t) icons.Children.Add(new Border { Margin = new(2, 0, 2, 0), Child = Ui.AppIcon(t, 15) });
         var pic = new Border { Height = 77, CornerRadius = new(13, 13, 5, 5), Background = art, Child = icons.Children.Count == 0 ? null : new Border { Background = Ui.B("#13161daa"), BorderBrush = Ui.B("#ffffff40"), BorderThickness = new(1), CornerRadius = new(6), Padding = new(3, 4, 3, 4), Margin = new(6), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Child = icons } };
-        var t1 = Ui.Text(name, 12, 550); t1.Margin = new(9, 6, 9, 0); var t2 = Ui.Text(detail, 10.5, 400, .8); t2.Margin = new(9, 1, 9, 8); var b = Ui.Button(Ui.Column(0, pic, t1, t2), $"{name}, {detail}" + (on ? ", current" : ""), go, "#ffffff0e", 15, new(0)); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.BorderThickness = new(on ? 2 : 1); b.BorderBrush = Ui.B(on ? "#9ac7ff" : "#ffffff0e"); return b;
+        var t1 = Ui.Text(name, 12, 550); t1.Margin = new(9, 6, 9, 0); var t2 = Ui.Text(detail, 10.5, 400, .8); t2.Margin = new(9, 1, 9, 8); var b = Ui.Button(Ui.Column(0, pic, t1, t2), $"{name}, {detail}" + (on ? ", current" : ""), go, "#ffffff0e", 15, new(0)); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.BorderThickness = new(on ? 2 : 1); b.BorderBrush = Ui.B(on ? "#ffcb78" : "#ffffff0e"); return b;
     }
     static string? Icon(string exe) => exe == "breakwater" ? Catalog.Boat : exe == "explorer" ? "shell:AppsFolder\\Microsoft.Windows.Explorer" : Catalog.Apps.FirstOrDefault(a => (a.Exe ?? a.Id).EndsWith("\\" + exe + ".exe", StringComparison.OrdinalIgnoreCase) || a.Id.Contains(exe, StringComparison.OrdinalIgnoreCase))?.Target;
     protected override UIElement Build()
@@ -221,7 +148,7 @@ sealed class SpacesPanel : Panel
 
 sealed class AgendaPanel : Panel
 {
-    int month; public static AgendaPanel For(Screen32 s) => Get(s, x => new AgendaPanel(x)); AgendaPanel(Screen32 s) : base("Calendar", s, 346, 25, new(17)) => Origin = new(.9f, 0);
+    int month; public static AgendaPanel For(Screen32 s) => Get(s, x => new AgendaPanel(x)); AgendaPanel(Screen32 s) : base("Calendar", s, 368, 24, new(20)) => Origin = new(.9f, 0);
     protected override void FocusFirst() => Win.MoveFocus(new(FocusNavigationDirection.First)); protected override void Hidden() => month = 0;
     protected override UIElement Build()
     {

@@ -8,9 +8,9 @@ namespace Breakwater;
 /// <summary>Home without boxes: one song across the top with its sleeve and record, and three columns under it.</summary>
 static partial class Pages
 {
-    static Border Hair(bool upright = false) => new() { Background = Ui.B("#ffffff24"), Width = upright ? 1 : double.NaN, Height = upright ? double.NaN : 1, SnapsToDevicePixels = true, IsHitTestVisible = false };
+    public static Border Hair(bool upright = false) => new() { Background = Ui.B("#ffffff24"), Width = upright ? 1 : double.NaN, Height = upright ? double.NaN : 1, SnapsToDevicePixels = true, IsHitTestVisible = false };
     /// <summary>The largest size at which the words still fit on their line.</summary>
-    static double Fit(string s, double room, double most, double least, int weight = 600)
+    public static double Fit(string s, double room, double most, double least, int weight = 600)
     {
         for (double size = most; size > least; size -= 1) { var t = Ui.Data(s, size, weight); t.Measure(new(4000, 200)); if (t.DesiredSize.Width <= room) return size; } return least;
     }

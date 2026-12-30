@@ -1,5 +1,16 @@
 # Changes
 
+## 11.1.0-rc.14
+
+The third part of Keel: Start, Search, Control Center, the menus and the panels beside them.
+
+- Control Center is one piece of glass instead of many bubbles. What is on is amber with a line under it. The arrow beside Bluetooth and Wi-Fi opens Windows' own page.
+- The brightness and volume sliders have eleven marks, one for every tenth, and show their value in large figures.
+- The player in Control Center opens across the place of the radios, and the sliders stay in reach.
+- Start is wider, with six apps in a row. Every list stands by name in one line, and an amber mark travels to the one you choose. The desktop folders stay at the foot.
+- Search and the menus are there at once, without an entrance. The chosen result has an amber mark.
+- Devices, Calendar, Windows settings and Workspaces have the same measure and corners. The last blue in them is gone.
+
 ## 11.1.0-rc.13
 
 - While the music widget is on the desktop or the dock, Home closes up to one line for it instead of leaving its place empty.

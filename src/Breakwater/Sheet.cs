@@ -20,6 +20,8 @@ class Sheet : IDisposable
     /// <summary>Where it grows from, as a fraction of the card.</summary>
     public Vector2 Origin = new(.5f, 0);
     public double Rise = -7;
+    /// <summary>There at once when it opens: something one types into, or a menu.</summary>
+    protected virtual bool Instant => false;
     public bool Open => Shown.Target > 0;
     public bool Visible => visible;
     /// <summary>How far it still has to travel, in pixels.</summary>
@@ -91,7 +93,7 @@ class Sheet : IDisposable
     public void Reveal(bool focus = false)
     {
         if (!visible) { visible = true; OpenedAt = -1; Paint(0); Glass.Show(true); Win.Show(); Win.Place(winAt); }
-        Win.IsHitTestVisible = true; Shown.Target = 1; Wake();
+        Win.IsHitTestVisible = true; Shown.Target = 1; if (Instant) Shown.Snap(1); Wake();
         if (focus) { Native.SetForegroundWindow(Win.Handle()); Win.Activate(); Win.Focus(); }
     }
     public virtual void Dismiss() { Shown.Target = 0; lit.Target = 0; Win.IsHitTestVisible = false; Wake(); }

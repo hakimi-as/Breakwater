@@ -9,11 +9,12 @@ namespace Breakwater;
 sealed class MenuPanel : Panel
 {
     static readonly string[] order = ["desktop", "file", "view", "window", "help"]; double anchor; public string Id { get; private set; } = "";
-    MenuPanel(Screen32 s) : base("Menu", s, 252, 17, new(7)) => Origin = new(.1f, 0);
+    MenuPanel(Screen32 s) : base("Menu", s, 248, 14, new(6)) => Origin = new(.1f, 0);
     public static void Show(Screen32 s, string id, double x) { var p = Get(s, v => new MenuPanel(v)); if (Active == p && p.Id == id) { CloseActive(); return; } p.Id = id; p.anchor = x; p.Launch(); }
     protected override (double, double, double, double, double, double) Shine => (56, .21, 38, .96, .08, .14);
     protected override double Left(double w) => anchor - 6;
     protected override void FocusFirst() => Win.MoveFocus(new(FocusNavigationDirection.First));
+    protected override bool Instant => true;
     record Item(string Icon, string Name, Action Go, string? State = null);
     static Item Companion_(string n, string icon) => new(icon, n, () => Companion.Toggle(n), Companion.State(n));
     Item[] Of(string id) => id switch
@@ -38,7 +39,7 @@ sealed class MenuPanel : Panel
     {
         var body = new StackPanel(); foreach (var i in Of(Id))
         {
-            var name = Ui.Text(i.Name, 13); UIElement row = i.State == null ? Ui.Row(11, Ui.Icon(i.Icon, 16), name) : Ui.Sides(Ui.Row(11, Ui.Icon(i.Icon, 16), name), Ui.Text(i.State, 11.5, 400, .62)); var b = Ui.Button(row, i.Name + (i.State == null ? "" : ", " + i.State), () => { CloseActive(); i.Go(); }, null, 11, new(10, 0, 11, 0)); b.Height = 36; b.HorizontalContentAlignment = HorizontalAlignment.Stretch; body.Children.Add(b);
+            var name = Ui.Text(i.Name, 13); UIElement row = i.State == null ? Ui.Row(11, Ui.Icon(i.Icon, 16), name) : Ui.Sides(Ui.Row(11, Ui.Icon(i.Icon, 16), name), Ui.Text(i.State, 12, 400, .62)); var b = Ui.Button(row, i.Name + (i.State == null ? "" : ", " + i.State), () => { CloseActive(); i.Go(); }, null, 9, new(10, 0, 10, 0)); b.Height = 34; b.HorizontalContentAlignment = HorizontalAlignment.Stretch; body.Children.Add(b);
         }
         KeyboardNavigation.SetDirectionalNavigation(body, KeyboardNavigationMode.Cycle); AutomationProperties.SetName(body, Id + " menu"); return new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
     }
@@ -48,7 +49,8 @@ sealed class MenuPanel : Panel
 sealed class OptionsPanel : Panel
 {
     public static OptionsPanel For(Screen32 s) => Get(s, x => new OptionsPanel(x));
-    OptionsPanel(Screen32 s) : base("Windows options", s, 268, 17, new(7)) { Origin = new(.12f, 1); Rise = 10; }
+    OptionsPanel(Screen32 s) : base("Windows options", s, 248, 14, new(6)) { Origin = new(.12f, 1); Rise = 10; }
+    protected override bool Instant => true;
     DockBar? Dock => App.Shell?.DockOn(Screen);
     protected override double Left(double w) => M.Clamp((Dock?.StartX ?? w / 2) - 34, 8, Math.Max(8, w - Width - 8));
     protected override double Top(double h) => -(Dock?.Clear ?? 90);
@@ -67,6 +69,7 @@ sealed class OptionsPanel : Panel
             line, new("Task Manager", "taskmgr.exe"), new("Settings", "ms-settings:"), new("File Explorer", "explorer.exe"), new("Search"), new("Run"), line, new("Shut down or sign out"), new("Desktop")];
         return laptop ? all : [.. all.Where(o => o.Name != "Mobility Center")];
     }
+    static TextBlock Ends_(PowerAct a) { var t = Ui.Text(PowerFlow.Name(a), 13); if (a == PowerAct.ShutDown) t.Foreground = Ui.B("#ff9c95"); return t; }
     async void Do(Option o)
     {
         if (o.Name == "Shut down or sign out") { End(true); return; }
@@ -83,7 +86,7 @@ sealed class OptionsPanel : Panel
     {
         // Rows of 32 and lines of 8 come out in whole pixels at every scale, so no scroll bar shows for a fraction of one.
         var body = new StackPanel(); void Add(object face, string name, Action go) { var b = Ui.Button(face, name, go, null, 9, new(12, 0, 11, 0)); b.Height = 32; b.HorizontalContentAlignment = HorizontalAlignment.Stretch; body.Children.Add(b); } void Line() => body.Children.Add(new Border { Height = 1, Background = Ui.B("#ffffff1c"), Margin = new(10, 3, 10, 4) });
-        if (ending) { Add(Ui.Row(9, Ui.Icon("back", 13), Ui.Text("Shut down or sign out", 13)), "Back", () => End(false)); Line(); foreach (var a in Ends(App.Power.Offered)) Add(Ui.Text(PowerFlow.Name(a), 13), PowerFlow.Name(a), () => StartPanel.For(Screen).Pick(a)); }
+        if (ending) { Add(Ui.Row(9, Ui.Icon("back", 13), Ui.Text("Shut down or sign out", 13)), "Back", () => End(false)); Line(); foreach (var a in Ends(App.Power.Offered)) Add(Ends_(a), PowerFlow.Name(a), () => StartPanel.For(Screen).Pick(a)); }
         else foreach (var o in List(Catalog.Knows("Microsoft.WindowsTerminal_8wekyb3d8bbwe!App"), Battery.Percent != null))
         {
             if (o.Name == null) { Line(); continue; }

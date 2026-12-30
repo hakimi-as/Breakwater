@@ -522,3 +522,5 @@ No synced lyrics were found for this song. A timed .lrc file of your own works t
 Live lyrics looks up songs from Spotify only. A timed .lrc file of your own works too. = Lirik langsung hanya mencari lagu dari Spotify. Fail .lrc anda sendiri juga boleh digunakan.
 more apps = apl lagi
 running = berjalan
+in Windows settings = dalam tetapan Windows
+Filter = Tapis

@@ -44,20 +44,20 @@ static class Shelf
 sealed class StartPanel : Panel
 {
     public static StartPanel For(Screen32 s) => Get(s, x => new StartPanel(x));
-    const double Foot = 66, Card = 410; readonly PowerFlow flow = new(App.Power); int page; string sub = "", filter = "";
-    readonly Grid root = new(), over = new() { Visibility = Visibility.Collapsed }; readonly ScrollViewer scroll; readonly Border shade = new() { Background = Ui.B("#0000004d") }, content = new(); readonly StackPanel top = new() { Margin = new(18, 18, 18, 0) }; readonly BlurEffect blur = new() { Radius = 0 };
+    const double Foot = 64, Card = 528, Tall = 624; readonly PowerFlow flow = new(App.Power); int page; string sub = "", filter = "";
+    readonly Grid root = new(), over = new() { Visibility = Visibility.Collapsed }; readonly ScrollViewer scroll; readonly Border shade = new() { Background = Ui.B("#0000004d") }, content = new(), low = new() { Margin = new(24, 0, 24, 0) }; readonly StackPanel top = new() { Margin = new(24, 0, 24, 0) }; readonly BlurEffect blur = new() { Radius = 0 };
     readonly Grid body; readonly Opener account, power; readonly Button locked; readonly DispatcherTimer patience = new(DispatcherPriority.Input) { Interval = TimeSpan.FromSeconds(12) }; UIElement? menu; Button? opener; readonly List<Button> choices = [];
     (string text, Action retry, Action? repair)? trouble;
 
-    StartPanel(Screen32 s) : base("Start", s, Card, 25, new(0))
+    StartPanel(Screen32 s) : base("Start", s, Card, 24, new(0))
     {
         Origin = new(.12f, 1); Rise = 10;
         root.RowDefinitions.Add(new()); root.RowDefinitions.Add(new() { Height = new(Foot) });
-        scroll = Scroll(content); scroll.Padding = new(18, 0, 18, 12); scroll.MinHeight = 150; body = new Grid { Effect = blur, Children = { new DockPanel { Children = { top, scroll } } } }; DockPanel.SetDock(top, Dock.Top);
-        account = new(Face(), "Account, " + Account.Name) { Margin = new(8, 0, 0, 0), Padding = new(6, 5, 11, 5), HorizontalAlignment = HorizontalAlignment.Left }; Ui.SetRound(account, new(13)); account.Click += (_, _) => Unfold(Layer.Account);
+        scroll = Scroll(content); scroll.Padding = new(24, 0, 24, 8); scroll.VerticalAlignment = VerticalAlignment.Top; body = new Grid { Effect = blur, Children = { new DockPanel { Children = { top, low, scroll } } } }; DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(low, Dock.Bottom);
+        account = new(Face(), "Account, " + Account.Name) { Margin = new(16, 0, 0, 0), Padding = new(8, 5, 11, 5), HorizontalAlignment = HorizontalAlignment.Left }; Ui.SetRound(account, new(13)); account.Click += (_, _) => Unfold(Layer.Account);
         locked = Ui.Button(Ui.Icon("lock", 19), "Lock", () => _ = flow.Choose(PowerAct.Lock, KeyDown_), null, 13, new(11)); locked.ToolTip = "Lock";
-        power = new(Ui.Row(10, Ui.Icon("power", 19), Ui.Text("Power", 13)), "Power") { Background = Ui.B("#ffffff14"), BorderBrush = Ui.B("#ffffff1c"), BorderThickness = new(1), Padding = new(15, 9, 15, 9), Margin = new(12, 0, 13, 0) }; Ui.SetRound(power, new(14)); power.Click += (_, _) => Unfold(Layer.Power);
-        var right = Ui.Row(0, locked, power); right.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(right, Dock.Right); root.FlowDirection = System.Globalization.CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight; var foot = new Border { Background = Ui.B("#00000026"), BorderBrush = Ui.B("#ffffff17"), BorderThickness = new(0, 1, 0, 0), Child = new DockPanel { Children = { right, account } } }; Grid.SetRow(foot, 1);
+        power = new(Ui.Row(10, Ui.Icon("power", 19), Ui.Text("Power", 13)), "Power") { Padding = new(12, 9, 12, 9), Margin = new(4, 0, 14, 0) }; Ui.SetRound(power, new(10)); power.Click += (_, _) => Unfold(Layer.Power);
+        var right = Ui.Row(0, locked, power); right.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(right, Dock.Right); root.FlowDirection = System.Globalization.CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight; var foot = new Border { BorderBrush = Ui.B("#ffffff24"), BorderThickness = new(0, 1, 0, 0), Margin = new(0), Child = new DockPanel { Children = { right, account } } }; Grid.SetRow(foot, 1);
         over.Children.Add(shade); shade.MouseLeftButtonDown += (_, e) => { e.Handled = true; Step(); }; foreach (var e in new UIElement[] { body, over, foot }) root.Children.Add(e);
         KeyboardNavigation.SetTabNavigation(over, KeyboardNavigationMode.Cycle);
         flow.Changed += Overlay; flow.Sent += () => CloseActive(false); App.SessionKept += flow.Stopped; patience.Tick += (_, _) => { patience.Stop(); flow.Stopped(); };
@@ -69,13 +69,13 @@ sealed class StartPanel : Panel
     static bool KeyDown_ => Keyboard.IsKeyDown(Key.Enter) || Keyboard.IsKeyDown(Key.Space);
     static UIElement Face()
     {
-        Border round = new() { Width = 32, Height = 32, CornerRadius = new(16), Background = new LinearGradientBrush(Color.FromRgb(0x86, 0xa5, 0xee), Color.FromRgb(0x3f, 0x5c, 0xb4), 60), Child = new TextBlock { Text = Account.Initials, FontSize = 12, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+        Border round = new() { Width = 32, Height = 32, CornerRadius = new(16), Background = new LinearGradientBrush(Color.FromRgb(0x3a, 0x41, 0x48), Color.FromRgb(0x22, 0x27, 0x2c), 60), Child = new TextBlock { Text = Account.Initials, FontSize = 12, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
         if (Account.Picture() is { } f) try { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 96; b.UriSource = new(f); b.EndInit(); round.Background = new ImageBrush(b) { Stretch = Stretch.UniformToFill }; round.Child = null; } catch (Exception e) when (e is IOException or NotSupportedException or FileFormatException) { }
         var name = Ui.Text(Account.Name, 13); name.MaxWidth = 128; return Ui.Row(10, round, name, Ui.Icon("up", 13));
     }
 
     // ------------------------------------------------------------ place and life
-    protected override double Left(double w) => M.Clamp((App.Shell!.DockOn(Screen)?.StartX ?? 57) - 48, 9, Math.Max(9, w - Card - 11));
+    protected override double Left(double w) => M.Clamp((App.Shell!.DockOn(Screen)?.StartX ?? 57) - 32, 16, Math.Max(16, w - Card - 16));
     protected override double Top(double h) => -(App.Shell!.DockOn(Screen)?.Clear ?? 90);
     protected override void Fresh() { page = 0; sub = filter = ""; naming = null; menu = null; trouble = null; flow.Reset(); scroll.ScrollToTop(); }
     public static void OpenShelf(Screen32 s) { var p = For(s); if (Active != p) p.Launch(); p.Page(1); }
@@ -95,27 +95,37 @@ sealed class StartPanel : Panel
 
     protected override UIElement Build()
     {
-        top.Children.Clear();
-        if (sub == "")
-        {
-            var find = Ui.Button(Ui.Sides(Ui.Row(11, Ui.Icon("spot", 17), Ui.Text("Search or type a command", 13)), new Border { Background = Ui.B("#ffffff12"), CornerRadius = new(6), Padding = new(6, 2, 6, 3), Child = Ui.Text("Ctrl K", 10.5, 400, .8) }), "Search", () => SearchPanel.For(Screen).Launch(behind: this), "#09091247", 14, new(13, 0, 10, 0)); find.Height = 41; find.HorizontalContentAlignment = HorizontalAlignment.Stretch; find.BorderBrush = Ui.B("#ffffff17"); find.BorderThickness = new(1); top.Children.Add(find);
-            Button Way(string n, Action go) { var b = Ui.Button(Ui.Row(7, Ui.Text(n, 12.5), Ui.Icon("right", 10)), n, go, null, 11, new(6, 8, 6, 8)); return b; }
-            var ways = Ui.Grid(4, 2, Way("All apps", () => { sub = "apps"; Rebuild(); }), Way("Recent", () => { sub = "recent"; Rebuild(); }), Way("Groups", () => { sub = "groups"; Rebuild(); }), Way("Spaces", () => SpacesPanel.For(Screen, Left(Screen.Bounds.W / K)).Launch(behind: this))); ways.Margin = new(-3, 7, -3, 3); top.Children.Add(ways);
-            var tabs = Ui.Segments(["Pinned", Shelf.Files.Count > 0 ? $"File Shelf  ·  {Shelf.Files.Count}" : "File Shelf", "Scenes"], page, Page); tabs.Margin = new(0, 5, 0, 12); top.Children.Add(tabs);
-        }
-        else top.Children.Add(Head(sub == "apps" ? "All apps" : sub == "groups" ? "App groups" : "Recent apps"));
+        top.Children.Clear(); low.Child = null; double dock = -Top(0); root.Height = Math.Min(Tall, Screen.Bounds.H / K - dock - 44);
+        var name = Ui.Text("Start", 22, 600); AutomationProperties.SetHeadingLevel(name, AutomationHeadingLevel.Level1); top.Children.Add(new Border { Height = 56, Child = name });
+        var find = Ui.Button(Ui.Sides(Ui.Row(11, Ui.Icon("spot", 17), Ui.Text("Search or type a command", 14, 400, .8)), Ui.Text("Ctrl K", 12, 400, .62)), "Search", () => SearchPanel.For(Screen).Launch(behind: this), "#00000047", 10, new(13, 0, 13, 0)); find.Height = 44; find.HorizontalContentAlignment = HorizontalAlignment.Stretch; find.BorderBrush = Ui.B("#ffffff17"); find.BorderThickness = new(1); top.Children.Add(find); top.Children.Add(Ways());
+        if (sub is "apps" or "groups" || sub == "recent" && Desktop.Recent.Count > 0) top.Children.Add(Head(sub == "apps" ? "All apps" : sub == "groups" ? "App groups" : "Recent apps"));
         if (trouble is { } t) { var keys = Ui.Row(6, Small("Retry", () => { trouble = null; Rebuild(); t.retry(); })); if (t.repair != null) keys.Children.Add(Small("Repair", () => { trouble = null; t.repair(); })); keys.Children.Add(Small("Dismiss", () => { trouble = null; Rebuild(); })); var words = Ui.Text(t.text, 12); words.TextWrapping = TextWrapping.Wrap; AutomationProperties.SetLiveSetting(words, AutomationLiveSetting.Assertive); var c = Ui.Card(Ui.Column(8, words, keys), "#e0873a33"); c.Margin = new(0, 0, 0, 10); top.Children.Add(c); }
         if (content.Child is AppList l && sub == "apps") l.Show(filter); else content.Child = sub == "apps" ? new AppList(this) : sub == "recent" ? Recent() : sub == "groups" ? Groups_() : page == 0 ? Pinned() : page == 1 ? Files() : ScenePage();
         foreach (UIElement e in new UIElement[] { root, body, (UIElement)scroll.Parent, scroll }) e.InvalidateMeasure();
         Overlay(false); return root;
     }
+    /// <summary>Every list by name, with one amber line under the one that shows. It travels to the next.</summary>
+    UIElement Ways()
+    {
+        (string, Action, bool)[] all = [("Pinned", () => Page(0), sub == "" && page == 0), ("All apps", () => Show_("apps"), sub == "apps"), ("Recent", () => Show_("recent"), sub == "recent"), ("Groups", () => Show_("groups"), sub == "groups"), (Shelf.Files.Count > 0 ? $"File Shelf  ·  {Shelf.Files.Count}" : "File Shelf", () => Page(1), sub == "" && page == 1), ("Scenes", () => Page(2), sub == "" && page == 2), ("Spaces", () => SpacesPanel.For(Screen, Left(Screen.Bounds.W / K)).Launch(behind: this), false)];
+        var line = new Border { Height = 2.4, CornerRadius = new(1.2), Background = Ui.B("#ffcb78"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Width = under.w, RenderTransform = new TranslateTransform(under.x, 0), IsHitTestVisible = false }; var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(-9, 0, 0, 0) }; FrameworkElement? now = null;
+        foreach (var (n, go, on) in all) { var t = Ui.Text(n, 13.5, on ? 600 : 400, on ? 1 : .78); var b = Ui.Button(t, n + (on ? ", selected" : ""), go, null, 9, new(9, 0, 9, 0)); b.Height = 32; row.Children.Add(b); if (on) now = t; }
+        var g = new Grid { Height = 36, Children = { row, line } }; g.Loaded += (_, _) =>
+        {
+            if (now == null) return; var to = (x: now.TransformToAncestor(g).Transform(new()).X, w: now.ActualWidth); var from = under; under = to; if (from.w == 0 || Comfort.Still || from == to) { line.Width = to.w; line.RenderTransform = new TranslateTransform(to.x, 0); return; }
+            DoubleAnimation To(double a, double b) => new(a, b, TimeSpan.FromMilliseconds(220)) { EasingFunction = new Bezier(.21, .86, .3, 1) }; line.BeginAnimation(WidthProperty_, To(from.w, to.w)); line.RenderTransform.BeginAnimation(TranslateTransform.XProperty, To(from.x, to.x));
+        };
+        return new Viewbox { Child = g, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left, Margin = new(0, 6, 0, 10) };
+    }
+    static readonly DependencyProperty WidthProperty_ = FrameworkElement.WidthProperty; (double x, double w) under;
+    void Show_(string list) { sub = list; trouble = null; Rebuild(); }
     static Button Small(string s, Action go) => Ui.Button(Ui.Text(s, 11.5), s, go, "#ffffff16", 10, new(11, 5, 11, 6));
     UIElement Head(string title)
     {
-        var back = Ui.Button(Ui.Icon("back", 16), "Back to Start", () => { sub = ""; Rebuild(); }, "#ffffff12", 12, new(8)); var t = Ui.Text(title, 16, 600); AutomationProperties.SetHeadingLevel(t, AutomationHeadingLevel.Level1); var row = Ui.Row(11, back, t); UIElement side = new Border();
-        if (sub == "apps") { var box = new TextBox { FontSize = 13, MaxLength = 60, Text = filter, Width = 170, Padding = new(9, 6, 9, 6) }; AutomationProperties.SetName(box, "Filter apps"); box.TextChanged += (_, _) => { filter = box.Text; if (content.Child is AppList l) l.Show(filter); }; side = new Border { Background = Ui.B("#09091247"), BorderBrush = Ui.B("#ffffff17"), BorderThickness = new(1), CornerRadius = new(11), Child = new Grid { Children = { box } } }; Win.Dispatcher.BeginInvoke(() => { box.Focus(); Keyboard.Focus(box); }); }
+        var t = Ui.Text(title, 15, 600); AutomationProperties.SetHeadingLevel(t, AutomationHeadingLevel.Level2); var row = Ui.Row(0, t); UIElement side = new Border();
+        if (sub == "apps") { var box = new TextBox { FontSize = 13, MaxLength = 60, Text = filter, Width = 170, Padding = new(9, 6, 9, 6) }; AutomationProperties.SetName(box, "Filter apps"); var hint = Ui.Text("Filter", 13, 400, .55); hint.Margin = new(12, 0, 0, 0); hint.IsHitTestVisible = false; hint.Visibility = filter == "" ? Visibility.Visible : Visibility.Hidden; box.TextChanged += (_, _) => { filter = box.Text; hint.Visibility = filter == "" ? Visibility.Visible : Visibility.Hidden; if (content.Child is AppList l) l.Show(filter); }; side = new Border { Background = Ui.B("#09091247"), BorderBrush = Ui.B("#ffffff17"), BorderThickness = new(1), CornerRadius = new(11), Child = new Grid { Children = { box, hint } } }; Win.Dispatcher.BeginInvoke(() => { box.Focus(); Keyboard.Focus(box); }); }
         else if (sub == "groups") side = Small("New group", () => Name("New group", "", s => KeepGroups([.. Store.Now.Groups, new Group(s, [])]))); else if (Desktop.Recent.Count > 0) side = Small("Clear", () => { Desktop.Recent.Clear(); Rebuild(); });
-        return Ui.Sides(row, side, new(0, 0, 0, 12));
+        return Ui.Sides(row, side, new(0, 0, 0, 10));
     }
 
     // ------------------------------------------------------------ pages
@@ -159,20 +169,20 @@ sealed class StartPanel : Panel
             int at = i; var g = all[i]; void Put(Group x) => KeepGroups([.. all.Select((y, k) => k == at ? x : y)]); void Swap(int to) { var r = all.ToArray(); (r[at], r[to]) = (r[to], r[at]); KeepGroups(r); }
             var dots = Ui.Button(Ui.Icon("dots", 15), $"{g.Name}: {Lang.S("group menu")}", () => { }, null, 10, new(7)); void Open() { opener = dots; var l = new List<(string, string, Action)> { ("pen", "Rename", () => Name("Rename", g.Name, s => Put(g with { Name = s }))) }; if (at > 0) l.Add(("up", "Move up", () => Swap(at - 1))); if (at < all.Length - 1) l.Add(("down", "Move down", () => Swap(at + 1))); l.Add(("close", "Delete the group, keep the apps", () => KeepGroups([.. all.Where((_, k) => k != at)]))); Menu(g.Name, [.. l]); } dots.Click += (_, _) => Open();
             var tiles = new List<UIElement>(); foreach (var p in g.Apps) { var b = Tile(Ui.AppIcon(p.Target, 34), Short(p.Name), p.Name + (Catalog.Missing(p) ? ", missing" : ""), () => Run(p)); if (Catalog.Missing(p)) b.Opacity = .5; Context(b, () => { int j = Array.IndexOf(g.Apps, p); Pin[] Moved(int to) { var r = g.Apps.ToArray(); (r[j], r[to]) = (r[to], r[j]); return r; } var l = new List<(string, string, Action)> { ("play", "Open", () => Run(p)) }; if (j > 0) l.Add(("back", "Move earlier", () => Put(g with { Apps = Moved(j - 1) }))); if (j < g.Apps.Length - 1) l.Add(("right", "Move later", () => Put(g with { Apps = Moved(j + 1) }))); l.Add(("close", "Take out of the group", () => Put(g with { Apps = [.. g.Apps.Where(x => x != p)] }))); Menu(p.Name, [.. l]); }); tiles.Add(b); }
-            if (g.Apps.Length < 24) tiles.Add(Tile(new Border { Height = 34, Child = Ui.Icon("plus", 22) }, Lang.S("Add"), $"{Lang.S("Add an app to")} {g.Name}", () => { sub = "apps"; Rebuild(); })); var c = Ui.Card(Ui.Column(4, Ui.Sides(Ui.Data(g.Name, 13, 600), dots), Ui.Grid(4, 3, [.. tiles])), "#ffffff0d"); c.Margin = new(0, 9, 0, 0); box.Children.Add(c);
+            if (g.Apps.Length < 24) tiles.Add(Tile(new Border { Height = 34, Child = Ui.Icon("plus", 22) }, Lang.S("Add"), $"{Lang.S("Add an app to")} {g.Name}", () => { sub = "apps"; Rebuild(); })); var c = Ui.Card(Ui.Column(4, Ui.Sides(Ui.Data(g.Name, 13, 600), dots), Ui.Grid(5, 0, [.. tiles])), "#ffffff0d"); c.Margin = new(0, 9, 0, 0); box.Children.Add(c);
         }
         return box;
     }
-    static Button Tile(UIElement face, string name, string full, Action go) => Ui.Button(Ui.Column(6, face, new TextBlock { Text = name, FontSize = 11.5, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 84 }), full, go, null, 14, new(0, 9, 0, 9));
+    static Button Tile(UIElement face, string name, string full, Action go) => Ui.Button(Ui.Column(6, face, new TextBlock { Text = name, FontSize = 11.5, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 74 }), full, go, null, 12, new(0, 9, 0, 8));
     void Context(Button b, Action open) { b.MouseRightButtonUp += (_, e) => { e.Handled = true; opener = b; open(); }; b.KeyDown += (_, e) => { if (e.Key == Key.Apps || e.Key == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift || e.Key == Key.System && e.SystemKey == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift) { e.Handled = true; opener = b; open(); } }; }
     UIElement Pinned()
     {
         var all = new List<UIElement>();
-        foreach (var p in Pins) { bool gone = Catalog.Missing(p); var b = Tile(Ui.AppIcon(p.Target, 38), Short(p.Name), p.Name + (gone ? ", missing" : ""), () => Run(p)); if (gone) b.Opacity = .5; Context(b, () => PinMenu(p)); all.Add(b); }
-        foreach (var n in new[] { "Pebblewick", "Volt" }) if (Companion.Find(n) is { } a && all.All(e => AutomationProperties.GetName(e) != n)) all.Add(Tile(Ui.AppIcon(a.Target, 38), n, n, () => { CloseActive(); Companion.Toggle(n); }));
-        all.Add(Tile(new Border { Height = 38, Child = Ui.Icon("pods", 31) }, "Devices", "Devices", () => DevicesPanel.For(Screen).Launch(behind: this)));
-        var folders = Ui.Grid(4, 6, [.. new[] { ("Desktop", Environment.SpecialFolder.DesktopDirectory), ("Documents", Environment.SpecialFolder.MyDocuments), ("Downloads", Environment.SpecialFolder.UserProfile), ("Pictures", Environment.SpecialFolder.MyPictures) }.Select(f => { var path = Environment.GetFolderPath(f.Item2); if (f.Item1 == "Downloads") path = Path.Combine(path, "Downloads"); var p = new Pin(f.Item1, path); var b = Ui.Pill(f.Item1, () => Run(p)); b.Padding = new(2, 8, 2, 8); Context(b, () => PinMenu(p)); return b; })]); folders.Margin = new(-3, 9, -3, 0);
-        return Ui.Column(0, Ui.Grid(4, 3, [.. all]), folders);
+        foreach (var p in Pins) { bool gone = Catalog.Missing(p); var b = Tile(Ui.AppIcon(p.Target, 40), Short(p.Name), p.Name + (gone ? ", missing" : ""), () => Run(p)); if (gone) b.Opacity = .5; Context(b, () => PinMenu(p)); all.Add(b); }
+        foreach (var n in new[] { "Pebblewick", "Volt" }) if (Companion.Find(n) is { } a && all.All(e => AutomationProperties.GetName(e) != n)) all.Add(Tile(Ui.AppIcon(a.Target, 40), n, n, () => { CloseActive(); Companion.Toggle(n); }));
+        all.Add(Tile(new Border { Height = 40, Child = Ui.Icon("pods", 31) }, "Devices", "Devices", () => DevicesPanel.For(Screen).Launch(behind: this)));
+        var folders = Ui.Grid(4, 6, [.. new[] { ("Desktop", Environment.SpecialFolder.DesktopDirectory), ("Documents", Environment.SpecialFolder.MyDocuments), ("Downloads", Environment.SpecialFolder.UserProfile), ("Pictures", Environment.SpecialFolder.MyPictures) }.Select(f => { var path = Environment.GetFolderPath(f.Item2); if (f.Item1 == "Downloads") path = Path.Combine(path, "Downloads"); var p = new Pin(f.Item1, path); var b = Ui.Pill(f.Item1, () => Run(p)); b.Padding = new(2, 8, 2, 8); Context(b, () => PinMenu(p)); return b; })]); folders.Margin = new(-3, 9, -3, 9); low.Child = Ui.Column(0, Pages.Hair(), folders);
+        return Ui.Column(0, Ui.Grid(6, 0, [.. all]));
     }
     UIElement Recent()
     {
@@ -225,10 +235,10 @@ sealed class StartPanel : Panel
     static TextBlock Caption(string s) { var t = Ui.Text(s, 11.5, 600, .75); t.Margin = new(13, 7, 13, 5); return t; }
     Button Item(string icon, string name, string? why, Action go)
     {
-        var b = Ui.Button(Ui.Row(14, Ui.Icon(icon, 18), why == null ? Ui.Text(name, 13) : Ui.Column(0, Ui.Text(name, 13), Ui.Text(why, 10.5, 400, .8))), name + (why == null ? "" : ", not available, " + why), go, null, 12, new(13, 0, 13, 0)); b.Height = 42; b.HorizontalContentAlignment = HorizontalAlignment.Left; if (why != null) { b.Opacity = .62; AutomationProperties.SetHelpText(b, why); } Ui.SetHover(b, Ui.B("#ffffff1f"));
+        var b = Ui.Button(Ui.Row(14, Ui.Icon(icon, 16), why == null ? Ui.Text(name, 13) : Ui.Column(0, Ui.Text(name, 13), Ui.Text(why, 10.5, 400, .8))), name + (why == null ? "" : ", not available, " + why), go, null, 9, new(10, 0, 10, 0)); b.Height = why == null ? 34 : 46; if (name == PowerFlow.Name(PowerAct.ShutDown) || name.StartsWith("Delete", StringComparison.Ordinal)) b.Foreground = Ui.B("#ff9c95"); b.HorizontalContentAlignment = HorizontalAlignment.Left; if (why != null) { b.Opacity = .62; AutomationProperties.SetHelpText(b, why); } Ui.SetHover(b, Ui.B("#ffffff1f"));
         b.GotKeyboardFocus += (_, _) => b.Background = Ui.B("#ffffff1c"); b.LostKeyboardFocus += (_, _) => b.Background = Brushes.Transparent; choices.Add(b); return b;
     }
-    static Border Flyout(UIElement child, double width, bool trailing) => new() { Child = child, Width = width, Padding = new(6), Margin = new(13, 0, 13, 8), CornerRadius = new(20), Background = Ui.B(Comfort.HighContrast ? "#000000" : "#1d212af2"), BorderBrush = Ui.B("#ffffff30"), BorderThickness = new(1), HorizontalAlignment = trailing ? HorizontalAlignment.Right : HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, RenderTransformOrigin = new(trailing ? .8 : .2, 1), Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 7, Direction = 270, Opacity = .38 } };
+    static Border Flyout(UIElement child, double width, bool trailing) => new() { Child = child, Width = width, Padding = new(6), Margin = new(13, 0, 13, 8), CornerRadius = new(14), Background = Ui.B(Comfort.HighContrast ? "#000000" : "#101316f5"), BorderBrush = Ui.B("#ffffff30"), BorderThickness = new(1), HorizontalAlignment = trailing ? HorizontalAlignment.Right : HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, RenderTransformOrigin = new(trailing ? .8 : .2, 1), Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 7, Direction = 270, Opacity = .38 } };
     void Overlay() => Overlay(true);
     void Overlay(bool animate)
     {

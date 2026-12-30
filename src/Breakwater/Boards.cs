@@ -60,6 +60,9 @@ static class Commands
             bool sound = m.Groups[1].Value is "volume" or "kelantangan"; if (!m.Groups[2].Success) return sound ? new("volume", Error: "Add a number from 0 to 100, such as volume 35.") : null; int n = int.Parse(m.Groups[2].Value);
             return sound ? n is >= 0 and <= 100 ? new("volume", n) : new("volume", n, Error: "Volume goes from 0 to 100.") : n is >= 1 and <= 90 ? new("focus", n) : new("focus", n, Error: "A timer runs from 1 to 90 minutes.");
         }
+        var l = Regex.Match(low, @"^(?:brightness|kecerahan) (-?\d{1,9})\s?%?$"); if (l.Success) { int n = int.Parse(l.Groups[1].Value); return n is >= 0 and <= 100 ? new("light", n) : new("light", n, Error: "Brightness goes from 0 to 100."); }
+        var p = Regex.Match(low, @"^(?:power|kuasa) (saver|efficiency|balanced|performance)$"); if (p.Success) return new("power", p.Groups[1].Value switch { "balanced" => 1, "performance" => 2, _ => 0 });
+        if (Regex.Match(s, @"^(mute|unmute|senyapkan) (.+)$", RegexOptions.IgnoreCase) is { Success: true } q) return new("mute", q.Groups[1].Value.ToLowerInvariant() == "unmute" ? 0 : 1, q.Groups[2].Value);
         if (Regex.Match(s, @"^(?:open|launch|buka) (.+)$", RegexOptions.IgnoreCase) is { Success: true } o) return new("open", Text: o.Groups[1].Value);
         if (Regex.Match(s, @"^(?:switch to|use|tukar ke) (.+)$", RegexOptions.IgnoreCase) is { Success: true } d) return new("output", Text: d.Groups[1].Value);
         return low switch { "next prayer" or "solat seterusnya" => new("prayer"), "capture screen" or "capture" or "tangkap skrin" => new("capture"), "toggle volt" => new("volt"), "pebblewick night" or "pebblewick day" => new("town", Text: low[11..]), _ => null };

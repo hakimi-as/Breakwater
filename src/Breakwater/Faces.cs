@@ -66,7 +66,7 @@ sealed class Leaf(bool wide, bool change, Widget host)
 /// <summary>The fifteen widgets as they stand on the desktop. Each is drawn for what it tells; the values are those that Home and the dock show too.</summary>
 static class Faces
 {
-    static readonly int[] hush = [0, 3, 6, 7, 10];
+    public static readonly int[] hush = [0, 3, 6, 7, 10];
     /// <summary>What makes it a different picture. Everything else is brought up to date in place.</summary>
     public static string Key(int id) => Scenes.Private + id switch
     {
@@ -76,7 +76,7 @@ static class Faces
     };
     public static Face Make(int id, Leaf k)
     {
-        Tiles.Look(id); if (Scenes.Private && hush.Contains(id)) { k.Put(Ui.Icon("eye", 34, Leaf.B(Leaf.Three)), k.W / 2 - 17, 50); k.Word("Hidden", 16, 98, 17, 600, w: k.W - 32, to: TextAlignment.Center).Text = Lang.S("Hidden"); k.Word(Lang.S("Presenting"), 16, 123, 12, 400, Leaf.Two, k.W - 32, TextAlignment.Center); return new(() => { }); }
+        Tiles.Look(id); if (Scenes.Private && hush.Contains(id)) { k.Put(Ui.Icon("lock", 34, Leaf.B(Leaf.Three)), k.W / 2 - 17, 50); k.Word("Hidden", 16, 98, 17, 600, w: k.W - 32, to: TextAlignment.Center).Text = Lang.S("Hidden"); k.Word(Lang.S("Presenting"), 16, 123, 12, 400, Leaf.Two, k.W - 32, TextAlignment.Center); return new(() => { }); }
         return id switch { 0 => Music(k), 1 => Sky(k), 2 => Pray(k), 3 => Agenda(k), 4 => Timer(k), 5 => System_(k), 6 => Tasks(k), 7 => Notes(k), 8 => Device(k), 9 => Clock(k), 10 => Photo(k), 11 => Volume(k), 12 => Countdown(k), 13 => World(k), _ => Keys(k) };
     }
 
@@ -313,7 +313,7 @@ static class Faces
     // ------------------------------------------------------------ shortcuts
     static Face Keys(Leaf k)
     {
-        void Hide() { Scenes.Return(Scenes.Current == "Presentation" ? "Personal" : "Presentation"); k.Host.Rebuild(); } (string icon, string name, string full, Action go, bool on)[] all = [("timer", "Focus", "Focus", Tiles.Toggle, Focus.On), ("eye", "Private", "Private mode", Hide, Scenes.Current == "Presentation"), ("shot", "Capture", "Capture", () => k.Go("capture"), false), ("mic", "Call check", "Call check", () => Drawer.For(k.Host.Screen).Show("sound", 3), false)];
+        void Hide() { Scenes.Flip(); k.Host.Rebuild(); } (string icon, string name, string full, Action go, bool on)[] all = [("timer", "Focus", "Focus", Tiles.Toggle, Focus.On), ("eye", "Private", "Private mode", Hide, Scenes.Current == "Presentation"), ("shot", "Capture", "Capture", () => k.Go("capture"), false), ("mic", "Call check", "Call check", () => Drawer.For(k.Host.Screen).Show("sound", 3), false)];
         double w = k.Wide ? 67.25 : 87.5, h = k.Wide ? 96 : 56; for (int i = 0; i < 4; i++)
         {
             var (icon, name, full, go, on) = all[i]; var glyph = Ui.Icon(icon, 20); glyph.HorizontalAlignment = HorizontalAlignment.Center; var t = Ui.Text(name, 12, 600); t.HorizontalAlignment = HorizontalAlignment.Center; var b = Ui.Button(Ui.Column(k.Wide ? 12 : 4, glyph, t), full + (on ? ", on" : ""), go, "#ffffff0d", 12, new(2)); double x = 16 + (k.Wide ? i : i % 2) * (w + 8), y = 16 + (k.Wide ? 0 : i / 2) * (h + 8); k.Put(b, x, y, w, h); var push = new TranslateTransform(); b.RenderTransform = push;

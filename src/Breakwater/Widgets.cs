@@ -51,6 +51,8 @@ sealed class Widget : Sheet
         Fill(all, w); (mini, big, small, toned, q, full, high) = (null, null, false, false, 0, w, h); Radius = Round; if (was) Restyle(); var a = Screen.Work; double W = Math.Round(w * K), H = Math.Round(h * K); if (!Carried) Place(Math.Round(a.L + At.X * Math.Max(0, a.W - W)), Math.Round(a.T + At.Y * Math.Max(0, a.H - H)), W, H); face.Tick(); if (focus) main.Focus();
     }
     string Key() => Faces.Key(Id) + At.Wide; public void Rebuild() { if (mini == null && face?.Held?.Invoke() != true) Build(); } public void Tick() { if (mini != null || steered) return; if (Key() != key) { if (face?.Held?.Invoke() != true) Build(true); } else face?.Tick(); }
+    /// <summary>What is private is gone before anything moves; the panes close over what is left.</summary>
+    public void Hush(bool on, double wait) { if (mini != null || steered) return; Build(); if (Faces.hush.Contains(Id) && Visible && Host.Child is Grid g) Shutter.Over(g, on, wait); }
     void Act() { if (face?.Tap is { } tap) { tap(); return; } if (Id == 9) { Standby.Show(Screen); return; } App.Shell?.NotchOn(Screen)?.Go(Tiles.Opens[Id]); }
 
     // ---- what moves it
@@ -91,6 +93,7 @@ static class Widgets
 {
     static readonly Dictionary<int, Widget> all = []; static readonly DispatcherTimer beat = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(500) }; static bool raised, wired, hidden;
     public static Berth Where(int id) => Store.Now.WidgetsDocked.Contains(id) ? Berth.Dock : Out(id) ? Berth.Desktop : Berth.Home; public static bool Out(int id) => Store.Now.WidgetsOut.Any(w => w.Id == id); public static int Count => all.Count; public static IEnumerable<Widget> All => all.Values;
+    public static void Hush(bool on) { int i = 0; foreach (var w in all.Values) w.Hush(on, Faces.hush.Contains(w.Id) ? .06 + .03 * i++ : 0); }
     static void Wire()
     {
         if (wired) return; wired = true; Store.Changed += () => { if ((Store.Touched & Touch.Widget) != 0) Sync(); if ((Store.Touched & Touch.Widget) != 0 || (Store.Touched & Touch.Notch) != 0) foreach (var w in all.Values) w.Style(); }; Comfort.Changed += () => { foreach (var w in all.Values) w.Style(); }; void Tick() { foreach (var w in all.Values) w.Tick(); }

@@ -53,6 +53,7 @@ static class Ui
         ["eye"] = "M2 12q10-14 20 0-10 14-20 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0", ["check"] = "M5 13l4 4L19 7", ["plus"] = "M12 5v14M5 12h14", ["warn"] = "M12 4L2.8 20h18.4zM12 10v5M12 17.4v.2",
     };
     public static Geometry Outline(string name) => Geometry.Parse(paths[name]);
+    public static string PathOf(string name) => paths[name];
     public static FrameworkElement Icon(string name, double size = 17, Brush? brush = null)
     {
         var solid = name is "win" or "play" or "pause" or "next" or "prev";

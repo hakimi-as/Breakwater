@@ -140,6 +140,13 @@ static class Weather
         if (h?["time"] is not JsonArray at || h["temperature_2m"] is not JsonArray t || h["weather_code"] is not JsonArray w || !DateTime.TryParse(now, CultureInfo.InvariantCulture, out var from)) return []; var all = new List<Hour>();
         for (int i = 0; i < at.Count && i < t.Count && i < w.Count && all.Count < most; i++) if (DateTime.TryParse((string?)at[i], CultureInfo.InvariantCulture, out var d) && d > from.AddHours(-1) && t[i] is { } deg && w[i] is { } code) all.Add(new(d, (double)deg, (int)code)); return [.. all];
     }
+    /// <summary>Hours without rain or snow. Now: they have begun already. Open: the forecast ends before the rain comes back.</summary>
+    public record Dry(DateTime From, DateTime To, bool Now, bool Open);
+    public static bool Wet(int code) => code >= 51;
+    public static Dry? NextDry(Hour[] all, DateTime now)
+    {
+        var h = all.SkipWhile(x => x.At.AddHours(1) <= now).ToArray(); int a = Array.FindIndex(h, x => !Wet(x.Code)); if (a < 0) return null; int b = a; while (b + 1 < h.Length && !Wet(h[b + 1].Code) && h[b + 1].At == h[b].At.AddHours(1)) b++; return new(h[a].At, h[b].At.AddHours(1), h[a].At <= now, b == h.Length - 1);
+    }
     public static string Degrees(double c) => $"{(Metric ? c : c * 9 / 5 + 32):0}°";
     public static string Sky(int code) => code switch { 0 => "Clear", 1 or 2 => "Partly cloudy", 3 => "Cloudy", 45 or 48 => "Fog", >= 51 and <= 57 => "Drizzle", 61 or 80 => "Light rain", 63 or 81 => "Rain", 65 or 82 => "Heavy rain", 66 or 67 => "Freezing rain", >= 71 and <= 77 or 85 or 86 => "Snow", >= 95 and <= 99 => "Thunderstorm", _ => "Unknown" };
 }

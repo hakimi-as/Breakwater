@@ -119,6 +119,7 @@ sealed class Fan : Panel
         if (!boat && t.Windows.Length > 0) { AutomationProperties.SetName(keys[0], "New window"); keys[0].ToolTip = "New window"; }
         Add(t.Pinned ? "Unpin" : "Pin", () => { var pins = Store.Now.Pins ?? Catalog.Defaults(); bool off = t.Pinned; Store.Set(s => s with { Pins = off ? [.. pins.Where(p => p.Target != t.Pin.Target)] : [.. pins, t.Pin] }); CloseActive(); if (off) App.Undoable($"{t.Pin.Name}: {Lang.S("Unpinned")}", () => Store.Set(s => s with { Pins = pins })); });
         if (many.Length > 1 && t.Windows.Length > 0) Add("Next display", () => { var w = shots[chosen].Win; int i = Array.FindIndex(many, m => m.Handle == w.Monitor); Desktop.MoveTo(w, many[(i + 1) % many.Length]); });
+        if (shots.Count > 0 && SplitPanel.Can(shots[chosen].Win) || t.Windows.Any(SplitPanel.Can)) Add("Adjust split", () => { var w = shots.Count > 0 && SplitPanel.Can(shots[chosen].Win) ? shots[chosen].Win : t.Windows.First(SplitPanel.Can); CloseActive(false); SplitPanel.Show(w); });
         if (Audio.SessionsOf(t.Pin.Exe ?? t.Windows.FirstOrDefault()?.Exe).Length > 0) Add("Mixer", () => Drawer.For(Screen).Show("sound", 2));
         if (t.Windows.Length > 0) Add(t.Windows.Length == 1 ? "Close" : "Close all", () => { foreach (var w in t.Windows) Desktop.Close(w); CloseActive(false); }, true);
         var g = Ui.Grid(keys.Count > 4 && Width < 300 ? 3 : keys.Count, 0, [.. keys]); g.Margin = new(-6, 2, -6, 0); body.Children.Add(new Border { Height = .8, Background = Ui.B("#ffffff1f"), Margin = new(0, 6, 0, 0) }); body.Children.Add(g);

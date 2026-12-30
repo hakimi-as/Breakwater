@@ -125,11 +125,11 @@ static partial class Pages
         void Keep(Func<DeskData, DeskData> f) { if (!Desk.Set(f)) App.Fail("That could not be saved."); } static IEnumerable<string> tasks_() => Desk.Now.Tasks.Select(t => t.ToString());
     }
     static int month;
+    static readonly MonthGrid passage = new();
     static PageView Calendar(Notch n)
     {
-        var today = DateTime.Today; var d = new DateTime(today.Year, today.Month, 1).AddMonths(month); var f = System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat; int first = (int)f.FirstDayOfWeek, pad = ((int)d.DayOfWeek - first + 7) % 7; var cells = new List<UIElement>(); TextBlock Cell(string s, double o = 1) => new() { Text = s, FontSize = 12.5, Opacity = o, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        for (int i = 0; i < 7; i++) cells.Add(Cell(f.ShortestDayNames[(first + i) % 7], .6)); for (int i = 0; i < pad; i++) cells.Add(new Border()); for (int i = 1; i <= DateTime.DaysInMonth(d.Year, d.Month); i++) { var day = d.AddDays(i - 1); int due = Desk.Now.Tasks.Count(t => !t.Done && t.Due?.ToLocalTime().Date == day); cells.Add(new Border { Height = 28, CornerRadius = new(14), Background = day == today ? Ui.B("#ffcb7840") : due > 0 ? Ui.B("#ffffff1c") : null, Child = Cell(i.ToString()), ToolTip = due > 0 ? $"{due} due" : null }); }
-        void Go(int by) { month = by == 0 ? 0 : month + by; n.Rebuild(); n.Restyle(); } var grid = Ui.Grid(7, 3, [.. cells]); grid.Margin = new(-1.5, 12, -1.5, 8); return new(Ui.Column(0, Head(n, d.ToString("MMMM yyyy"), "", Ui.Row(4, Round("back", "Previous month", () => Go(-1), 32), Round("ring", "This month", () => Go(0), 32), Round("right", "Next month", () => Go(1), 32))), grid, Say("Your own tasks with a time are marked. No online calendar is connected.")), null, () => DateTime.Today.ToString() + month, () => month = 0);
+        var today = DateTime.Today; var d = new DateTime(today.Year, today.Month, 1).AddMonths(month);
+        void Go(int by) { month = by == 0 ? 0 : month + by; n.Rebuild(); n.Restyle(); } var grid = passage.Make(d, 28, 12.5, day => Desk.Now.Tasks.Count(t => !t.Done && t.Due?.ToLocalTime().Date == day)); grid.Margin = new(-1.5, 12, -1.5, 8); return new(Ui.Column(0, Head(n, d.ToString("MMMM yyyy"), "", Ui.Row(4, Round("back", "Previous month", () => Go(-1), 32), Round("ring", "This month", () => Go(0), 32), Round("right", "Next month", () => Go(1), 32))), grid, Say("Your own tasks with a time are marked. No online calendar is connected.")), null, () => DateTime.Today.ToString() + month, () => { if (n.State.Page != "calendar") month = 0; });
     }
     static PageView Sky(Notch n)
     {

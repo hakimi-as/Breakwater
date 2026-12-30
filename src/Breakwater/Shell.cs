@@ -290,7 +290,8 @@ sealed class Shell : IDisposable
     public Notch NotchHere() { var s = ScreenHere(); return notches.FirstOrDefault(n => n.Screen.Handle == s.Handle) ?? notches[0]; }
     public Notch? NotchOn(Screen32 s) => notches.FirstOrDefault(n => n.Screen.Handle == s.Handle);
     /// <summary>Whether they may be seen, or what they may say, has changed.</summary>
-    public void Notches() { foreach (var n in notches) { n.Settle(); if (Scenes.Private) n.Shut(false); n.Restyle(); } if (Scenes.Private) Panel.CloseActive(false); Cutouts.Settle(); foreach (var d in docks) d.Stock(); player?.Update(); }
+    bool hushed;
+    public void Notches() { bool turned = hushed != Scenes.Private; hushed = Scenes.Private; if (turned) { Activity.Hush(hushed); Widgets.Hush(hushed); } foreach (var n in notches) { n.Settle(); if (Scenes.Private) n.Shut(false); n.Restyle(); } if (Scenes.Private) Panel.CloseActive(false); Cutouts.Settle(); foreach (var d in docks) d.Stock(); player?.Update(); }
     public void Refresh() { GlassFade = .52; foreach (var d in docks) { d.Restyle(); d.Sync(); d.Fill(); } foreach (var r in rails) r.Restyle(); Panel.RestyleAll(); toast?.Restyle(); foreach (var n in notches) n.Restyle(); player?.Restyle(); OnMedia(); Tucks(); }
     string song = ""; void OnMedia()
     {
@@ -391,7 +392,7 @@ sealed class Rail : IDisposable
     public void Badge(bool on) => dot.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
     readonly Border voice = new(); string said = ""; readonly Live volume = new(() => Audio.Output, (t, v) => Audio.SetVolume(false, t, v), App.Notice), light = new(() => Brightness.Now, Brightness.Set, App.Notice);
     /// <summary>The sign for sound is the thing that makes it.</summary>
-    void Voice() { string sign = Audio.Output.Muted ? "mute" : Devices.Now is { } d ? DevicesPanel.Glyph(d.Kind) : "sound"; if (sign == said) return; said = sign; voice.Child = Ui.Icon(sign, 16); }
+    void Voice() { string sign = Audio.Output.Muted ? "mute" : Devices.Now is { } d ? DevicesPanel.Glyph(d.Kind) : "sound"; if (sign == said) return; Silhouette.Turn(voice, said, sign, 16); said = sign; }
     void Links() { if (keys.TryGetValue("bt", out var b)) b.Opacity = Radios.Bluetooth.On ? 1 : .45; if (keys.TryGetValue("wifi", out var w)) w.Opacity = Radios.Wifi.On ? 1 : .45; }
     void Power(string _) { bool have = Battery.Percent != null; keys["battery"].Visibility = have ? Visibility.Visible : Visibility.Collapsed; charge.Text = $"{Battery.Percent}%{(Battery.Charging ? " ⚡" : "")}"; AutomationProperties.SetName(keys["battery"], $"Battery {Battery.Percent}%{(Battery.Charging ? ", charging" : "")}"); }
     public void Settle(bool now = false) { bool hide = Gone || !over && Panel.Active is null or Fan && (Store.Saved.RailEdge == Edge.Auto || Store.Saved.RailEdge == Edge.Maximized && Desktop.Maximized.Contains(Screen.Handle) || Store.Saved.RailEdge == Edge.Hybrid && Desktop.Working.Contains(Screen.Handle)); if (!Gone) glass.Show(true); else if (tucked && up.Settled) glass.Show(false); if (hide == tucked && !now) return; tucked = hide; up.Target = hide ? 1 : 0; if (!hide) win.Show(); Frame.Run(Step); }

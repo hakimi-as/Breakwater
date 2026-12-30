@@ -170,6 +170,8 @@ static class Activity
         bool had = Acts.Has("music"), focus = Acts.Has("focus"); if (Media.Now is { } t && (!Store.Now.MiniPlayer || Store.Now.NotchLyrics) && App.Shell?.Detached != true) { if (!had) Acts.Put(new("music", Rank.Music, "music", Private: true)); } else Acts.Drop("music");
         if (Focus.On) { if (!focus) { Acts.Chosen = null; Acts.Put(new("focus", Rank.Focus, "timer")); } } else Acts.Drop("focus"); Changed?.Invoke();
     }
+    /// <summary>Private mode came or went, said in the notch. What is private leaves it in the same moment.</summary>
+    public static void Hush(bool on) { Show("lock", on ? "Private mode on" : "Private mode off", null); Changed?.Invoke(); }
     static void Show(string icon, string text, double? value) { if (!Store.Now.NotchLevels || Clock < ours || Panel.Active is ControlPanel) return; Level = new(icon, text, "", value); Acts.Put(new("level", Rank.Level, "device", Clock + 1.6)); Changed?.Invoke(); }
     /// <summary>A line with something to say, for four seconds. It is kept in the list of notices for this session.</summary>
     public static void Say(string page, string text, string detail, string icon = "bell", Rank rank = (Rank)42) { Message = new(icon, text, detail, null, DateTime.Now, page == "" ? "message" : page); Past.RemoveAll(p => p.Text == text && p.Page == Message.Page); Past.Insert(0, Message); if (Past.Count > 12) Past.RemoveAt(12); if (Game.On) { Game.Queue(); Changed?.Invoke(); return; } if (Store.Now.NotchLevels || page != "") Acts.Put(new("message", rank, Message.Page, Clock + 4, true)); Changed?.Invoke(); }

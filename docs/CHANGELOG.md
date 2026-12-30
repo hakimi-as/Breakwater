@@ -1,5 +1,19 @@
 # Changes
 
+## 11.1.0-rc.20
+
+- Find on screen: type a word in Search and choose "Find on screen", or press Ctrl Shift F there. It is outlined wherever it stands, also in pictures. A click copies it, Shift-click its whole line. The screen is read once on this PC and forgotten when the search closes.
+- Search draws the control for what is typed: volume 30, brightness 60, timer 25, mute Spotify, power balanced. Nothing changes until Enter or the button.
+- Private mode closes dark panes over the desktop widgets that show something private, which is hidden before anything moves. Widgets used to take up to half a second to hide it. Search turns it on and off.
+- Use free time, under Focus, offers a session that ends five minutes before the next planner entry or prayer.
+- Adjust split, in the menu of an app and in Search, moves the edge between two windows side by side, with a way back.
+- The sound sign in the bar turns from a speaker into headphones or earbuds.
+- Weather says how long it stays dry, or when it should be dry again, with a reminder.
+- Shift-click two places in a song, or two lines of its lyrics, to repeat what is between them. L does the same from the keyboard.
+- The days of a month slide to their places in the next one.
+- Desk check, beside an entry in the planner, shows whether headphones, microphone, internet and battery are ready.
+- Fixed: the arrows of the calendar in the notch did not change the month, and Clocks showed "A" or "P" in place of the time.
+
 ## 11.1.0-rc.19
 
 - The notch is within reach while a song plays. A click on it always opens Home, also from the lyrics that opened under the pointer, and the lyrics have a Home button.

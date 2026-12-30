@@ -65,7 +65,7 @@ static class AppPair
     }
 
     const uint Async = 0x4000, NoOwnerOrder = 0x200;
-    static bool MoveTo(AppWindow w, Rect32 r, bool raise)
+    public static bool MoveTo(AppWindow w, Rect32 r, bool raise)
         => Ready(w) && Native.SetWindowPos(w.Hwnd, 0, r.L, r.T, r.W, r.H,
             Async | NoOwnerOrder | Native.NoActivate | (raise ? 0u : Native.NoZ));
 

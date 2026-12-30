@@ -155,7 +155,7 @@ abstract class Panel(string title, Screen32 screen, double width, double radius,
     }
     /// <summary>One step back, if this panel came from another.</summary>
     protected bool Back() { if (Behind is not { } p) return false; Behind = null; p.Go(true); p.Win.Dispatcher.BeginInvoke(() => { if (p.spot != null && Active == p && Named(p.Win, p.spot) is { } e) { e.Focus(); Keyboard.Focus(e); } }, DispatcherPriority.Loaded); return true; }
-    static UIElement? Named(DependencyObject o, string name) { if (o is UIElement { Focusable: true, IsVisible: true } u && AutomationProperties.GetName(u) == name) return u; for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) if (Named(VisualTreeHelper.GetChild(o, i), name) is { } f) return f; return null; }
+    protected static UIElement? Named(DependencyObject o, string name) { if (o is UIElement { Focusable: true, IsVisible: true } u && AutomationProperties.GetName(u) == name) return u; for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) if (Named(VisualTreeHelper.GetChild(o, i), name) is { } f) return f; return null; }
     /// <summary>Opened anew, not returned to.</summary>
     protected virtual void Fresh() { }
     void Go(bool focus)

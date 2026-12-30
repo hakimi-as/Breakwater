@@ -1,5 +1,16 @@
 # Changes
 
+## 11.1.0-rc.15
+
+What the bar shows can now be changed right there, without going to Windows' settings.
+
+- Wi-Fi opens the list of networks. A saved one connects with a click. A new one takes its password in its own row, and a wrong password can be corrected there. Windows keeps the password, Breakwater does not.
+- Bluetooth has its own place in the bar. It connects and disconnects headphones and speakers, finds and pairs new devices and removes old ones.
+- Sound chooses the output and the microphone, and has a volume for every app. Scroll on its sign for the volume, press the wheel to mute, right-click for the apps.
+- Battery shows the charge and time left, the power mode or power plan, and the brightness. Scroll on it for the brightness.
+- Control Center opens the same pages in its own place, and Escape goes back. Search knows them too: "connect" and the name of the headphones, "join" and the network.
+- AirPods Pro arrive in their case: the lid opens, they rise out and turn. Breakwater's own drawing.
+
 ## 11.1.0-rc.14
 
 The third part of Keel: Start, Search, Control Center, the menus and the panels beside them.

@@ -50,7 +50,7 @@ static class Ui
         ["back"] = "M19 12H5m6-6-6 6 6 6", ["pin"] = "M9 3h6v6l4 5H5l4-5zM12 14v7", ["ring"] = "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0",
         ["pull"] = "M12 3v9m-4-4 4 4 4-4M7 6H3v11h18V6h-4M9 21h6", ["pop"] = "M13 3h8v8m0-8L10 14M9 5H4a1 1 0 0 0-1 1v14h15v-5", ["backin"] = "M21 5L10 16m0-8v8h8M4 4v16h16", ["shrink"] = "M10 4v6H4M14 20v-6h6M10 10 3 3M14 14l7 7", ["layout"] = "M3 4h8v9H3zM15 4h6v5h-6zM3 17h8v3H3zM15 13h6v7h-6z", ["phone"] = "M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2M10 18h4", ["cmd"] = "M9 9V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3Z",
         ["chev"] = "m15 6-6 6 6 6", ["pen"] = "M4 15 16 3l5 5L9 20l-6 1zM14 6l4 4", ["clock"] = "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2", ["disc"] = "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0", ["grid"] = "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z", ["repeat"] = "M4 11V9a3 3 0 0 1 3-3h13m-3-3 3 3-3 3M20 13v2a3 3 0 0 1-3 3H4m3 3-3-3 3-3",
-        ["check"] = "M5 13l4 4L19 7", ["plus"] = "M12 5v14M5 12h14",
+        ["eye"] = "M2 12q10-14 20 0-10 14-20 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0", ["check"] = "M5 13l4 4L19 7", ["plus"] = "M12 5v14M5 12h14",
     };
     public static FrameworkElement Icon(string name, double size = 17, Brush? brush = null)
     {

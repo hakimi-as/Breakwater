@@ -138,6 +138,8 @@ static class Devices
     /// <summary>A made-up headset for checking the card. Marked as a demo and never part of the list or the route.</summary>
     public static void Test() { Trace("test card"); Heard?.Invoke(new(What.Connected, new("demo", "Tide One", "Headphones", [new("demo", "Tide One", true, 1, 3, Guid.Empty, "BTH", false, false)], false, true))); }
     const string Battery = "{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2";
+    /// <summary>The charge a device reports of itself, or null.</summary>
+    public static async Task<int?> Charge(string container) => (await Facts(container)).battery;
     static async Task<(string? evidence, string? model, int? battery)> Facts(string container)
     {
         try

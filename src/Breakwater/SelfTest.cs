@@ -117,7 +117,7 @@ static class Probe
         if (Environment.GetCommandLineArgs().Contains("--stress"))
         {
             // Every panel 20 times: half are turned round part-way and reopened at once. Then 100 window lists.
-            var self = Process.GetCurrentProcess(); Panel[] all = [StartPanel.For(s), SearchPanel.For(s), FinishPanel.For(s, 300), ControlPanel.For(s), HubPanel.For(s), SpacesPanel.For(s, 300), AgendaPanel.For(s), DevicesPanel.For(s)]; int wrong = 0;
+            L("Wi-Fi descriptions", await Wlan.Try()); var self = Process.GetCurrentProcess(); Panel[] all = [StartPanel.For(s), SearchPanel.For(s), FinishPanel.For(s, 300), ControlPanel.For(s), HubPanel.For(s), SpacesPanel.For(s, 300), AgendaPanel.For(s), DevicesPanel.For(s), Drawer.For(s)]; int wrong = 0;
             foreach (var p in all) for (int i = 0; i < 20; i++) { p.Launch(); if (Panel.Active != p) wrong++; await Task.Delay(i % 2 == 0 ? 40 : 110); Panel.CloseActive(); if (Panel.Active != null) wrong++; if (i % 2 == 0) await Task.Delay(25); }
             await Task.Delay(700); int stuck = all.Count(p => p.Visible); L("Panels opened and closed", $"{all.Length} × 20, {wrong} wrong owners, {stuck} left on screen");
             async Task<(long mb, int handles)> Weigh() { await Task.Delay(700); GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); self.Refresh(); return (self.PrivateMemorySize64 / 1048576, self.HandleCount); }

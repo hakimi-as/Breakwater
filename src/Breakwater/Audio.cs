@@ -52,6 +52,19 @@ interface IAudioSessionEvents
     void OnGroupingParamChanged(in Guid g, in Guid c); void OnStateChanged(int s); void OnSessionDisconnected(int r);
 }
 
+[ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioMeterInformation { [PreserveSig] int GetPeakValue(out float v); }
+/// <summary>The interface behind Windows' own sound settings. Microsoft does not document it, so every use is checked against what Windows says afterwards.</summary>
+[ComImport, Guid("F8679F50-850A-41CF-9C72-430F290290C8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IPolicyConfig { void a(); void b(); void c(); void d(); void e(); void f(); void g(); void h(); void i(); void j(); [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string id, int role); }
+[ComImport, Guid("2A07407E-6497-4A18-9787-32F79BD0D98F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IDeviceTopology { void GetConnectorCount(out int n); [PreserveSig] int GetConnector(int i, out IConnector c); }
+[ComImport, Guid("9C2C4058-23F5-41DE-877A-DF3AF236A09E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IConnector { void a(); void b(); void c(); void d(); void e(); void f(); void g(); [PreserveSig] int GetDeviceIdConnectedTo([MarshalAs(UnmanagedType.LPWStr)] out string id); }
+[StructLayout(LayoutKind.Sequential)] struct KsKey { public Guid Set; public int Id, Flags; }
+[ComImport, Guid("28F54685-06FD-11D2-B27A-00A0C9223196"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IKsControl { [PreserveSig] int KsProperty(ref KsKey p, int size, nint data, int length, out int got); }
+
 /// <summary>What Windows last confirmed about one control.</summary>
 record Reading(bool Ok, string Target, string Name, double Value, bool Muted, long Revision, string? Reason = null)
 { public static Reading Off(string why) => new(false, "", "", 0, false, 0, why); }
@@ -185,6 +198,28 @@ static class Audio
         return x.vol.SetMasterVolumeLevelScalar((float)Math.Clamp(v, 0, 1), Us) >= 0;
     });
     public static Task<bool> SetMute(bool mic, string target, bool on) => work.Run(() => (mic ? capture : render) is { } x && x.id == target && x.vol.SetMute(on, Us) >= 0);
+    /// <summary>Makes this the output or microphone for everything. True only once Windows names it as the default.</summary>
+    public static Task<bool> Use(Endpoint e) => work.Run(() =>
+    {
+        if (all == null) return false; var p = (IPolicyConfig)Activator.CreateInstance(Type.GetTypeFromCLSID(new("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9"))!)!; bool ok = true;
+        try { for (int role = 0; role < 3; role++) ok &= p.SetDefaultEndpoint(e.Id, role) >= 0; } finally { Marshal.ReleaseComObject(p); }
+        if (!ok || all.GetDefaultAudioEndpoint(e.Render ? 0 : 1, 1, out var d) < 0) return false; d.GetId(out var id); return id == e.Id;
+    });
+    /// <summary>Asks the Bluetooth sound driver to call the device in this container, or to let it go. Says how many of its endpoints took the request, which is not yet a connection.</summary>
+    public static Task<int> Call(Guid container, bool on) => work.Run(() =>
+    {
+        int took = 0; if (all == null) return 0; all.EnumAudioEndpoints(2, 1 | 8, out var list); list.GetCount(out var n);
+        for (uint i = 0; i < n; i++)
+            try
+            {
+                list.Item(i, out var d); if (Describe(d, "", "", "").Container != container || d.Activate(typeof(IDeviceTopology).GUID, 23, 0, out var t) < 0 || ((IDeviceTopology)t).GetConnector(0, out var c) < 0 || c.GetDeviceIdConnectedTo(out var id) < 0) continue;
+                if (all.GetDevice(id, out var driver) < 0 || driver.Activate(typeof(IKsControl).GUID, 23, 0, out var k) < 0) continue; var key = new KsKey { Set = new("7FA06C40-B8F6-4C7E-8556-E8C33A12E54D"), Id = on ? 0 : 1, Flags = 1 }; if (((IKsControl)k).KsProperty(ref key, 24, 0, 0, out _) >= 0) took++;
+            }
+            catch (Exception x) when (x is COMException or InvalidCastException) { }
+        return took;
+    });
+    /// <summary>How loud the microphone hears now. It only moves while some app listens: Breakwater never opens the microphone for this.</summary>
+    public static Task<double> Hearing() => work.Run(() => { if (all == null || all.GetDefaultAudioEndpoint(1, 1, out var d) < 0 || d.Activate(typeof(IAudioMeterInformation).GUID, 23, 0, out var o) < 0) return 0; var m = (IAudioMeterInformation)o; try { return m.GetPeakValue(out var v) < 0 ? 0 : (double)v; } finally { Marshal.ReleaseComObject(m); } });
     public static Task<bool> SetSession(string key, double? v, bool? mute) => work.Run(() =>
         live.TryGetValue(key, out var s) && (v is not { } n || s.v.SetMasterVolume((float)Math.Clamp(n, 0, 1), Us) >= 0) && (mute is not { } m || s.v.SetMute(m, Us) >= 0));
     /// <summary>The sessions of one app; more than one means the choice is the user's.</summary>

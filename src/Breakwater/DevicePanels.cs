@@ -26,7 +26,7 @@ sealed class Stage : Border
     public void Show(string kind, string? media, string? model = null)
     {
         Stop(); inside.Children.Clear(); turn = null; Cursor = null;
-        if (media == null && Devices.Drawn(model) is { } set) { try { Photos([.. Enumerable.Range(0, 72).Select(i => Frame_(set, i))]); } catch (Exception e) when (Unreadable(e)) { Fail(kind, e.Message); } return; }
+        if (media == null && Devices.Drawn(model) is { } set) { try { Photos([.. Enumerable.Range(0, 72).Select(i => Frame_(set, i))], set); } catch (Exception e) when (Unreadable(e)) { Fail(kind, e.Message); } return; }
         if (media == null) { Symbol(kind); return; }
         try
         {
@@ -58,15 +58,37 @@ sealed class Stage : Border
     public bool HasClip => clip != null;
     public void Replay() { if (clip == null) return; clip.Position = TimeSpan.Zero; clip.Play(); }
     /// <summary>Nothing keeps decoding once it is out of sight.</summary>
-    public void Stop() { turn = null; job = null; if (clip == null) return; clip.Stop(); clip.Close(); clip.Source = null; clip = null; }
-    void Photos(string[] files)
+    public void Stop() { turn = null; arrive = null; opening = false; job = null; if (clip == null) return; clip.Stop(); clip.Close(); clip.Source = null; clip = null; }
+    /// <summary>How many pictures there are of the case opening, and how long they take. The last one runs into the first of the turntable.</summary>
+    public const int Opens = 54; const double Rise = 2.1; Action? arrive; bool opening;
+    static BitmapImage Picture(string file, int high) { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelHeight = high; b.UriSource = new(file); b.EndInit(); b.Freeze(); return b; }
+    /// <summary>The case opens and the earbuds rise out of it. A picture that is late holds the one before it.</summary>
+    static void Opening(Image img, string set, int high, double from, Func<bool> alive, Action done)
+    {
+        var all = new BitmapImage?[Opens]; int ready = 0, first = Math.Min(Opens - 1, (int)(from / Rise * Opens)); double start = -1;
+        try { all[first] = Picture(Frame_(set + "/open", first), high); } catch (Exception e) when (Unreadable(e)) { done(); return; } img.Source = all[first]; ready = first + 1;
+        Task.Run(() => { try { for (int i = first + 1; i < Opens; i++) { all[i] = Picture(Frame_(set + "/open", i), high); Volatile.Write(ref ready, i + 1); } } catch (Exception e) when (Unreadable(e)) { Volatile.Write(ref ready, -1); } });
+        Frame.Run(Step); bool Step(double dt, double now)
+        {
+            if (!alive()) return false; if (start < 0) start = now - from; int have = Volatile.Read(ref ready); if (have < 0) { done(); return false; }
+            int i = (int)((now - start) / Rise * Opens); if (i >= Opens && have == Opens) { done(); return false; } img.Source = all[Math.Clamp(i, first, have - 1)]; return true;
+        }
+    }
+    static (string key, long at) greeted;
+    /// <summary>The same arrival, small, for the notch. When the notice is written anew meanwhile, as when the battery is known, it goes on where it was.</summary>
+    public static Image Greet(string key, string set, double tall)
+    {
+        var img = new Image { Height = tall, VerticalAlignment = VerticalAlignment.Center }; RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality); long now = Environment.TickCount64; if (greeted.key != key || now - greeted.at > 8000) greeted = (key, now); double gone = (now - greeted.at) / 1000.0;
+        if (Quiet || gone >= Rise) img.Source = Still(set); else { bool live = true; img.Unloaded += (_, _) => live = false; Opening(img, set, 128, gone, () => live, () => img.Source = Still(set)); } return img;
+    }
+    void Photos(string[] files, string? opens = null)
     {
         if (files.Length < 24) throw new InvalidDataException("A turntable needs at least 24 photos."); var img = new Image { Stretch = Stretch.Uniform, Margin = new(6) }; RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality); inside.Children.Add(img); int n = files.Length, high = (int)(tall * 2); var cache = new System.Collections.Concurrent.ConcurrentDictionary<int, BitmapImage>();
-        BitmapImage Read(int i) { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelHeight = files[i].StartsWith("pack:", StringComparison.Ordinal) ? Math.Min(304, high) : high; b.UriSource = new(files[i]); b.EndInit(); b.Freeze(); return b; }
+        if (files[0].StartsWith("pack:", StringComparison.Ordinal)) high = Math.Min(304, high); BitmapImage Read(int i) => Picture(files[i], high);
         int Of(double a) => ((int)Math.Round(a / 360 * n) % n + n) % n; int rest = Of(35); cache[rest] = Read(rest);
-        Action<double> go = a => { if (cache.TryGetValue(Of(a), out var b)) img.Source = b; }; turn = go; Entrance(360, 2.2);
+        Action<double> go = a => { if (cache.TryGetValue(Of(a), out var b)) img.Source = b; }; turn = go; if (opens == null) Entrance(360, 2.2); else { arrive = () => { if (Quiet) { Entrance(); return; } int run = ++rotation; angle = 0; opening = true; Cursor = Cursors.SizeWE; Opening(img, opens, high, 0, () => opening = run == rotation && turn == go, () => { opening = false; Entrance(395, 2.6, true); }); }; arrive(); }
         // The others are read in the order they turn past. One that is late is passed over, so the turn never waits for the disk.
-        Task.Run(() => { for (int k = 1; k < n && turn == go; k++) try { int i = (rest + k) % n; cache[i] = Read(i); } catch (Exception e) when (Unreadable(e)) { } Dispatcher.BeginInvoke(() => { if (turn == go) go(angle); }); });
+        Task.Run(() => { for (int k = 1; k < n && turn == go; k++) try { int i = (rest + k) % n; cache[i] = Read(i); } catch (Exception e) when (Unreadable(e)) { } Dispatcher.BeginInvoke(() => { if (turn == go && !opening) go(angle); }); });
     }
     void Model(Model3DGroup m)
     {
@@ -83,8 +105,8 @@ sealed class Stage : Border
         angle += degrees;
         turn?.Invoke(angle);
     }
-    public void Spin() { if (turn != null) Entrance(360, 2.2); }
-    void Entrance(double sweep = 28, double seconds = 1.1) { int run = ++rotation; Cursor = Cursors.SizeWE; var go = turn!; if (Quiet) { angle = 35; go(angle); return; } double start = -1; angle = 35 - sweep; go(angle); Frame.Run(Step); bool Step(double dt, double now) { if (run != rotation || turn != go || IsMouseCaptured) return false; if (start < 0) start = now; double q = M.Clamp((now - start) / seconds); angle = 35 - sweep + sweep * (1 - Math.Pow(1 - q, 3)); go(angle); return q < 1; } }
+    public void Spin() { if (arrive != null) arrive(); else if (turn != null) Entrance(360, 2.2); }
+    void Entrance(double sweep = 28, double seconds = 1.1, bool gently = false) { int run = ++rotation; Cursor = Cursors.SizeWE; var go = turn!; if (Quiet) { angle = 35; go(angle); return; } double start = -1; angle = 35 - sweep; go(angle); Frame.Run(Step); bool Step(double dt, double now) { if (run != rotation || turn != go || IsMouseCaptured) return false; if (start < 0) start = now; double q = M.Clamp((now - start) / seconds); angle = 35 - sweep + sweep * (gently ? q * q * (3 - 2 * q) : 1 - Math.Pow(1 - q, 3)); go(angle); return q < 1; } }
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { if (turn == null) { if (clip != null) Replay(); return; } rotation++; grab = e.GetPosition(this); CaptureMouse(); e.Handled = true; }
     protected override void OnMouseMove(MouseEventArgs e) { if (!IsMouseCaptured) return; var p = e.GetPosition(this); angle += (p.X - grab.X) * .6; grab = p; turn?.Invoke(angle); }
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) => ReleaseMouseCapture();

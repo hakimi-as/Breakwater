@@ -11,7 +11,7 @@ sealed class ControlPanel : Panel
 {
     public static ControlPanel For(Screen32 s) => Get(s, x => new ControlPanel(x));
     const double W = 408, H = 480, In = 24, Wide = W - 2 * In, Half = 172; const string Amber = "#ffcb78", Quiet = "#caced3";
-    string fitted = ""; double small = 15; readonly Canvas canvas = new() { Width = W, Height = H }, player = new() { Background = Brushes.Transparent, ClipToBounds = true }; readonly Canvas radios = new() { Width = Half, Height = 116 }; readonly Border split = Pages.Hair(true); Spring big = new(0); bool wantBig, warned;
+    string fitted = ""; double small = 15; readonly Canvas canvas = new() { Width = W, Height = H }, player = new() { Background = Brushes.Transparent, ClipToBounds = true }; readonly Canvas radios = new() { Width = Half, Height = 116 }; readonly Border split = Pages.Hair(true); Spring big = new(0); bool wantBig;
     readonly Border cover = Ui.Cover(null, 44, 6); readonly TextBlock title = Ui.Text("", 15, 600), artist = Ui.Text("", 12), time = Ui.Text("", 12), length = Ui.Text("", 12); readonly Button prev, play, next, grow, start; readonly Slider seek, bright, sound; bool seeking; readonly RotateTransform turn = new();
     readonly Button bt, wifi, mic, output, screen, dock, town, volt, focus, mute; readonly TextBlock brightNote = Value(), soundNote = Value(), left = Ui.Text("", 12, 600); readonly Live light, volume;
     readonly System.Windows.Threading.DispatcherTimer tick = new(System.Windows.Threading.DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(250) };
@@ -19,14 +19,14 @@ sealed class ControlPanel : Panel
     {
         Origin = new(.78f, 0); light = new(() => Brightness.Now, Brightness.Set, App.Notice); volume = new(() => Audio.Output, (t, v) => Audio.SetVolume(false, t, v), App.Notice);
         var name = Ui.Text("Control Center", 22, 600); AutomationProperties.SetHeadingLevel(name, AutomationHeadingLevel.Level1); var gear = Tiles.Round("settings", "Breakwater settings", () => { CloseActive(false); SettingsWindow.Open(); }, 36, null, 20); gear.Margin = new(0, 0, -8, 0); Put(Ui.Sides(name, gear), In, 12, Wide, 44);
-        bt = Radio("bt", "Bluetooth", "bluetooth", 0, async () => await Radio_(RadioKind.Bluetooth, Radios.Bluetooth)); wifi = Radio("wifi", "Wi-Fi", "network-wifi", 60, async () => await Radio_(RadioKind.WiFi, Radios.Wifi)); Put(radios, In, 64, Half, 116); Put(split, W / 2, 68, 1, 108);
-        mic = Quick("mic", "Microphone", 0, () => { var m = Audio.Mic; if (!m.Ok) { Catalog.OpenSettings("privacy-microphone"); return; } _ = Check(Audio.SetMute(true, m.Target, !m.Muted)); }); output = Quick("pods", "Audio devices", 1, () => DevicesPanel.For(Screen).Launch()); screen = Quick("screen", "Display settings", 2, () => { CloseActive(false); Catalog.OpenSettings("display"); }); dock = Quick("dock", "Hide the dock until needed", 3, () => Store.Set(v => v.Hiding(!v.Hides))); town = Quick("town", "Pebblewick", 4, () => Companion.Toggle("Pebblewick")); volt = Quick("bolt", "Volt", 5, () => Companion.Toggle("Volt"));
+        bt = Radio("bt", "Bluetooth", 0, "bt"); wifi = Radio("wifi", "Wi-Fi", 60, "wifi"); Put(radios, In, 64, Half, 116); Put(split, W / 2, 68, 1, 108);
+        mic = Quick("mic", "Microphone", 0, () => { var m = Audio.Mic; if (!m.Ok) { Drawer.For(Screen).Show("sound", 1, this); return; } _ = Check(Audio.SetMute(true, m.Target, !m.Muted)); }); output = Quick("pods", "Sound", 1, () => Drawer.For(Screen).Show("sound", 0, this)); screen = Quick("screen", "Display settings", 2, () => { CloseActive(false); Catalog.OpenSettings("display"); }); dock = Quick("dock", "Hide the dock until needed", 3, () => Store.Set(v => v.Hiding(!v.Hides))); town = Quick("town", "Pebblewick", 4, () => Companion.Toggle("Pebblewick")); volt = Quick("bolt", "Volt", 5, () => Companion.Toggle("Volt"));
         focus = Quick("moon", "Focus", 6, () => { if (Focus.On) Focus.Stop(); else Focus.Start(); }, 72, left);
         bright = Ui.Slider("Display brightness", 0, light.Set); sound = Ui.Slider("Sound volume", 0, volume.Set); mute = Tiles.Round("sound", "Mute", () => { var o = Audio.Output; if (o.Ok) _ = Check(Audio.SetMute(false, o.Target, !o.Muted)); }, 28, null, 18);
         bright.ValueChanged += (_, _) => { if (Brightness.Now.Ok) brightNote.Text = $"{bright.Value * 100:0}%"; }; sound.ValueChanged += (_, _) => { if (Audio.Output is { Ok: true, Muted: false }) soundNote.Text = $"{sound.Value * 100:0}%"; };
         Level("Display", new Border { Width = 28, Child = Ui.Icon("sun", 18) }, brightNote, bright, 268); Level("Sound", mute, soundNote, sound, 344);
         foreach (var y in new[] { 186, 262, 422 }) Put(Pages.Hair(), In, y, Wide, 1);
-        var win = Ui.Button(Ui.Sides(Ui.Text("Windows settings", 13), Ui.Icon("pop", 14)), "Windows settings", () => HubPanel.For(Screen).Launch(), null, 10, new(8, 0, 10, 0)); win.HorizontalContentAlignment = HorizontalAlignment.Stretch; win.Foreground = Ui.B(Quiet); Put(win, In - 8, 428, Wide + 16, 44);
+        var win = Ui.Button(Ui.Sides(Ui.Text("System controls", 13), Ui.Icon("right", 14)), "System controls", () => HubPanel.For(Screen).Launch(behind: this), null, 10, new(8, 0, 10, 0)); win.HorizontalContentAlignment = HorizontalAlignment.Stretch; win.Foreground = Ui.B(Quiet); Put(win, In - 8, 428, Wide + 16, 44);
         prev = Tiles.Round("prev", "Previous track", () => _ = Media.Previous(), 36, null, 20); play = Tiles.Round("play", "Play", () => _ = Media.Toggle(), 36, null, 20); next = Tiles.Round("next", "Next track", () => _ = Media.Next(), 36, null, 20); grow = Tiles.Round("expand", "Expand the player", () => Grow(!wantBig), 28, null, 16); grow.RenderTransform = turn; grow.RenderTransformOrigin = new(.5, .5);
         artist.Foreground = time.Foreground = length.Foreground = Ui.B(Quiet); foreach (var t in new[] { time, length }) System.Windows.Documents.Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular);
         seek = Ui.Slider("Position in the song", 0, v => { if (Media.Now is { } t) { seeking = true; time.Text = Clock(TimeSpan.FromSeconds(v)); } }); seek.PreviewMouseLeftButtonUp += (_, _) => Commit(); seek.KeyUp += (_, _) => Commit(); void Commit() { if (!seeking) return; seeking = false; _ = Media.Seek(TimeSpan.FromSeconds(seek.Value)); }
@@ -41,11 +41,11 @@ sealed class ControlPanel : Panel
     static TextBlock Value() { var t = Ui.Text("", 17, 600); System.Windows.Documents.Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular); return t; }
     static void At(FrameworkElement e, double x, double y, double w = double.NaN, double h = double.NaN) { Canvas.SetLeft(e, x); Canvas.SetTop(e, y); if (!double.IsNaN(w)) e.Width = Math.Max(0, w); if (!double.IsNaN(h)) e.Height = h; }
     void Put(FrameworkElement e, double x, double y, double w, double h) { At(e, x, y, w, h); canvas.Children.Add(e); }
-    /// <summary>A radio: the row switches it, the arrow at its end opens Windows' own page.</summary>
-    Button Radio(string icon, string name, string page, double y, Action go)
+    /// <summary>A radio: the row opens its drawer, where it is switched and everything about it is done.</summary>
+    Button Radio(string icon, string name, double y, string page)
     {
-        var sign = new Border { Width = 26, Child = Ui.Icon(icon, 22) }; var note = Ui.Text("", 12); note.Foreground = Ui.B(Quiet); note.MaxWidth = 92; note.HorizontalAlignment = HorizontalAlignment.Left; var b = Ui.Button(Ui.Row(12, sign, Ui.Column(0, Ui.Text(name, 15, 600), note)), name, go, null, 10, new(8, 0, 0, 0)); b.HorizontalContentAlignment = HorizontalAlignment.Left; b.Tag = (sign, note); At(b, -8, y, Half + 4, 56); radios.Children.Add(b);
-        var more = Tiles.Round("right", $"{name} {Lang.S("in Windows settings")}", () => { CloseActive(false); Catalog.OpenSettings(page); }, 28, null, 14); At(more, Half - 34, y + 14); radios.Children.Add(more); return b;
+        var sign = new Border { Width = 26, Child = Ui.Icon(icon, 22) }; var note = Ui.Text("", 12); note.Foreground = Ui.B(Quiet); note.MaxWidth = 92; note.HorizontalAlignment = HorizontalAlignment.Left; var b = Ui.Button(Ui.Row(12, sign, Ui.Column(0, Ui.Text(name, 15, 600), note)), name, () => Drawer.For(Screen).Show(page, 0, this), null, 10, new(8, 0, 0, 0)); b.HorizontalContentAlignment = HorizontalAlignment.Left; b.Tag = (sign, note); At(b, -8, y, Half + 4, 56); radios.Children.Add(b);
+        var more = Ui.Icon("right", 14); At(more, Half - 27, y + 21); radios.Children.Add(more); return b;
     }
     static void State(Button b, bool on, string note, string name) { var (sign, text) = ((Border, TextBlock))b.Tag; System.Windows.Documents.TextElement.SetForeground(sign, Ink(on)); text.Text = note; AutomationProperties.SetName(b, $"{name}, {note}"); AutomationProperties.SetItemStatus(b, on ? "On" : "Off"); }
     static Brush Ink(bool on) => Ui.B(on ? Amber : Quiet);
@@ -65,12 +65,6 @@ sealed class ControlPanel : Panel
     public const double Thumb = 11;
 
     // ------------------------------------------------------------ life
-    async Task Radio_(RadioKind k, RadioView v)
-    {
-        string page = k == RadioKind.Bluetooth ? "bluetooth" : "network-wifi"; if (!v.Ok) { CloseActive(false); Catalog.OpenSettings(page); return; }
-        if (k == RadioKind.Bluetooth && v.On && !warned && await Radios.ConnectedInput() is > 0 and var n) { warned = true; App.Notice($"{(n == 1 ? "A Bluetooth keyboard, mouse or pen is" : n + " Bluetooth input devices are")} connected and would stop working. Press again to turn Bluetooth off."); return; }
-        warned = false; if (await Radios.Set(k, !v.On) is { } why) App.Notice(why + " You can change it in Windows settings.");
-    }
     public void Toggle(bool player_) { if (Active == this && wantBig == player_) { CloseActive(); return; } Grow(player_); if (Active != this) Launch(); }
     void Grow(bool on) { wantBig = on; big.Target = on ? 1 : 0; AutomationProperties.SetName(grow, on ? "Shrink the player" : "Expand the player"); radios.IsEnabled = !on; Show(); Wake(); }
     protected override bool Escape() { if (!wantBig) return false; Grow(false); return true; }

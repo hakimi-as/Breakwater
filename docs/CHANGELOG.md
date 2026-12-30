@@ -1,5 +1,10 @@
 # Changes
 
+## 11.1.0-rc.19
+
+- The notch is within reach while a song plays. A click on it always opens Home, also from the lyrics that opened under the pointer, and the lyrics have a Home button.
+- Resting on it opens the lyrics only when the song has any. "Open lyrics on hover" under Settings, Notch turns that off, and Home opens instead.
+
 ## 11.1.0-rc.18
 
 Five new things to do with what is already on the screen. Each has a switch under Settings, Desktop, Interactions.

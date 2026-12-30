@@ -92,6 +92,8 @@ record Settings
     public bool NotchHover { get; init; } = true;
     /// <summary>Looks up what Spotify plays at LRCLIB, so it is off until it is asked for.</summary>
     public bool NotchLyrics { get; init; }
+    /// <summary>What resting on the notch opens while a song with lyrics plays: the lyrics, or Home.</summary>
+    public bool LyricsOnHover { get; init; } = true;
     /// <summary>Seconds the lyrics are shown earlier, or later when negative.</summary>
     public double NotchLyricsShift { get; init; }
     public bool NotchVisits { get; init; } = true;

@@ -753,4 +753,7 @@ This window can't be kept in view. = Tetingkap ini tidak dapat dikekalkan keliha
 Time dial = Dail masa
 Travelling playhead = Penanda main bergerak
 Window closed = Tetingkap ditutup
+Open Home = Buka Laman Utama
+Open lyrics on hover = Buka lirik apabila dituding
+Off, resting on the notch opens Home. A click always opens Home. = Jika dimatikan, menuding pada takuk membuka Laman Utama. Klik sentiasa membuka Laman Utama.
 Window minimized = Tetingkap diminimumkan

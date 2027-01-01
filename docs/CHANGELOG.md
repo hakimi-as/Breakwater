@@ -1,5 +1,9 @@
 # Changes
 
+## 11.1.0-rc.30
+
+- Breakwater's own Settings window makes way for itself too: the Adaptive dock folds when it is maximized or overlaps the dock.
+
 ## 11.1.0-rc.29
 
 - The Adaptive dock stays whole while your windows leave its place free, and folds to the handle when one is maximized or overlaps it. Settings, Desktop, "Show the dock until a window covers it"; off brings back the old way.

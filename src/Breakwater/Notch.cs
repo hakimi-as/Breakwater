@@ -124,7 +124,7 @@ sealed class Notch : IDisposable
     bool Through => Slim && Store.Now.NotchHover && !held;
     /// <summary>The pointer is where the sliver is, or would be.</summary>
     public bool Lip(Point32 p) => shown && Leans && Math.Abs(p.X - (Screen.Bounds.L + Screen.Bounds.R) / 2) <= 28 * K && p.Y >= Screen.Bounds.T && p.Y < Screen.Bounds.T + 5 * K;
-    public bool Leans => Store.Saved.DockEdge == Edge.Hybrid && Mode != NotchMode.Invisible && Desktop.TopClear(Screen.Handle);
+    public bool Leans => Store.Saved.DockEdge == Edge.Hybrid && Mode != NotchMode.Invisible && Desktop.TopClear(Screen.Handle) && !Desktop.Left.Contains(Screen.Handle);
     /// <summary>Something is being dragged over it, perhaps a file: then it is there to be dropped on.</summary>
     public void Hold(bool on) { if (held == on) return; held = on; Lay(); }
     /// <summary>The device that has just come has a picture, and the cap is tall enough to show it.</summary>

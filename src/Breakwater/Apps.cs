@@ -204,6 +204,10 @@ static class Desktop
     /// <summary>The last window in front that was not ours: what a dock click should be measured against.</summary>
     public static nint LastApp { get; private set; }
     public static HashSet<nint> Fullscreen { get; private set; } = [];
+    /// <summary>Screens that a full-screen app still fills while the person has gone to Start or the desktop. Everything of ours is there then, or there would be no way on.</summary>
+    public static HashSet<nint> Left { get; private set; } = [];
+    /// <summary>Start, Search, the desktop or the Windows taskbar. Not the list of Alt+Tab, which is over in a moment, and not a game from the Store, whose window may be of the same kind as Start's.</summary>
+    public static bool IsShell(string cls, string? path) => cls is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" || cls == "Windows.UI.Core.CoreWindow" && path?.Contains(@"\SystemApps\", StringComparison.OrdinalIgnoreCase) == true;
     /// <summary>Given over to a full-screen app, or to Game mode started by hand.</summary>
     public static bool Taken(nint screen) => Fullscreen.Contains(screen) || Game.Holds(screen);
     public static HashSet<nint> Maximized { get; private set; } = [];
@@ -255,7 +259,9 @@ static class Desktop
         Native.GetWindowThreadProcessId(front, out var fp);
         if (front != 0 && fp != me) LastApp = front;
         Front = front;
-        var full = new HashSet<nint>(); var large = new HashSet<nint>();
+        // measured by the last window that was not ours, so that a click on the dock does not take the dock away again
+        nint shell = 0; if (LastApp != 0 && Native.Class(LastApp) is var kind && shellClasses.Contains(kind)) { Native.GetWindowThreadProcessId(LastApp, out var sp); if (IsShell(kind, Native.Process(sp).path)) shell = Native.MonitorFromWindow(LastApp, 2); }
+        var full = new HashSet<nint>(); var large = new HashSet<nint>(); var left = new HashSet<nint>();
         foreach (var s in Native.Screens())
         {
             // The app in front on this screen. Ours are not in the list, so it stays the same app while a panel of ours has the keyboard. A small always-on-top window does not count.
@@ -263,12 +269,12 @@ static class Desktop
             foreach (var h in here)
             {
                 if (!Native.GetWindowRect(h, out var r)) continue; bool zoomed = Native.IsZoomed(h);
-                if (Fills(r, s.Bounds, zoomed, (Native.GetWindowLongPtrW(h, -16) & 0xC40000) != 0)) full.Add(s.Handle); else if (zoomed) large.Add(s.Handle); else if ((Native.GetWindowLongPtrW(h, Native.ExStyle) & 8) != 0) continue;
+                if (Fills(r, s.Bounds, zoomed, (Native.GetWindowLongPtrW(h, -16) & 0xC40000) != 0)) (s.Handle == shell ? left : full).Add(s.Handle); else if (zoomed) large.Add(s.Handle); else if ((Native.GetWindowLongPtrW(h, Native.ExStyle) & 8) != 0) continue;
                 break;
             }
         }
-        if (front != 0 && fp != me && SHQueryUserNotificationState(out int busy) == 0 && busy == 3) full.Add(Native.MonitorFromWindow(front, 2));       // a game that owns the display outright
-        Fullscreen = full; Maximized = large; Working = [.. Native.Screens().Where(s => list.Any(w => w.Monitor == s.Handle && !w.Minimized && Native.GetWindowRect(w.Hwnd, out var r) && Works(r, s.Bounds, (Native.GetWindowLongPtrW(w.Hwnd, Native.ExStyle) & 8) != 0))).Select(s => s.Handle)];
+        if (front != 0 && fp != me && shell == 0 && SHQueryUserNotificationState(out int busy) == 0 && busy == 3) full.Add(Native.MonitorFromWindow(front, 2));       // a game that owns the display outright
+        Fullscreen = full; Left = left; Maximized = large; Working = [.. Native.Screens().Where(s => list.Any(w => w.Monitor == s.Handle && !w.Minimized && Native.GetWindowRect(w.Hwnd, out var r) && Works(r, s.Bounds, (Native.GetWindowLongPtrW(w.Hwnd, Native.ExStyle) & 8) != 0))).Select(s => s.Handle)];
         Windows = [.. list]; Note();
         foreach (var gone in ids.Keys.Where(k => !Native.IsWindow(k)).ToArray()) ids.Remove(gone);
         foreach (var gone in procs.Keys.Except(list.Select(w => w.Pid)).ToArray()) procs.Remove(gone);

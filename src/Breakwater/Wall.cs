@@ -6,11 +6,11 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 namespace Breakwater;
 
-/// <summary>One wallpaper. Life: what moves in it, as a few words of HLSL; "scene" when all of it is drawn from its own .hlsl file; empty for a still one.</summary>
+/// <summary>One wallpaper. Life: what moves in it, as a few words of HLSL; "scene" when all of it is drawn from its own .hlsl file; "world" when it is a World, a place where things happen; empty for a still one.</summary>
 record Paper(string Id, string Theme, string Name, string Life)
 {
     /// <summary>Pixel art is kept as PNG, pixel for pixel.</summary>
-    public string File { get; } = Path.Combine(Wall.Folder, Id) is var f && System.IO.File.Exists(f + ".png") ? f + ".png" : f + ".jpg"; public bool Moves => Life != "";
+    public string File { get; } = Path.Combine(Wall.Folder, Id) is var f && System.IO.File.Exists(f + ".png") ? f + ".png" : f + ".jpg"; public bool Moves => Life != ""; public bool IsWorld => Life == "world"; public IReel Reel() => IsWorld ? World.Open(this) : new Film(this);
 }
 
 /// <summary>The wallpapers that come with Breakwater. The picture is handed to Windows as its own wallpaper, so it stays when Breakwater is closed. What moves is drawn over it, behind the icons.</summary>
@@ -116,19 +116,19 @@ sealed class Backdrop
     }
     void Run()
     {
-        nint h = 0, dc = 0; Film? film = null; try
+        nint h = 0, dc = 0; IReel? film = null; try
         {
             var (parent, icons) = Layer(); if (parent == 0) { Log.Write("wallpaper: no place behind the icons"); return; } Native.GetWindowRect(parent, out var at); var b = Screen.Bounds;
             h = CreateWindowExW(0x08000020u | (icons != 0 ? 0x80000u : 0), "Static", "Breakwater wallpaper", 0x40000000 | 0x08000000, b.L - at.L, b.T - at.T, b.W, b.H, parent, 0, 0, 0); if (h == 0) { Log.Write($"wallpaper: no window ({Marshal.GetLastWin32Error()})"); return; }
             if (icons != 0) { SetLayeredWindowAttributes(h, 0, 255, 2); Native.SetWindowPos(h, icons, 0, 0, 0, 0, Native.NoMove | Native.NoSize | 0x10); }
-            film = new(paper); dc = GetDC(h); double k = Math.Min(1, 2560.0 / b.W); int w = (int)(b.W * k) & ~3, t_ = (int)(b.H * k);
-            film.Draw(8, w, t_); film.Paint(dc, b.W, b.H, true); ShowWindow(h, 8); ValidateRect(h, 0); film.Paint(dc, b.W, b.H, true); var clock = Stopwatch.StartNew(); double t = 8, last = 0; bool torn = false; var hz = GetDeviceCaps(dc, 116); int beats = Math.Max(1, (int)Math.Round((hz > 1 ? hz : 60) / 30.0));
+            film = paper.Reel(); dc = GetDC(h); double k = Math.Min(1, 2560.0 / b.W); int w = (int)(b.W * k) & ~3, t_ = (int)(b.H * k);
+            film.Draw(8, w, t_); film.Paint(dc, b.W, b.H, true); ShowWindow(h, 8); ValidateRect(h, 0); film.Paint(dc, b.W, b.H, true); GC.Collect(2, GCCollectionMode.Aggressive, true, true); /* the picture as it was read is large, and is with the graphics card by now */ var clock = Stopwatch.StartNew(); double t = 8, last = 0; bool torn = false; var hz = GetDeviceCaps(dc, 116); int beats = Math.Max(1, (int)Math.Round((hz > 1 ? hz : 60) / 30.0));
             while (!stop)
             {
                 while (PeekMessageW(out var m, 0, 0, 0, 1)) if (m.M == 15) { ValidateRect(h, 0); torn = true; } else { TranslateMessage(m); DispatchMessageW(m); }
                 if (!Native.IsWindow(h)) { h = 0; if (!stop) App.Ui.BeginInvoke(lost); return; }
                 if (Rest) { if (torn) { torn = false; film.Draw(t, w, t_); film.Paint(dc, b.W, b.H, true); } wake.Wait(250); last = clock.Elapsed.TotalSeconds; continue; }
-                double now = clock.Elapsed.TotalSeconds, dt = now - last; last = now; t += Math.Min(dt, .1); torn = false; film.Draw(t, w, t_); film.Paint(dc, b.W, b.H); long s = Stopwatch.GetTimestamp(); for (int i = 0; i < beats; i++) if (Native.DwmFlush() != 0) break; if (Stopwatch.GetElapsedTime(s).TotalMilliseconds < 8) Thread.Sleep(25);
+                double now = clock.Elapsed.TotalSeconds, dt = now - last; last = now; t += Math.Min(dt, .1); if (film.Draw(t, w, t_) || torn) film.Paint(dc, b.W, b.H); torn = false; long s = Stopwatch.GetTimestamp(); for (int i = 0; i < beats; i++) if (Native.DwmFlush() != 0) break; if (Stopwatch.GetElapsedTime(s).TotalMilliseconds < 8) Thread.Sleep(25);
             }
         }
         catch (Exception e) { Log.Error("wallpaper", e); if (film is { Lost: true } && !stop) App.Ui.BeginInvoke(lost); }
@@ -138,7 +138,7 @@ sealed class Backdrop
     public static int Photos(string to, string[] ids, double[] at)
     {
         int bad = 0; Directory.CreateDirectory(to);
-        foreach (var p in Wall.All.Where(p => p.Moves && (ids.Length == 0 || ids.Contains(p.Id)))) try { using var film = new Film(p); foreach (var t in at) { var px = film.Photo(t); var b = BitmapSource.Create(1920, 1080, 96, 96, PixelFormats.Bgr32, null, px, 1920 * 4); var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(b)); using var f = File.Create(Path.Combine(to, $"{p.Id}-{t:0.##}.png")); e.Save(f); } Console.WriteLine($"{p.Id} ok {film.Cost:0.00} ms, ready in {film.Ready:0} ms"); } catch (Exception e) { bad++; Console.WriteLine($"{p.Id} FAIL {e.Message}"); }
+        foreach (var p in Wall.All.Where(p => p.Moves && (ids.Length == 0 || ids.Contains(p.Id)))) try { using var film = p.Reel(); foreach (var t in at) { var px = film.Photo(t); var b = BitmapSource.Create(1920, 1080, 96, 96, PixelFormats.Bgr32, null, px, 1920 * 4); var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(b)); using var f = File.Create(Path.Combine(to, $"{p.Id}-{t:0.##}.png")); e.Save(f); } Console.WriteLine($"{p.Id} ok {film.Cost:0.00} ms, ready in {film.Ready:0} ms"); } catch (Exception e) { bad++; Console.WriteLine($"{p.Id} FAIL {e.Message}"); }
         return bad;
     }
 
@@ -150,15 +150,15 @@ sealed class Backdrop
 }
 
 /// <summary>The little of Direct3D that one picture needs. It draws aside and hands over finished frames, which are then put on the window the plain way: with OpenGL, or with frames shown by the card itself, graphics drivers take Breakwater for a game and lay their overlay over it. Used on the thread that made it.</summary>
-sealed unsafe class Film : IDisposable
+sealed unsafe class Film : IReel
 {
-    readonly nint device, context; readonly nint[] stores = new nint[2]; readonly List<nint> held = []; nint target, values; int wide, high, turn; bool begun; readonly double shape = 16 / 9.0; public double Cost; public readonly double Ready;
+    readonly nint device, context; readonly nint[] stores = new nint[2]; readonly List<nint> held = []; nint target, values; int wide, high, turn; bool begun; readonly double shape = 16 / 9.0; public double Cost { get; private set; } public double Ready { get; }
     public bool Lost { get; private set; }
     public Film(Paper p)
     {
         try
         {
-            var from = Stopwatch.GetTimestamp(); Check(D3D11CreateDevice(0, 1, 0, 0, 0, 0, 7, out device, out _, out context)); held.Add(device); held.Add(context); nint vs, ps;
+            var from = Stopwatch.GetTimestamp(); Check(D3D11CreateDevice(0, 1, 0, 0x9, 0, 0, 7, out device, out _, out context)); held.Add(device); held.Add(context); nint vs, ps;
             var code = Compile("float4 main(uint i : SV_VertexID) : SV_Position { return float4(float2(i % 2, i / 2) * float2(4, -4) + float2(-1, 1), 0, 1); }", "vs_4_0"); fixed (byte* b = code) Check(((delegate* unmanaged<nint, void*, nint, nint, nint*, int>)Of(device, 12))(device, b, code.Length, 0, &vs)); held.Add(vs);
             code = Compile(Source(p), "ps_5_0"); fixed (byte* b = code) Check(((delegate* unmanaged<nint, void*, nint, nint, nint*, int>)Of(device, 15))(device, b, code.Length, 0, &ps)); held.Add(ps);
             ((delegate* unmanaged<nint, nint, nint, uint, void>)Of(context, 11))(context, vs, 0, 0); ((delegate* unmanaged<nint, nint, nint, uint, void>)Of(context, 9))(context, ps, 0, 0); ((delegate* unmanaged<nint, int, void>)Of(context, 24))(context, 4);
@@ -190,10 +190,10 @@ sealed unsafe class Film : IDisposable
         ((delegate* unmanaged<nint, uint, nint*, nint, void>)Of(context, 33))(context, 1, &view, 0); var port = stackalloc float[6] { 0, 0, w, h, 0, 1 }; ((delegate* unmanaged<nint, uint, float*, void>)Of(context, 44))(context, 1, port);
     }
     /// <summary>Always at the same size.</summary>
-    public void Draw(double t, int w, int h)
+    public bool Draw(double t, int w, int h)
     {
         if (target == 0) Aim(w, h); double a = (double)w / h; var v = stackalloc float[8] { w, h, (float)Math.Min(1, a / shape), (float)Math.Min(1, shape / a), (float)(t % 2400), 0, 0, 0 };
-        ((delegate* unmanaged<nint, nint, uint, void*, void*, int, int, void>)Of(context, 48))(context, values, 0, null, v, 0, 0); ((delegate* unmanaged<nint, uint, uint, void>)Of(context, 13))(context, 3, 0);
+        ((delegate* unmanaged<nint, nint, uint, void*, void*, int, int, void>)Of(context, 48))(context, values, 0, null, v, 0, 0); ((delegate* unmanaged<nint, uint, uint, void>)Of(context, 13))(context, 3, 0); return true;
     }
     void Copy(int i) => ((delegate* unmanaged<nint, nint, nint, void>)Of(context, 47))(context, stores[i], target);
     /// <summary>Waits until the card is done with it.</summary>

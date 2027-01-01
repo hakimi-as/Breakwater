@@ -35,6 +35,8 @@ sealed class App : Application
         int at = Array.IndexOf(args, "--data"); if (at >= 0 && at + 1 < args.Length) Store.Folder = Path.GetFullPath(args[at + 1]);
         if (args.Contains("--selftest")) return SelfTest.Run();
         if (args is ["--walls", var to, ..]) return Backdrop.Photos(to, args.Length > 2 ? args[2].Split(',', StringSplitOptions.RemoveEmptyEntries) : [], args.Length > 3 ? [.. args[3].Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture))] : [8]);
+        if (args is ["--worlds", var into, var which, ..]) return World.Sheets(into, which, args[3..]);
+        if (args is ["--world", var world, ..]) return World.Window(world);
         if (args is ["--guard", var pid, ..]) { Taskbar.Guard(int.Parse(pid)); return 0; }
         if (args.Contains("--restore")) { Send(2); Taskbar.Restore(); return 0; }
         if (args.Contains("--exit")) { Send(2); return 0; }
@@ -369,7 +371,7 @@ sealed class Rail : IDisposable
     void Voice() { string sign = Audio.Output.Muted ? "mute" : Devices.Now is { } d ? DevicesPanel.Glyph(d.Kind) : "sound"; if (sign == said) return; Silhouette.Turn(voice, said, sign, 16); said = sign; }
     void Links() { if (keys.TryGetValue("bt", out var b)) b.Opacity = Radios.Bluetooth.On ? 1 : .6; if (keys.TryGetValue("wifi", out var w)) w.Opacity = Radios.Wifi.On ? 1 : .6; }
     void Power(string _) { bool have = Battery.Percent != null; keys["battery"].Visibility = have ? Visibility.Visible : Visibility.Collapsed; charge.Text = $"{Battery.Percent}%{(Battery.Charging ? " ⚡" : "")}"; AutomationProperties.SetName(keys["battery"], $"Battery {Battery.Percent}%{(Battery.Charging ? ", charging" : "")}"); }
-    public void Settle(bool now = false) { bool hide = Gone || !over && Panel.Active is null or Fan && (Store.Saved.RailEdge == Edge.Auto || Store.Saved.RailEdge == Edge.Maximized && Desktop.Maximized.Contains(Screen.Handle) || Store.Saved.RailEdge == Edge.Hybrid && Desktop.TopClear(Screen.Handle)); if (!Gone) glass.Show(true); else if (tucked && up.Settled) glass.Show(false); if (hide == tucked && !now) return; tucked = hide; up.Target = hide ? 1 : 0; if (!hide) win.Show(); Frame.Run(Step); }
+    public void Settle(bool now = false) { bool hide = Gone || !over && Panel.Active is null or Fan && !Desktop.Left.Contains(Screen.Handle) && (Store.Saved.RailEdge == Edge.Auto || Store.Saved.RailEdge == Edge.Maximized && Desktop.Maximized.Contains(Screen.Handle) || Store.Saved.RailEdge == Edge.Hybrid && Desktop.TopClear(Screen.Handle)); if (!Gone) glass.Show(true); else if (tucked && up.Settled) glass.Show(false); if (hide == tucked && !now) return; tucked = hide; up.Target = hide ? 1 : 0; if (!hide) win.Show(); Frame.Run(Step); }
     public void Arrive() { tucked = false; up.Target = 0; win.Show(); Frame.Run(Step); leave.Stop(); leave.Start(); }
     bool Step(double dt, double now) { if (win.Handle() == 0) return false; bool m = up.Step(dt, Comfort.Still ? 200 : up.Target > 0 ? 30 : 27, 1, .002); root.Offset = new(0, (float)(-up.X * (Height + 2) * Screen.Scale), 0); slide.Y = -up.X * (Height + 2); if (!m && tucked) { win.Hide(); if (Gone) glass.Show(false); } return m; }
     public void Dispose() { Panel.Switched -= Update; Desktop.Changed -= Update; Battery.Changed -= Power; Audio.Changed -= Voice; Radios.Changed -= Links; minute.Stop(); leave.Stop(); Space.Dispose(); win.Close(); glass.Dispose(); }

@@ -1,5 +1,11 @@
 # Changes
 
+## 11.1.0-rc.31
+
+- Fixed: after the Windows key in a full-screen game, the dock, the top bar and the notch stayed hidden, and there was no way on. They come back as soon as Start or the desktop is in front, and leave again with the game. Alt+Tab does not bring them up.
+- New: Living Worlds, wallpapers that are a small place where things happen. The first is The Last Petrol Station: an attendant, a cat, a road, weather, and 38 things that may happen, a few of them very rarely. "See what can happen" in Settings, Wallpaper, opens a window to try each.
+- Moving wallpapers need far less memory: about 96 MB for all of Breakwater with Keeper's Light, where it was 173.
+
 ## 11.1.0-rc.30
 
 - Breakwater's own Settings window makes way for itself too: the Adaptive dock folds when it is maximized or overlaps the dock.

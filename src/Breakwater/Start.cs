@@ -118,7 +118,7 @@ sealed class StartPanel : Panel
     UIElement Ways()
     {
         (string, Action, bool)[] all = [("Pinned", () => Page(0), sub == "" && page == 0), ("All apps", () => Show_("apps"), sub == "apps"), ("Recent", () => Show_("recent"), sub == "recent"), ("Groups", () => Show_("groups"), sub == "groups"), (Shelf.Files.Count > 0 ? $"File Shelf  ·  {Shelf.Files.Count}" : "File Shelf", () => Page(1), sub == "" && page == 1), ("Scenes", () => Page(2), sub == "" && page == 2), ("Spaces", () => SpacesPanel.For(Screen, Left(Screen.Bounds.W / K)).Launch(behind: this), false)];
-        var line = new Border { Height = 2.4, CornerRadius = new(1.2), Background = Ui.B("#ffcb78"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Width = under.w, RenderTransform = new TranslateTransform(under.x, 0), IsHitTestVisible = false }; var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(-9, 0, 0, 0) }; FrameworkElement? now = null;
+        var line = new Border { Height = 2.4, CornerRadius = new(1.2), Background = Ui.B("#ffd08a"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Width = under.w, RenderTransform = new TranslateTransform(under.x, 0), IsHitTestVisible = false }; var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(-9, 0, 0, 0) }; FrameworkElement? now = null;
         foreach (var (n, go, on) in all) { var t = Ui.Text(n, 13.5, on ? 600 : 400, on ? 1 : .78); var b = Ui.Button(t, n + (on ? ", selected" : ""), go, null, 9, new(9, 0, 9, 0)); b.Height = 32; row.Children.Add(b); if (on) now = t; }
         var g = new Grid { Height = 36, Children = { row, line } }; g.Loaded += (_, _) =>
         {

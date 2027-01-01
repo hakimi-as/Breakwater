@@ -10,7 +10,7 @@ namespace Breakwater;
 sealed class ControlPanel : Panel
 {
     public static ControlPanel For(Screen32 s) => Get(s, x => new ControlPanel(x));
-    const double W = 408, H = 480, In = 24, Wide = W - 2 * In, Half = 172; const string Amber = "#ffcb78", Quiet = "#caced3";
+    const double W = 408, H = 480, In = 24, Wide = W - 2 * In, Half = 172; const string Amber = "#ffd08a", Quiet = "#caced3";
     string fitted = ""; double small = 15; readonly Canvas canvas = new() { Width = W, Height = H }, player = new() { Background = Brushes.Transparent, ClipToBounds = true }; readonly Canvas radios = new() { Width = Half, Height = 116 }; readonly Border split = Pages.Hair(true); Spring big = new(0); bool wantBig;
     readonly Border cover = Ui.Cover(null, 44, 6); readonly TextBlock title = Ui.Text("", 15, 600), artist = Ui.Text("", 12), time = Ui.Text("", 12), length = Ui.Text("", 12); readonly Button prev, play, next, grow, start; readonly Slider seek, bright, sound; bool seeking; readonly RotateTransform turn = new();
     readonly Button bt, wifi, mic, output, screen, dock, focus, mute; readonly TextBlock brightNote = Value(), soundNote = Value(), left = Ui.Text("", 12, 600); readonly Live light, volume;

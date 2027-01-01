@@ -1,5 +1,15 @@
 # Changes
 
+## 11.1.0-rc.24
+
+- The dock, the top bar and the notch each have a material of their own: the dock is glass, the notch is black ink, and the bar between them is quiet dark ink without blur.
+- Dock: the strip for music and widgets is as tall as the shelf and shares its light, corner and shadow. Darker glass, softer shadows, more room between icons, shorter dividers, a calmer handle. A pressed icon goes down a little instead of shrinking, and the dock appears faster.
+- The gap under the dock is 12 and its corner a third of its height. Values of your own stay as they are.
+- Top bar: keys stand in groups by purpose, the app name and the time lead, the date steps back. The light that followed the pointer along the edge is gone.
+- Notch: darker ink and a calmer edge. News with a second line shows both, and the volume shows its percentage.
+- Home has no lines between its parts, a larger title over two lines and quiet links at the foot. Buttons with words are rounded rectangles; circles are for icons.
+- Lyrics are larger, a running timer shows its time in large figures over a thin track, and the planner has a column for times.
+
 ## 11.1.0-rc.23
 
 - Fixed: the music wave on the clear finishes had its upper corners cut off. They turn down the way the corners of the dock do.

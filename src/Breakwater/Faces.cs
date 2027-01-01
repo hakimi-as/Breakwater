@@ -19,7 +19,7 @@ sealed record Face(Action Tick, Func<bool>? Held = null, Action? Tap = null, UIE
 sealed class Leaf(bool wide, bool change, Widget host)
 {
     public const double Tall = 185; public readonly bool Wide = wide, Change = change; public readonly Widget Host = host; public readonly double W = wide ? 325 : 215; public readonly Canvas C = new() { Width = wide ? 325 : 215, Height = Tall };
-    public const string One = "#f6f5f0", Two = "#caced3", Three = "#b8bec4", Amber = "#ffcb78", Hair = "#ffffff24";
+    public const string One = "#f6f5f0", Two = "#caced3", Three = "#b8bec4", Amber = "#ffd08a", Hair = "#ffffff24";
     static readonly FontFamily display = new("Segoe UI Variable Display, Segoe UI");
     public static Brush B(string css) => Comfort.HighContrast && css is One or Two or Three ? Brushes.White : Ui.B(css);
     static readonly Dictionary<(string, double), Pen> pens = [];
@@ -214,7 +214,7 @@ static class Faces
         double full = k.W - 32; k.Draw(dc => { if (all.Length > 12) { dc.DrawRoundedRectangle(Leaf.B("#ffffff24"), null, new(16, 67, full, 4), 2, 2); if (done > 0) dc.DrawRoundedRectangle(Leaf.B(Leaf.Amber), null, new(16, 67, Math.Max(4, full * done / all.Length), 4), 2, 2); return; } double each = (full + 3) / all.Length; for (int i = 0; i < all.Length; i++) dc.DrawRoundedRectangle(Leaf.B(i < done ? Leaf.Amber : "#ffffff24"), null, new(16 + i * each, 67, each - 3, 4), 2, 2); });
         bool busy = false; for (int i = 0; i < Math.Min(3, open.Length); i++)
         {
-            var t = open[i]; double tick = 0; Ink box = null!; box = new Ink(dc => { dc.DrawRoundedRectangle(tick > 0 ? Leaf.B("#ffcb7826") : null, Leaf.P(tick > 0 ? Leaf.Amber : "#ffffff80", 1.4), new(1, 1, 14, 14), 4.5, 4.5); if (tick <= 0) return; dc.PushClip(new RectangleGeometry(new(0, 0, 16 * tick, 16))); dc.DrawGeometry(null, Leaf.P(Leaf.Amber, 1.8), Geometry.Parse("M4 8.4 7 11.3 12.2 5.2")); dc.Pop(); }) { Width = 16, Height = 16 };
+            var t = open[i]; double tick = 0; Ink box = null!; box = new Ink(dc => { dc.DrawRoundedRectangle(tick > 0 ? Leaf.B("#ffd08a26") : null, Leaf.P(tick > 0 ? Leaf.Amber : "#ffffff80", 1.4), new(1, 1, 14, 14), 4.5, 4.5); if (tick <= 0) return; dc.PushClip(new RectangleGeometry(new(0, 0, 16 * tick, 16))); dc.DrawGeometry(null, Leaf.P(Leaf.Amber, 1.8), Geometry.Parse("M4 8.4 7 11.3 12.2 5.2")); dc.Pop(); }) { Width = 16, Height = 16 };
             var line = Ui.Row(10, box, Ui.Data(t.Text, 13)); ((TextBlock)line.Children[1]).MaxWidth = full - (k.Wide && i == 2 ? 72 : 32); Button row = null!; row = Ui.Button(line, Lang.S("Done") + ": " + t.Text, () =>
             {
                 if (busy) return; busy = true; Leaf.Run(120, q => { tick = q; box.InvalidateVisual(); }, () => Leaf.Move(row, UIElement.OpacityProperty, 1, 0, 200, () => { busy = false; if (!Desk.Set(d => d with { Tasks = [.. d.Tasks.Select(x => x.Id == t.Id ? x with { Done = true } : x)] })) { tick = 0; box.InvalidateVisual(); row.BeginAnimation(UIElement.OpacityProperty, null); App.Fail("The task could not be saved."); } }, 300));

@@ -67,7 +67,7 @@ static class Frame
 static class Lens
 {
     /// <summary>In icon sides: between two icons, and from an end of the shelf to the first one.</summary>
-    public const double Air = 1 / 6.0, Pad = .25, Pitch = 1 + Air, Ends = 2 * Pad + Air, Influence = 2.18;
+    public const double Air = 10 / 48.0, Pad = 14 / 48.0, Pitch = 1 + Air, Ends = 2 * Pad + Air, Influence = 2.18;
     public static double Weight(double i, double pivot)
     {
         double distance = Math.Abs(i - pivot);

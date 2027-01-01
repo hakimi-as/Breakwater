@@ -67,7 +67,7 @@ sealed class Framing : Panel
     {
         var title = Ui.Text("Keep in view", 15, 600); AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level1); var name = Ui.Data(Catalog.PinOf(app)?.Name ?? app.Title, 12); name.Foreground = Ui.B(Leaf.Three); name.MaxWidth = 260; name.HorizontalAlignment = HorizontalAlignment.Right; var top = Ui.Sides(title, name); top.Height = Head;
         var hint = Ui.Text("Drag around the part you want to keep.", 12.5); hint.Foreground = Ui.B(Leaf.Two); hint.HorizontalAlignment = HorizontalAlignment.Left; Button B(string s, Action go, string? back, string ink) { var t = Ui.Text(s, 12.5, 600); t.Foreground = Ui.B(ink); var b = Ui.Button(t, s, go, back, 9, new(12, 0, 12, 0)); b.Height = 32; b.VerticalAlignment = VerticalAlignment.Center; return b; }
-        var foot = Ui.Sides(hint, Ui.Row(6, B("Cancel", () => CloseActive(), null, Leaf.Two), B("Keep in view", Take, "#ffcb7814", Leaf.Amber))); foot.Height = Foot;
+        var foot = Ui.Sides(hint, Ui.Row(6, B("Cancel", () => CloseActive(), null, Leaf.Two), B("Keep in view", Take, "#ffd08a14", Leaf.Amber))); foot.Height = Foot;
         if (shade == null) { shade = new("Breakwater shade", Screen.Bounds); dark = Compose.C.CreateSpriteVisual(); dark.RelativeSizeAdjustment = Vector2.One; dark.Brush = Compose.C.CreateColorBrush(GlassBody.Ui("#000000")); dark.Opacity = 0; shade.Root.Children.InsertAtTop(dark); shade.Show(true); }
         return new StackPanel { Children = { top, (black = new Border { Width = face.Width, Height = face.Height, Background = Brushes.Black }), foot } };
     }

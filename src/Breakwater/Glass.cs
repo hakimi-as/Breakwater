@@ -46,7 +46,9 @@ sealed class GlassBody
     readonly CompositionLinearGradientBrush sheen = C.CreateLinearGradientBrush(), slope = C.CreateLinearGradientBrush(), facet = C.CreateLinearGradientBrush(), rim = C.CreateLinearGradientBrush(), wash = C.CreateLinearGradientBrush(), lip = C.CreateLinearGradientBrush(), band = C.CreateLinearGradientBrush();
     readonly CompositionRadialGradientBrush shine = C.CreateRadialGradientBrush(), inner = C.CreateRadialGradientBrush();
     readonly CompositionBrush live = Compose.LiveBackdrop(), live2 = Compose.LiveBackdrop();
-    CompositionBrush? pane, edge; readonly bool dock; readonly double k; readonly int level; bool keel;
+    CompositionBrush? pane, edge; readonly bool dock; readonly double k; readonly int level; bool keel, lone = true;
+    /// <summary>No strip beside the shelf: then its edge has the whole of the light, and otherwise the strip has the far end of it.</summary>
+    public bool Lone { set { if (lone == value) return; lone = value; if (keel) Light(); } }
     readonly CompositionSpriteShape shineShape, waveShape, crestShape; readonly CompositionSpriteShape? bandShape;
     int shadowPad;
 
@@ -90,18 +92,18 @@ sealed class GlassBody
             else Stops(sheen, new(0, 0), new(1, 1), (0, "#ffffff11"), (.52, "#ffffff00"), (1, "#ffffff05")); return;
         }
         // A cut edge: polished outside, a dark return, then a bevel. The light stands above, to the left.
-        bool hc = Comfort.HighContrast; double m = level switch { 1 or 4 => 1, 2 => .76, _ => .68 }, up = level == 1 ? .07 : .03;
-        if (hc) Stops(rim, new(0, 0), new(1, 1), (0, "#ffffff"), (1, "#ffffff")); else Stops(rim, new(0, 0), new(1, 1), (0, W(.62 * m)), (.18, W(.36 * m)), (.48, W(.16 * m)), (.75, W(.1 * m)), (1, W(.26 * m)));
-        if (hc) m = up = 0; turn.Color = Ui(B(.42 * m)); Stops(facet, new(0, 0), new(0, 1), (0, W(.14 * m)), (.28, W(0)), (.78, B(.15 * m)), (1, W(.16 * m)));
-        Stops(slope, new(0, 0), new(0, 1), (0, W(.08 * m)), (.5, W(0)), (.5, B(0)), (1, B(.18 * m))); Stops(sheen, new(0, 0), new(.7f, 1), (0, W(up)), (.3, W(up * .3)), (.65, W(0)), (.65, B(0)), (1, B(hc ? 0 : .1)));
+        bool hc = Comfort.HighContrast; double m = level switch { 1 or 4 => 1, 2 => .76, _ => .68 }, up = level == 1 ? .04 : .03;
+        if (hc) Stops(rim, new(0, 0), new(1, 1), (0, "#ffffff"), (1, "#ffffff")); else if (level == 1 && lone) Stops(rim, new(0, 0), new(1, 1), (0, W(.58)), (.22, W(.36)), (.52, W(.12)), (.78, W(.09)), (1, W(.23))); else if (level == 1) Stops(rim, new(0, 0), new(1, 1), (0, W(.58)), (.28, W(.36)), (.67, W(.12)), (1, W(.09))); else if (level == 4) Stops(rim, new(0, 0), new(1, 1), (0, W(.1)), (.3, W(.09)), (1, W(.23))); else Stops(rim, new(0, 0), new(1, 1), (0, W(.62 * m)), (.18, W(.36 * m)), (.48, W(.16 * m)), (.75, W(.1 * m)), (1, W(.26 * m)));
+        if (hc) m = up = 0; turn.Color = Ui(B(.38 * m)); Stops(facet, new(0, 0), new(0, 1), (0, W(.1 * m)), (.28, W(0)), (.78, B(.12 * m)), (1, W(.13 * m)));
+        Stops(slope, new(0, 0), new(0, 1), (0, W(.08 * m)), (.5, W(0)), (.5, B(0)), (1, B(.18 * m))); Stops(sheen, new(0, 0), new(.7f, 1), (0, W(up)), (.38, W(0)), (.45, B(0)), (1, B(hc ? 0 : .07)));
     }
-    /// <summary>One material at every height. Text always has nine tenths of ink under it; behind the icons more of the desktop comes through.</summary>
+    /// <summary>One material at every height. Text on panels has nine tenths of ink under it. The dock lets more of the desktop through, and its strip never less ink than white words need over white.</summary>
     void Keel(Settings s, double seconds)
     {
         bool hc = Comfort.HighContrast, opaque = Comfort.Opaque; Windows.UI.Color Ink(double a) => Windows.UI.Color.FromArgb((byte)Math.Round(255 * M.Clamp(a)), 0x11, 0x15, 0x18);
-        double all = level switch { 1 => M.Clamp(.6 * s.Tint, 0, .97), 3 => .93, _ => .91 }, rim0 = Math.Min(.58, all);
+        double all = level switch { 1 => M.Clamp(.68 * s.Tint, 0, .97), 4 => M.Clamp(.68 * Math.Max(1, s.Tint), 0, .97), 3 => .93, _ => .91 }, rim0 = Math.Min(.58, all);
         Fade(tint, hc ? Ui("#000000") : opaque ? Ui(dock ? "#101317" : "#191d21") : Ink(rim0), seconds); Fade(deep, Ink(opaque ? 0 : 1 - (1 - all) / (1 - rim0)), seconds);
-        pane ??= Compose.LiveBackdrop(level switch { 1 => .85f, 4 => .42f, 2 => .2f, _ => .16f }); edge ??= Compose.LiveBackdrop(.9f);
+        pane ??= Compose.LiveBackdrop(level switch { 1 or 4 => .85f, 2 => .2f, _ => .16f }); edge ??= Compose.LiveBackdrop(.9f);
         back.Brush = opaque ? null : pane; roll.Brush = opaque ? null : edge; back.Opacity = roll.Opacity = 1; back.IsVisible = roll.IsVisible = !opaque;
     }
     static void Stops(CompositionLinearGradientBrush b, Vector2 from, Vector2 to, params (double at, string css)[] stops)
@@ -209,7 +211,7 @@ sealed class GlassBody
     public void SetWave(Vector2[] body, Vector2[] line) { wave.Path = Shapes.Path(true, body); crest.Path = Shapes.Path(false, line); }
 
     // ---- contact shadow: computed once per radius, stretched as a nine-grid, hollow so the glass never darkens itself
-    (double dy, double blur, double alpha)[] Layers => keel ? level switch { 1 or 4 => [(7, 22, .36), (2, 4, .42)], 2 => [(14, 38, .42), (2, 6, .36)], _ => [(10, 28, .4), (2, 4, .38)] } : dock ? [(5, 15, .333), (1, 3, .4)] : [(20, 58, .333), (4, 10, .2)];
+    (double dy, double blur, double alpha)[] Layers => keel ? level switch { 1 or 4 => [(8, 24, .27), (2, 5, .29)], 2 => [(14, 38, .42), (2, 6, .36)], _ => [(10, 28, .4), (2, 4, .38)] } : dock ? [(5, 15, .333), (1, 3, .4)] : [(20, 58, .333), (4, 10, .2)];
     readonly Dictionary<double, CompositionBrush> soft = []; float round; double worn = -1;
     public void SetShadow(float radius) { round = radius; soft.Clear(); worn = -1; Wear(double.MaxValue); }
     /// <summary>The corner and the fixed margin inside it. A surface too low for the full fall-off gets a smaller margin: the hole would otherwise be taller than the surface and show below it.</summary>

@@ -51,7 +51,7 @@ sealed partial class DockBar : IDisposable
     readonly List<Tile> tiles = [], spare = []; string? guest; int most; readonly DispatcherTimer dwell = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(350) }, leave = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(420) }, raise = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(550) };
     readonly DispatcherTimer refine = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(160) }; readonly double h; double w, shade; double u, dh, gap; double px = -999, axis; bool inside, engaged; Spring spread = new(0), slide = new(1), extra = new(0), tagFade = new(0);
     /// <summary>The app in front has an amber line with an ivory mark under it, which crosses the dock when another one takes over.</summary>
-    readonly ShapeVisual lamp = Compose.C.CreateShapeVisual(); readonly CompositionRoundedRectangleGeometry[] lampShape = [Compose.C.CreateRoundedRectangleGeometry(), Compose.C.CreateRoundedRectangleGeometry()]; static readonly System.Windows.Media.Animation.KeySpline glide = new(.22, .78, .2, 1);
+    readonly ShapeVisual lamp = Compose.C.CreateShapeVisual(); readonly CompositionRoundedRectangleGeometry lampSeat = Compose.C.CreateRoundedRectangleGeometry(); readonly CompositionColorBrush lampInk = Compose.C.CreateColorBrush(GlassBody.Ui(Token.Amber)); readonly CompositionRoundedRectangleGeometry[] lampShape = [Compose.C.CreateRoundedRectangleGeometry(), Compose.C.CreateRoundedRectangleGeometry()]; static readonly System.Windows.Media.Animation.KeySpline glide = new(.22, .78, .2, 1);
     Tile? active; Spring lampOn = new(0); double lampX, lampFrom, lampAt = -9, lampFor = .2; bool lampGo;
     void Follow()
     {
@@ -69,21 +69,21 @@ sealed partial class DockBar : IDisposable
     }
     void Lamp(double drop)
     {
-        double q = lampQ, came = lampCame, at = cutDeep > 0 ? cutX : lampAtX; lamp.Opacity = (float)(M.Clamp(lampOn.X) * M.Clamp(came * 4)); var (wide, high) = Lumen.Stretch(q); double y = h - gap - Light + drop, sunk = Open <= 0 ? 0 : M.Clamp(cutDeep / Open);
+        double q = lampQ, came = lampCame, at = cutDeep > 0 ? cutX : lampAtX; lamp.Opacity = (float)(M.Clamp(lampOn.X) * M.Clamp(came * 4)); var (wide, high) = Lumen.Stretch(q); double y = h - gap - Light + drop, sunk = Open <= 0 ? 0 : M.Clamp(cutDeep / Open); lampInk.Color = GlassBody.Ui(active?.Attention == true ? Token.Alert : Token.Amber); double sw = Math.Round((wide * .6 + 2) * k), sh = Math.Round(4 * sunk * k); lampSeat.Size = sh < 1 ? default : new((float)sw, (float)sh); lampSeat.CornerRadius = new((float)(sh / 2)); lampSeat.Offset = new((float)Math.Round(at * k - sw / 2), (float)Math.Round((h - gap + drop) * k - sh));
         for (int i = 0; i < 2; i++) { var (W, H) = i == 0 ? (wide * M.Mix(1, .6, sunk), M.Mix(high, 2.4, sunk)) : (2.4, M.Mix(6.4, 2.4, sunk)); var g = lampShape[i]; W = Math.Round(W * k); H = Math.Round(H * k); g.Size = new((float)W, (float)H); g.CornerRadius = new((float)(Math.Min(W, H) / 2)); double left = at * k - W / 2, top = M.Mix(y * k - H / 2, (h - gap + drop) * k - H, sunk); g.Offset = q >= 1 && spread.X == 0 ? new((float)Math.Round(left), (float)Math.Round(top)) : new((float)left, (float)top); }
     }
     double pivot, barLeft, barWidth, glintAt = -9; int hot = -1; double hotSince; Tile? shown; double hudUntil = -1, meterValue; Tile? held; Point downAt; bool dragging; double dragX, dragY; bool tucked; Rect32 region; bool dirty = true, disposed;
     // The hybrid's handle, in DIPs: resting, and once the pointer is near. fold runs from the whole dock, 0, to the handle, 1.
-    const double Grip = 88, Wide = 132, Thin = 6.4, Thick = 9.6, Under = 3.2; Spring fold = new(0), near = new(0); readonly ShapeVisual grip = Compose.C.CreateShapeVisual(); readonly CompositionRoundedRectangleGeometry gripShape = Compose.C.CreateRoundedRectangleGeometry(), gripLine = Compose.C.CreateRoundedRectangleGeometry();
-    // The shelf holds the icons. Beside it stands the strip with what is live: 8 between the two, 12 inside each of its ends. Light: how high the running lights stand.
-    const double Aside = 64; double stripAt, stripWas = 1; (double, double, double, double) stripCut; const double Between = 8, Inside = 12, Light = 6.4; public const double Song = 248; double shelfWide, shelfRight, launch; Spring swell = new(0), stripLit = new(0);
+    const double Grip = 80, Wide = 120, Thin = 6, Thick = 9, Under = 6; Spring fold = new(0), near = new(0); readonly ShapeVisual grip = Compose.C.CreateShapeVisual(); readonly CompositionRoundedRectangleGeometry gripShape = Compose.C.CreateRoundedRectangleGeometry();
+    // The shelf holds the icons. Beside it stands the strip with what is live: 6 between the two, 12 inside each of its ends. Light: how high the running lights stand.
+    const double Aside = 64; double stripAt, stripWas = 1; (double, double, double, double) stripCut; const double Between = 6, Inside = 12, Light = 6.5; public const double Song = 248; double shelfWide, shelfRight, launch; Spring swell = new(0), stripLit = new(0);
     /// <summary>How much of what is on the strip can be seen: it goes first when the dock folds, and comes last.</summary>
     public double Seen { get; private set; } = 1;
     /// <summary>Its first appearance puts the dock together, once. Until its icons have been read nothing shows.</summary>
     static bool met; bool birth; double born = -1, birthAt = -1, age;
     double Came(double from, double to) => birth ? M.Ease(M.Clamp((age - from) / (to - from))) : 1;
     Tile? focus;
-    static Compositor C => Compose.C; static CompositionColorBrush? line; static CompositionColorBrush Line => line ??= C.CreateColorBrush(GlassBody.Ui("#ffffff2e"));
+    static Compositor C => Compose.C; static CompositionColorBrush? line; static CompositionColorBrush Line => line ??= C.CreateColorBrush(GlassBody.Ui("#ffffff30"));
 
     public DockBar(Screen32 s)
     {
@@ -94,12 +94,12 @@ sealed partial class DockBar : IDisposable
         bed = new(true, k, 20); strip = new(true, k, 16, 4); tag = new(false, k, (float)(9 * k), 3); strip.Visual.IsVisible = false;
         root.RelativeSizeAdjustment = Vector2.One;
         foreach (var v in new Visual[] { bed.Visual, strip.Visual, split0, split, songLine, dots, row, tag.Visual }) { if (v is ContainerVisual and not SpriteVisual) v.RelativeSizeAdjustment = Vector2.One; root.Children.InsertAtTop(v); }
-        lamp.RelativeSizeAdjustment = Vector2.One; lamp.Opacity = 0; for (int i = 0; i < 2; i++) { var g = lampShape[i]; g.Size = new(1, 1); var s0 = C.CreateSpriteShape(g); s0.FillBrush = C.CreateColorBrush(GlassBody.Ui(i == 0 ? "#ffcb78" : "#fff4dc")); lamp.Shapes.Add(s0); }
+        lamp.RelativeSizeAdjustment = Vector2.One; lamp.Opacity = 0; var seat = C.CreateSpriteShape(lampSeat); seat.FillBrush = C.CreateColorBrush(GlassBody.Ui("#000000c2")); lamp.Shapes.Add(seat); for (int i = 0; i < 2; i++) { var g = lampShape[i]; g.Size = new(1, 1); var s0 = C.CreateSpriteShape(g); s0.FillBrush = i == 0 ? lampInk : C.CreateColorBrush(GlassBody.Ui("#fff4dc")); lamp.Shapes.Add(s0); }
         dots.Children.InsertAtTop(lamp);
         foreach (var v in new[] { tagText, meterBack, meter }) tag.Visual.Children.InsertAtTop(v);
         split.Brush = split0.Brush = songLine.Brush = Line; songLine.Opacity = 0; meter.Brush = C.CreateColorBrush(GlassBody.Ui("#ffffff")); meterBack.Brush = C.CreateColorBrush(GlassBody.Ui("#ffffff38"));
-        gripShape.Size = new((float)(Grip * k), (float)(Thin * k)); var silver = C.CreateLinearGradientBrush(); silver.EndPoint = new(1, 0); foreach (var (at, css) in new[] { (0f, "#c8ced4"), (.5f, "#f5f8fa"), (1f, "#c8ced4") }) silver.ColorStops.Add(C.CreateColorGradientStop(at, GlassBody.Ui(css)));
-        var bar = C.CreateSpriteShape(gripShape); bar.FillBrush = C.CreateColorBrush(GlassBody.Ui("#101317eb")); bar.StrokeBrush = C.CreateColorBrush(GlassBody.Ui("#ffffff38")); bar.StrokeThickness = Math.Max(1, (float)Math.Floor(k)); grip.Shapes.Add(bar); gripLine.Size = new(1, 1); var thread = C.CreateSpriteShape(gripLine); thread.FillBrush = silver; grip.Shapes.Add(thread); grip.RelativeSizeAdjustment = Vector2.One; grip.Opacity = 0; root.Children.InsertAtTop(grip);
+        gripShape.Size = new((float)(Grip * k), (float)(Thin * k)); 
+        var bar = C.CreateSpriteShape(gripShape); bar.FillBrush = C.CreateColorBrush(GlassBody.Ui("#111518c2")); bar.StrokeBrush = C.CreateColorBrush(GlassBody.Ui("#ffffff52")); bar.StrokeThickness = Math.Max(1, (float)Math.Floor(k)); grip.Shapes.Add(bar); grip.RelativeSizeAdjustment = Vector2.One; grip.Opacity = 0; root.Children.InsertAtTop(grip);
         glassWin.Root.Children.InsertAtTop(root);
         input = Ui.Clear("Breakwater dock", glassWin.Hwnd, false); input.Content = keys; input.Place(r); input.AllowDrop = true; AutomationProperties.SetName(input, "Breakwater dock");
         KeyboardNavigation.SetDirectionalNavigation(keys, KeyboardNavigationMode.Cycle);
@@ -164,7 +164,7 @@ sealed partial class DockBar : IDisposable
     /// <summary>Once a size has come to rest: new pixels for the icons and the shadow, only where they differ. Until then the large pictures are scaled.</summary>
     void Refine()
     {
-        refine.Stop(); double r = Math.Round(dh * Store.Now.Corner * k); if (r != shade) { shade = r; bed.SetShadow((float)r); strip.SetShadow((float)(r * .8)); }
+        refine.Stop(); double r = Math.Round(dh * Store.Now.Corner * k); if (r != shade) { shade = r; bed.SetShadow((float)r); strip.SetShadow((float)r); }
         foreach (var t in tiles) if (t.Large == null || t.RestPx != RestPx || t.LargePx != LargePx) _ = Draw(t); dirty = true; Wake();
     }
     double RestPx => Math.Round(u * k); double LargePx => Math.Ceiling(u * (1 + Math.Max(.2, Store.Now.Magnification)) * k);
@@ -231,7 +231,7 @@ sealed partial class DockBar : IDisposable
     /// <summary>The light under a running app, larger and amber while it asks for something.</summary>
     void Mark(Tile t, bool asks)
     {
-        double wide = asks ? 6.4 : 3.2; t.Asks = asks; t.Dot.Brush = Compose.Brush(Ui.Render(new Border { Width = wide, Height = wide, CornerRadius = new(wide / 2), Background = Ui.B(asks ? "#ffcb78" : "#f6f5f0cc") }, k)); t.Dot.Size = new((float)(wide * k)); t.Dot.CenterPoint = new(t.Dot.Size / 2, 0);
+        double wide = asks ? 5 : 3; t.Asks = asks; t.Dot.Brush = Compose.Brush(Ui.Render(new Border { Width = wide, Height = wide, CornerRadius = new(wide / 2), Background = Ui.B(asks ? Token.Alert : "#ffffffb8") }, k)); t.Dot.Size = new((float)(wide * k)); t.Dot.CenterPoint = new(t.Dot.Size / 2, 0);
         if (!asks || Comfort.Still) return; var a = C.CreateVector3KeyFrameAnimation(); foreach (var (at, v) in new[] { (0f, 1f), (.25f, 1.4f), (.5f, 1f), (.75f, 1.4f), (1f, 1f) }) a.InsertKeyFrame(at, new(v, v, 1)); a.Duration = TimeSpan.FromMilliseconds(800); t.Dot.StartAnimation("Scale", a);       // twice, then it only stands there
     }
     /// <summary>Two copies of each icon: one at the largest size it reaches, one exactly at resting size so it sits on the pixel grid.</summary>
@@ -271,13 +271,13 @@ sealed partial class DockBar : IDisposable
         bool goal = (inside && carry < 0 && !OnSlot && !tucked && !dragging && (Panel.Active == null || fanOpen) || focus != null) && !still;
         if (goal && spread.X == 0) axis = Target();
         axis += ((goal ? Target() : axis) - axis) * (1 - Math.Exp(-dt * 49));
-        spread.Target = swell.Target = goal ? 1 : 0; bool move = spread.Step(dt, goal ? 48 : 34, goal ? .91 : 1) | swell.Step(dt, goal ? 35 : 30, goal ? .89 : 1, .002);
+        spread.Target = swell.Target = goal ? 1 : 0; bool move = spread.Step(dt, goal ? 48 : 34, goal ? .91 : 1) | swell.Step(dt, goal ? 35 : 30, goal ? .94 : 1, .002);
         if (still) { spread.Snap(0); swell.Snap(0); } stripLit.Target = inside && !tucked && !still && !Comfort.Saver && px > shelfRight ? 1 : 0; move |= stripLit.Step(dt, stripLit.Target > 0 ? 42 : 21, 1, .004);
-        if (birth) { if (birthAt < 0) birthAt = now; if (born < 0 && (now - birthAt > 1.2 || tiles.All(t => t.Large != null))) born = now; age = born < 0 ? 0 : (now - born) * 1000; if (age >= 580) { birth = false; if (Shell.Glass.Name == "Keel" && !Comfort.Saver) glintAt = now; } move = true; }
+        if (birth) { if (birthAt < 0) birthAt = now; if (born < 0 && (now - birthAt > 1.2 || tiles.All(t => t.Large != null))) born = now; age = born < 0 ? 0 : (now - born) * 1000 * 580 / 360; if (age >= 580) { birth = false; if (Shell.Glass.Name == "Keel" && !Comfort.Saver) glintAt = now; } move = true; }
         if (!Hidden) glassWin.Show(true);
         move |= fold.Step(dt, still ? 200 : fold.Target > 0 ? 17 : 14, 1, .002); move |= near.Step(dt, still ? 200 : 20, 1, .005);
         move |= slide.Step(dt, still ? 200 : 19); move |= extra.Step(dt, still ? 200 : 17, 1, .05); move |= Shelve(dt);
-        foreach (var t in tiles) { if (t.FlyAt == -2) t.FlyAt = now; if (t.FlyAt >= 0) { if (now - t.FlyAt > .28) t.FlyAt = -1; else move = true; } move |= t.Grow.Step(dt, 20); move |= t.Shift.Step(dt, 26, 1, .05); move |= t.Press.Step(dt, 44, .9); if (t.Bounce >= 0) { if (now - t.Bounce > .355) t.Bounce = -1; else move = true; } if (t.Pending >= 0) { if (now - t.Pending > 8) t.Pending = -1; move = true; } }
+        foreach (var t in tiles) { if (t.FlyAt == -2) t.FlyAt = now; if (t.FlyAt >= 0) { if (now - t.FlyAt > .28) t.FlyAt = -1; else move = true; } move |= t.Grow.Step(dt, 20); move |= t.Shift.Step(dt, 26, 1, .05); move |= (t.Press.Target < 1 ? t.Press.Step(dt, 38, 1) : t.Press.Step(dt, 30, .9)); if (t.Bounce >= 0) { if (now - t.Bounce > .355) t.Bounce = -1; else move = true; } if (t.Pending >= 0) { if (now - t.Pending > 8) t.Pending = -1; move = true; } }
         move |= lampOn.Step(dt, 28, 1, .004); if (lampGo) { if (lampAt < 0) lampAt = now; if (now - lampAt >= lampFor) { lampGo = false; lampFrom = 0; } move = true; }
         bool lens = goal && Math.Abs(Target() - axis) > .05;
         bool glow = s.AlbumColour && Shell.Glass.Name != "Keel" && Media.Now?.Playing == true && !Focus.On && !Comfort.Saver; glowNow += ((glow ? 1 : 0) - glowNow) * (1 - Math.Exp(-dt * 8)); if (Math.Abs(glowNow - (glow ? 1 : 0)) < .003) glowNow = glow ? 1 : 0;
@@ -313,9 +313,9 @@ sealed partial class DockBar : IDisposable
             var t = tiles[i]; double cx = x[i] + barLeft; t.S = sc[i] * t.Grow.X;
             if (spread.X == 0) cx = Math.Round((cx - u / 2) * k) / k + u / 2;                          // rest on the pixel grid
             t.X = cx; if (Math.Abs(cx - px) < best) { best = Math.Abs(cx - px); close = i; }
-            double foot = h - Foot - (sc[i] - 1) * u * .15 + drop, lift = 0, size = u * t.S * t.Press.X * M.Mix(1, .48, f);
+            double foot = h - Foot - (sc[i] - 1) * u * .15 + drop, lift = 0, size = u * t.S * M.Mix(1, .48, f), push = (1 - t.Press.X) / .06 * 2;
             if (t.Bounce >= 0) { double ms = (now - t.Bounce) * 1000; lift = ms < 65 ? -2.4 * M.Ease(ms / 65) : ms < 170 ? M.Mix(-2.4, 14, Math.Sin((ms - 65) / 105 * Math.PI / 2)) : 14 * (1 - M.Ease(M.Clamp((ms - 170) / 185))); launch = Lumen.Ramp(ms, 90, 200) * (1 - Lumen.Ramp(ms, 200, 355)); }
-            double came = Came(145 + Math.Min(72, i * 6), 313 + Math.Min(72, i * 6)), ix = M.Mix(mid, w / 2, f) + (cx + t.Shift.X - mid) * pull, iy = foot - size - lift + 15 * f + 12 * (1 - came); t.Icon.Opacity = (float)came;
+            double came = Came(145 + Math.Min(72, i * 6), 313 + Math.Min(72, i * 6)), ix = M.Mix(mid, w / 2, f) + (cx + t.Shift.X - mid) * pull, iy = foot - size - lift + push + 15 * f + 12 * (1 - came); t.Icon.Opacity = (float)came;
             if (t.FlyAt >= 0) { double q = M.Clamp((now - t.FlyAt) / .28), e = q >= 1 ? 1 : glide.GetSplineProgress(q); size = M.Mix(t.FromSize, u * sc[i], e); ix = M.Mix(t.From.X, ix, e); iy = M.Mix(t.From.Y - t.FromSize / 2, foot - size, e) - 12 * Math.Sin(q * Math.PI); }
             if (dragging && t == held) { ix = dragX; iy = Math.Min(iy, dragY - size / 2); }
             bool crisp = f == 0 && !birth && t.FlyAt < 0 && spread.X == 0 && t.Press.Settled && t.Press.X == 1 && t.Grow.X == 1 && !dragging && t.Bounce < 0 && t.Shift.Settled && t.RestPx == Math.Round(u * k);
@@ -325,21 +325,21 @@ sealed partial class DockBar : IDisposable
             t.Icon.Offset = crisp ? new((float)Math.Round(ix * k - side / 2), (float)Math.Round(top), 0) : new((float)(ix * k - side / 2), (float)top, 0);
             if (t.Folder) { t.Attention = spare.Any(o => o.Attention); foreach (var o in spare) (o.X, o.S) = (cx, 1); }
             if (t.Asks != t.Attention) Mark(t, t.Attention); t.Dot.Offset = new((float)Math.Round(cx * k - t.Dot.Size.X / 2), (float)Math.Round((h - gap - Light + drop) * k - t.Dot.Size.Y / 2), 0);
-            t.Dot.Opacity = !s.Indicators ? 0 : t.Pending >= 0 ? (float)(.35 + .35 * Math.Sin((now - t.Pending) * 6)) : t.Attention ? 1 : t.Running ? (t == active ? (float)M.Clamp(1 - lampOn.X) : 1) * (float)came : 0;
+            t.Dot.Opacity = !s.Indicators ? 0 : t.Pending >= 0 ? (float)(.35 + .35 * Math.Sin((now - t.Pending) * 6)) : t.Attention || t.Running ? (t == active ? (float)M.Clamp(1 - lampOn.X) : 1) * (float)came : 0;
             Canvas.SetLeft(t.Key, cx - u * t.S / 2); Canvas.SetTop(t.Key, foot - u * t.S); t.Key.Width = t.Key.Height = Math.Max(1, u * t.S);
         }
         hot = engaged && inside && close >= 0 && !dragging ? close : -1;
-        split.Size = new(Math.Max(1, (float)Math.Floor(k)), (float)Math.Round(u * .75 * k)); split.Offset = new((float)Math.Round((tiles[n - 1].X - tiles[n - 1].S * u / 2 - Lens.Air * u) * k), (float)Math.Round((h - Foot - u * .875 + drop) * k), 0);
+        split.Size = new(Math.Max(1, (float)Math.Floor(k)), (float)Math.Round(u * 26 / 48 * k)); split.Offset = new((float)Math.Round((tiles[n - 1].X - tiles[n - 1].S * u / 2 - Lens.Air * u) * k), (float)Math.Round((h - Foot - u * 37 / 48 + drop) * k), 0);
         split0.Size = split.Size; split0.Offset = new((float)Math.Round((tiles[0].X + tiles[0].S * u / 2 + Lens.Air * u) * k), split.Offset.Y, 0);
         row.Opacity = dots.Opacity = (float)(1 - M.Ease(M.Clamp(f / .6))); split.Opacity = split0.Opacity = row.Opacity * (float)Came(145, 385); bed.Visual.Opacity = (float)((1 - M.Ease(M.Clamp((f - .5) / .5))) * Came(60, 190)); Seen = (1 - M.Ease(M.Clamp(f / .15))) * Came(300, 420);
-        double gw = M.Mix(Grip, Wide, near.X), gh = M.Mix(Thin, Thick, near.X); gripShape.Size = new((float)(gw * k), (float)(gh * k)); gripShape.Offset = new((float)Math.Round((w - gw) / 2 * k) + .5f, (float)Math.Round((h - Under - gh) * k) + .5f); double lw = gw * .545, lh = M.Mix(1.6, 2.4, near.X); gripLine.Size = new((float)(lw * k), (float)(lh * k)); gripLine.CornerRadius = new((float)(lh / 2 * k)); gripLine.Offset = gripShape.Offset + new Vector2((float)((gw - lw) / 2 * k), (float)((gh - lh) / 2 * k)); gripShape.CornerRadius = new((float)(gh / 2 * k)); grip.Opacity = Hidden ? 0 : (float)M.Ease(M.Clamp((f - .5) / .5));
+        double gw = M.Mix(Grip, Wide, near.X), gh = M.Mix(Thin, Thick, near.X); gripShape.Size = new((float)(gw * k), (float)(gh * k)); gripShape.Offset = new((float)Math.Round((w - gw) / 2 * k) + .5f, (float)Math.Round((h - Under - gh) * k) + .5f); gripShape.CornerRadius = new((float)(gh / 2 * k)); grip.Opacity = Hidden ? 0 : (float)M.Ease(M.Clamp((f - .5) / .5));
         Glide(now); Outline(drop); Lamp(drop); Seat(drop); Rim(now); Region(); Moved?.Invoke();
     }
 
     /// <summary>The shelf's outline: flat at rest, one smooth swell over the lens. inset pulls it inward for the rim roll.</summary>
     Vector2[] Contour(double drop, double inset, out double crestX, out double crestY)
     {
-        double f = M.Clamp(fold.X), gh = M.Mix(Thin, Thick, near.X), mid = M.Mix(barLeft + shelfWide / 2, w / 2, f), half = M.Mix(shelfWide * M.Mix(.76, 1, Came(100, 360)), M.Mix(Grip, Wide, near.X), f) / 2, lift = Store.Now.Contour ? (swell.X * Math.Min(15, Store.Now.Magnification * 22) + 4 * launch) * (1 - f) : 0;
+        double f = M.Clamp(fold.X), gh = M.Mix(Thin, Thick, near.X), mid = M.Mix(barLeft + shelfWide / 2, w / 2, f), half = M.Mix(shelfWide * M.Mix(.76, 1, Came(100, 360)), M.Mix(Grip, Wide, near.X), f) / 2, lift = Store.Now.Contour ? (swell.X * Math.Min(13, Store.Now.Magnification * 22) + 4 * launch) * (1 - f) : 0;
         // At rest the edge runs through the middle of whole pixels; anything else is a grey blur.
         double Px(double v, double by, bool still) => still ? (Math.Round(v * k) + by) / k : v + by / k; bool rests = fold.Settled && slide.Settled && !birth; double y = Px(M.Mix(h - gap - dh, h - Under - gh, f) + drop, .5, rests), bottom = Px(M.Mix(h - gap, h - Under, f) + drop, -.5, rests); inset = Math.Min(inset, (bottom - y) * .3);      // never an empty shape: DWM fails on one
         double r = Math.Min(Math.Max(2, dh * Store.Now.Corner - inset), (bottom - y) / 2 - inset), L = Px(mid - half, .5, rests && spread.X == 0) + inset, R = Px(mid + half, -.5, rests && spread.X == 0) - inset;
@@ -359,15 +359,15 @@ sealed partial class DockBar : IDisposable
         double shelfNow = M.Mix(shelfWide * M.Mix(.76, 1, Came(100, 360)), M.Mix(Grip, Wide, near.X), M.Clamp(fold.X));
         bed.SetPath(Contour(drop, 0, out crestX, out crestY), Contour(drop, 7, out _, out _));
         bed.Band((h - gap + drop - 13.6) * k, (h - gap + drop) * k); bed.Shadow((shelfRight - shelfNow) * k, (h - gap - dh + drop) * k, shelfNow * k, dh * k, slide.X > 1 ? 0 : (1 - .35 * M.Clamp(swell.X) * (Store.Now.Contour ? 1 : 0)) * (1 - M.Clamp(fold.X * 4)));
-        double f = M.Clamp(fold.X), full = Room - Between, now = full * (1 - M.Ease(M.Clamp((f - .14) / .36))) * Came(210, 420), high = dh - 8; bool there = now > 24 && slide.X < 1.2; strip.Visual.IsVisible = there; if (!there) return;
-        bool rests = fold.Settled && slide.Settled && !birth && spread.X == 0; double left = (shelfRight + Between) * k, top = (h - gap - dh + 4 + drop) * k, W = now * k, H = high * k; if (rests) { left = Math.Round(left); top = Math.Round(top); W = Math.Round(W); H = Math.Round(H); }
-        double round = Math.Min(dh * Store.Now.Corner * .8, high / 2) * k; stripAt = left - Aside; strip.Visual.Offset = new((float)stripAt, 0, 0);
+        double f = M.Clamp(fold.X), full = Room - Between, now = full * (1 - M.Ease(M.Clamp((f - .14) / .36))) * Came(210, 420), high = dh; bool there = now > 24 && slide.X < 1.2; bed.Lone = !there; strip.Visual.IsVisible = there; if (!there) return;
+        bool rests = fold.Settled && slide.Settled && !birth && spread.X == 0; double left = (shelfRight + Between) * k, top = (h - gap - dh + drop) * k, W = now * k, H = high * k; if (rests) { left = Math.Round(left); top = Math.Round(top); W = Math.Round(W); H = Math.Round(H); }
+        double round = Math.Min(dh * Store.Now.Corner, high / 2) * k; stripAt = left - Aside; strip.Visual.Offset = new((float)stripAt, 0, 0);
         // It is cut once, a little in from the edge, and then only slides along: under the pointer that is every frame.
-        if (stripCut != (top, W, H, round)) { stripCut = (top, W, H, round); strip.SetPath(Shapes.RoundRect((float)Aside + .5f, (float)top + .5f, (float)W - 1, (float)H - 1, (float)round)); } strip.Visual.Opacity = (float)(1 - M.Ease(M.Clamp((f - .25) / .25))); strip.Shadow(Aside, top, W, H, 1 - M.Clamp(f * 4));
+        if (stripCut != (top, W, H, round)) { stripCut = (top, W, H, round); strip.Band(top + H - 13.6 * k, top + H); strip.SetPath(Shapes.RoundRect((float)Aside + .5f, (float)top + .5f, (float)W - 1, (float)H - 1, (float)round)); } strip.Visual.Opacity = (float)(1 - M.Ease(M.Clamp((f - .25) / .25))); strip.Shadow(Aside, top, W, H, 1 - M.Clamp(f * 4));
     }
     void Rim(double now)
     {
-        double q = (now - glintAt) / .9, radius = 92; if (stripLit.X > 0 || stripWas > 0) { stripWas = stripLit.X; strip.Glint(px * k - stripAt, (h - gap - dh + 4) * k, 72 * k, .28 * stripLit.X); }
+        double q = (now - glintAt) / .9, radius = 92; if (stripLit.X > 0 || stripWas > 0) { stripWas = stripLit.X; strip.Glint(px * k - stripAt, (h - gap - dh) * k, 72 * k, .28 * stripLit.X); }
         if (q is >= 0 and < 1) bed.Glint(M.Mix(barLeft, shelfRight, M.Ease(q)) * k, (h - gap - dh) * k, radius * 1.8 * k, .73 * Math.Sin(q * Math.PI));
         else bed.Glint(crestX * k, crestY * k, radius * k, Comfort.Saver ? 0 : .36 * spread.X);
     }

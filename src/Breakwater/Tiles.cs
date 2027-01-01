@@ -50,7 +50,7 @@ static class Meters
 static class Tiles
 {
     public static readonly string[] Opens = ["music", "weather", "prayer", "planner", "timer", "game", "today", "note", "audio", "standby", "photos", "audio", "clocks", "clocks", "commands"]; static readonly int[] hush = [0, 3, 6, 7, 10];
-    public static readonly Brush Mint = Ui.B("#ffcb78"), Warm = Ui.B("#ffbe93"), Soft = Ui.B("#b6b6be"), Box = Ui.B("#ffffff0c"), Edge = Ui.B("#ffffff14");
+    public static readonly Brush Mint = Ui.B("#ffd08a"), Warm = Ui.B("#ffbe93"), Soft = Ui.B("#b6b6be"), Box = Ui.B("#ffffff0c"), Edge = Ui.B("#ffffff14");
     public static string Time(TimeSpan t) => ControlPanel.Clock(TimeSpan.FromSeconds(Math.Ceiling(t.TotalSeconds)));
     public static (string name, int days) Days() { var today = DateOnly.FromDateTime(DateTime.Today); var d = Store.Now.WidgetDay is { } x && x.At >= today ? x : new Day(Lang.S("New Year"), new(today.Year + 1, 1, 1)); return (d.Name, d.At.DayNumber - today.DayNumber); }
     /// <summary>The two lines of a widget. Nothing here is made up: an empty source says it is empty.</summary>

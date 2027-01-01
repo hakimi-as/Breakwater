@@ -12,7 +12,7 @@ namespace Breakwater;
 /// <summary>What a status in the bar opens: Wi-Fi, Bluetooth, sound and battery on one piece of glass, so that nobody has to go to Windows for them. From Control Center it takes that panel's place, and Escape goes back.</summary>
 sealed class Drawer : Panel
 {
-    const string Amber = "#ffcb78", Second = "#caced3", Third = "#b8bec4", Bad = "#ff9c95"; const double Wide = 360;
+    const string Amber = "#ffd08a", Second = "#caced3", Third = "#b8bec4", Bad = "#ff9c95"; const double Wide = 360;
     public static Drawer For(Screen32 s) => Get(s, x => new Drawer(x));
     public string Page { get; private set; } = "wifi"; int tab; string? open, sure, failed, why, joining, code; bool turned; TaskCompletionSource<bool>? same; string seen = ""; ScrollViewer? view; Action? tune;
     PasswordBox pass = new(); TextBox plain = new(), ssid = new(); bool auto = true, bare; string? asking; Border? form;
@@ -149,7 +149,7 @@ sealed class Drawer : Panel
     Border Form(Network n)
     {
         var c = new StackPanel { Margin = new(48, 2, 8, 10) }; bool busy = joining == n.Name && n.Name != "" || joining != null && n.Name == "";
-        Border Field(params UIElement[] e) { var g = new Grid { Margin = new(10, 0, 4, 0) }; foreach (var x in e) g.Children.Add(x); return new() { Height = 40, CornerRadius = new(10), Background = Ui.B("#0d1013"), BorderBrush = Ui.B(failed == n.Name ? Bad : "#ffcb7899"), BorderThickness = new(1.6), Child = g, Margin = new(0, 0, 0, 8) }; }
+        Border Field(params UIElement[] e) { var g = new Grid { Margin = new(10, 0, 4, 0) }; foreach (var x in e) g.Children.Add(x); return new() { Height = 40, CornerRadius = new(10), Background = Ui.B("#0d1013"), BorderBrush = Ui.B(failed == n.Name ? Bad : "#ffd08a99"), BorderThickness = new(1.6), Child = g, Margin = new(0, 0, 0, 8) }; }
         static void Dress(Control p, string name) { p.FontSize = 14; p.Background = Brushes.Transparent; p.Foreground = Brushes.White; p.BorderThickness = new(0); p.VerticalContentAlignment = VerticalAlignment.Center; p.Margin = new(0, 0, 36, 0); AutomationProperties.SetName(p, Lang.S(name)); }
         var join = Key_(busy ? "Connecting…" : n.Secure ? "Join" : "Connect", () => _ = Send(), Amber, "#111518"); Network With() => n.Name == "" ? n with { Name = ssid.Text.Trim(), Secure = Word() != "" } : n; string Word() => bare ? plain.Text : pass.Password; void Able() => join.IsEnabled = !busy && With().Name != "" && Wlan.Fits(With(), Word());
         void Enter(object _, KeyEventArgs e) { if (e.Key == Key.Enter && join.IsEnabled) { e.Handled = true; _ = Send(); } }

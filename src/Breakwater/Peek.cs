@@ -21,7 +21,7 @@ sealed class Reel : Canvas
     }
     /// <summary>From the middle, in DIPs, for a line that many places away.</summary>
     public static double Y(double d) { double a = Math.Abs(d); return Math.Sign(d) * (a <= 1 ? 42 * a : a <= 2 ? 42 + 30 * (a - 1) : 72 + 28 * (a - 2)); }
-    static readonly double[] light = [0, .38, .58, 1, .68, .4, 0];
+    static readonly double[] light = [0, .46, .68, 1, .68, .46, 0];
     public static double Light(double d) { double i = Math.Clamp(d + 3, 0, 6); int a = Math.Min(5, (int)i); return M.Mix(light[a], light[a + 1], i - a); }
     /// <summary>How much of the text at 13, 15 and 19 is there. Each is drawn at its own size and never stretched.</summary>
     public static (double far, double near, double now) Sizes(double d) { double a = Math.Abs(d); return a < 1 ? (0, Lumen.Ramp(a, .2, .7), Lumen.Ramp(1 - a, .3, .8)) : (Lumen.Ramp(a - 1, .2, .7), Lumen.Ramp(2 - a, .3, .8), 0); }
@@ -48,9 +48,9 @@ sealed class Reel : Canvas
     }
     Row Make(int i)
     {
-        TextBlock T(double size, int weight) { var t = Ui.Data(lines[i].Text, size, weight); t.TextAlignment = TextAlignment.Center; return t; } var now = T(19, 600); now.TextWrapping = TextWrapping.Wrap; now.LineHeight = 24; now.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; now.Measure(new(Across - 8, double.PositiveInfinity)); if (now.DesiredSize.Height > 49) { now.FontSize = 16; now.LineHeight = 21; } now.MaxHeight = now.LineHeight * 2; if (Comfort.HighContrast) now.TextDecorations = TextDecorations.Underline;
+        TextBlock T(double size, int weight) { var t = Ui.Data(lines[i].Text, size, weight); t.TextAlignment = TextAlignment.Center; return t; } var now = T(20, 600); now.TextWrapping = TextWrapping.Wrap; now.LineHeight = 26; now.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; now.Measure(new(Across - 8, double.PositiveInfinity)); if (now.DesiredSize.Height > 53) { now.FontSize = 16; now.LineHeight = 21; } now.MaxHeight = now.LineHeight * 2; if (Comfort.HighContrast) now.TextDecorations = TextDecorations.Underline;
         // A line that was sung before this row was made is lit at once.
-        TextBlock[] sizes = [T(13, 500), T(15, 500), now]; var g = new Grid { IsHitTestVisible = false }; foreach (var t in sizes) g.Children.Add(t); var box = new Border { Width = Across, Padding = new(4, 0, 4, 0), CornerRadius = new(9), Background = Brushes.Transparent, Child = g }; var glow = new Glow(now, lines[i].Words, i < live ? int.MaxValue : -1);
+        TextBlock[] sizes = [T(14, 400), T(16, 500), now]; var g = new Grid { IsHitTestVisible = false }; foreach (var t in sizes) g.Children.Add(t); var box = new Border { Width = Across, Padding = new(4, 0, 4, 0), CornerRadius = new(9), Background = Brushes.Transparent, Child = g }; var glow = new Glow(now, lines[i].Words, i < live ? int.MaxValue : -1);
         box.MouseEnter += (_, _) => { if (can) { box.Background = Ui.B("#ffffff14"); box.Cursor = Cursors.Hand; } }; box.MouseLeave += (_, _) => { box.Background = Brushes.Transparent; box.Cursor = null; }; box.MouseLeftButtonUp += (_, e) => { e.Handled = true; if (Keyboard.Modifiers == ModifierKeys.Shift) { double by = Store.Now.NotchLyricsShift; Loop.Mark(Math.Max(0, lines[i].At.TotalSeconds - by), i + 1 < lines.Length ? lines[i + 1].At.TotalSeconds - by : Media.Now?.Length.TotalSeconds ?? lines[i].At.TotalSeconds + 5); } else Jump(i); }; return new(box, sizes, glow);
     }
     public void Browse(int by) { if (lines.Length == 0) return; seen = Math.Clamp((seen >= 0 ? seen : Math.Max(live, 0)) + by, 0, lines.Length - 1); jumping = false; until = Activity.Clock + Stay; Aim(); Looked?.Invoke(); }

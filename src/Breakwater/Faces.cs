@@ -25,10 +25,14 @@ sealed class Leaf(bool wide, bool change, Widget host)
     static readonly Dictionary<(string, double), Pen> pens = [];
     public static Pen P(string css, double w) { if (!pens.TryGetValue((css, w), out var p)) { p = new(Ui.B(css), w) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }; p.Freeze(); pens[(css, w)] = p; } return p; }
     public T Put<T>(T e, double x, double y, double w = double.NaN, double h = double.NaN) where T : FrameworkElement { Canvas.SetLeft(e, x); Canvas.SetTop(e, y); if (!double.IsNaN(w)) e.Width = w; if (!double.IsNaN(h)) e.Height = h; C.Children.Add(e); return e; }
+    /// <summary>The sizes that words have on every widget: small, plain, a name and a title. Above those stand the numbers, each as large as it is worth.</summary>
+    public static double Type(double size) => size <= 12 ? 12 : size <= 13.5 ? 13 : size <= 15 ? 15 : size <= 18 ? 17 : size;
+    /// <summary>Everything small starts 16 in. Large numbers stand a little further out, where the eye sees them in line.</summary>
+    public static double Edge(double x, double size) => size <= 18 && x is > 13 and < 19 ? 16 : x;
     /// <summary>Words that start at x, or are set within w. Without w they have the room up to the right margin.</summary>
     public TextBlock Word(string s, double x, double y, double size, int weight = 400, string ink = One, double w = double.NaN, TextAlignment to = TextAlignment.Left)
     {
-        var t = Ui.Data(s, size, weight); t.Foreground = B(ink); t.TextAlignment = to; t.VerticalAlignment = VerticalAlignment.Top; if (size >= 27) t.FontFamily = display; Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular); t.IsHitTestVisible = false; return Put(t, x, y, double.IsNaN(w) ? W - x - 16 : w);
+        (size, x) = (Type(size), Edge(x, size)); var t = Ui.Data(s, size, weight); t.Foreground = B(ink); t.TextAlignment = to; t.VerticalAlignment = VerticalAlignment.Top; if (size >= 27) t.FontFamily = display; Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular); t.IsHitTestVisible = false; return Put(t, x, y, double.IsNaN(w) ? W - x - 16 : w);
     }
     public Ink Draw(Action<DrawingContext> d) => Put(new Ink(d) { IsHitTestVisible = false }, 0, 0, W, Tall);
     /// <summary>A round button with its middle at cx, cy.</summary>
@@ -36,7 +40,7 @@ sealed class Leaf(bool wide, bool change, Widget host)
     /// <summary>What an empty widget offers to do.</summary>
     public Button Do(string words, Action go, double x, double y, double w = double.NaN)
     {
-        var t = Ui.Text(words, 12.5, 550); t.Foreground = B(Amber); var b = Ui.Button(t, words, go, null, 8, new(8, 5, 8, 5)); b.MinHeight = 28; if (double.IsNaN(w)) return Put(b, x - 8, y); b.HorizontalAlignment = HorizontalAlignment.Center; Put(new Grid { Children = { b } }, x, y, w); return b;
+        var t = Ui.Text(words, 13, 550); t.Foreground = B(Amber); var b = Ui.Button(t, words, go, null, 8, new(8, 5, 8, 5)); b.MinHeight = 28; if (double.IsNaN(w)) return Put(b, x - 8, y); b.HorizontalAlignment = HorizontalAlignment.Center; Put(new Grid { Children = { b } }, x, y, w); return b;
     }
     public void Go(string page) => App.Shell?.NotchOn(Host.Screen)?.Go(page);
 
@@ -105,7 +109,7 @@ static class Faces
     {
         if (Weather.Now is not { } w)
         {
-            bool none = Store.Saved.City == null; k.Word("–°", 14, 8, 48, 300); k.Draw(dc => dc.DrawGeometry(null, Leaf.P("#ffffff66", 1.6), Cloud(k.W - 90, 26, 74))); k.Word(Lang.S(none ? "Choose a city" : Weather.Failed ? "Weather unavailable" : "Asking…"), 16, 112, 15, 600); k.Do(none ? "Off until you do" : "Refresh", () => { if (none) k.Go("weather"); else Weather.Look(true); }, 16, 137); return new(() => Weather.Look());
+            bool none = Store.Saved.City == null; k.Word("–°", 14, 8, 48, 300); k.Draw(dc => dc.DrawGeometry(null, Leaf.P("#ffffff66", 1.6), Cloud(k.W - 90, 26, 74))); k.Word(Lang.S(none ? "Choose a city" : Weather.Failed ? "Weather unavailable" : "Asking…"), 16, 112, 17, 600); k.Do(none ? "Off until you do" : "Refresh", () => { if (none) k.Go("weather"); else Weather.Look(true); }, 16, 137); return new(() => Weather.Look());
         }
         var h = (w.Hours ?? []).Take(k.Wide ? 6 : 4).ToArray(); var range = Weather.Stale ? $"{Lang.S("Updated")} {w.At:t}" : w is { High: { } hi, Low: { } lo } ? $"{Weather.Degrees(hi)} / {Weather.Degrees(lo)}" : "";
         var big = k.Word(Weather.Degrees(w.Degrees), 14, k.Wide ? 5 : 4, k.Wide ? 52 : 48, 300, w: 106); double tx = k.Wide ? 122 : 17; k.Word(Lang.S(w.Sky), tx, k.Wide ? 23 : 70, 14, 600, w: 108); k.Word(range, tx, k.Wide ? 43 : 91, 12, 400, Leaf.Two, 108);
@@ -137,7 +141,7 @@ static class Faces
     {
         var day = Prayer.On(DateTimeOffset.Now); double y0 = k.Wide ? 80 : 119, deep = k.Wide ? 24 : 34, w = k.W - 32; Point At(double f) => new(16 + f * w, y0 + deep * (2 * f - 1) * (2 * f - 1)); var bow = new StreamGeometry(); using (var o = bow.Open()) { o.BeginFigure(At(0), false, false); o.QuadraticBezierTo(new(16 + w / 2, y0 - deep), At(1), true, true); } bow.Freeze();
         var moon = Geometry.Parse("M13 13A21.5 21.5 0 1 0 47 38 21.5 21.5 0 0 1 13 13Z").Clone(); moon.Transform = new MatrixTransform(.66, 0, 0, .66, k.W - 49, 8); moon.Freeze(); bool none = day == null || Prayer.Next(DateTimeOffset.Now) == null; k.Draw(dc => { dc.DrawGeometry(none ? null : Leaf.B("#e6d9bd"), none ? Leaf.P("#ffffff66", 1.4) : null, moon); dc.DrawGeometry(null, Leaf.P("#ffffff3d", 1.2), bow); });
-        if (none) { bool off = Store.Saved.Zone == null; k.Word(Lang.S(off ? "Choose a zone" : "Prayer times unavailable"), 16, k.Wide ? 112 : 56, 15, 600, w: k.Wide ? 280 : 140).TextWrapping = TextWrapping.Wrap; k.Do(off ? "Off until you do" : "Check location", () => k.Go("prayer"), 16, k.Wide ? 138 : 150); return new(() => Prayer.Look()); }
+        if (none) { bool off = Store.Saved.Zone == null; k.Word(Lang.S(off ? "Choose a zone" : "Prayer times unavailable"), 16, k.Wide ? 112 : 56, 17, 600, w: k.Wide ? 280 : 140).TextWrapping = TextWrapping.Wrap; k.Do(off ? "Off until you do" : "Check location", () => k.Go("prayer"), 16, k.Wide ? 138 : 150); return new(() => Prayer.Look()); }
         k.Word(Lang.S("Next prayer"), 16, 14, 12, 400, Leaf.Two, 130); var name = k.Word("", 16, k.Wide ? 28 : 42, 29, 600, w: k.Wide ? 142 : 183); var time = k.Word("", k.Wide ? 160 : 17, k.Wide ? 41 : 82, 18, 500, w: 100); var marks = k.Draw(dc => { foreach (var t in day!) dc.DrawEllipse(Leaf.B(t.At < DateTimeOffset.Now ? "#ffffff66" : Leaf.Two), null, At(Along(t.At, day)), 1.6, 1.6); }); var dot = k.Put(new Ellipse { Fill = Ui.B(Leaf.Amber), IsHitTestVisible = false }, 0, 0, 6.4, 6.4); double at = -1; string was = "";
         if (k.Wide) for (int i = 0; i < 6; i++) { k.Word(day![i].Name, 8 + i * 51.8, 122, 11.5, 400, Leaf.Three, 50, TextAlignment.Center); k.Word(day[i].At.ToString("HH:mm"), 8 + i * 51.8, 139, 13, 600, w: 50, to: TextAlignment.Center); }
         void Set(double f) { var p = At(f); Canvas.SetLeft(dot, p.X - 3.2); Canvas.SetTop(dot, p.Y - 3.2); }
@@ -172,7 +176,7 @@ static class Faces
         if (k.Wide)
         {
             Button Kind(int i, double y) { var b = Ui.Button(Ui.Sides(Ui.Text(i == 0 ? "Focus" : "Break", 13, 550), Ui.Data($"{(i == 0 ? Store.Now.FocusMinutes : Focus.Usual[i])} min", 12, 400, .8)), i == 0 ? "Focus" : "Break", () => Focus.Choose(i), "#ffffff0d", 10, new(10, 0, 10, 0)); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; return k.Put(b, 184, y, 125, 34); }
-            Kind(0, 48); Kind(1, 87); k.Put(Ui.Button(Ui.Data("+5 min", 12.5, 550), "Five more minutes", () => Focus.More(5), "#ffffff0d", 10, new(0)), 184, 126, 80, 34); k.Put(Tiles.Round("restart", "Reset the timer", Focus.Stop, 34, "#ffffff0d", 15), 275, 126);
+            Kind(0, 48); Kind(1, 87); k.Put(Ui.Button(Ui.Data("+5 min", 13, 550), "Five more minutes", () => Focus.More(5), "#ffffff0d", 10, new(0)), 184, 126, 80, 34); k.Put(Tiles.Round("restart", "Reset the timer", Focus.Stop, 34, "#ffffff0d", 15), 275, 126);
         }
         return new(() =>
         {
@@ -222,12 +226,12 @@ static class Faces
     // ------------------------------------------------------------ notes
     static Face Notes(Leaf k)
     {
-        var rule = k.Put(new Rectangle { Fill = Leaf.B("#ffffff2e"), IsHitTestVisible = false }, 18, 20, 1, 141); var note = Desk.Now.Note.ReplaceLineEndings("\n").Trim('\n'); double w = k.W - 46; var show = new TextBlock { TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, LineHeight = 22, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, IsHitTestVisible = false, FontSize = 14, Foreground = Leaf.B(Leaf.Two) }; k.Put(show, 30, 18, w, 143); Ink? lines = null;
-        if (note.Trim() == "") { lines = k.Draw(dc => { foreach (var y in new[] { 75, 103, 131 }) dc.DrawRectangle(Leaf.B("#ffffff1f"), null, new(30, y, w, .8)); }); show.Text = Lang.S("Write something…"); show.FontSize = 16; } else { int cut = note.IndexOf('\n'); show.Inlines.Add(new Run(cut < 0 ? note : note[..cut]) { FontSize = 17, FontWeight = FontWeights.SemiBold, Foreground = Leaf.B(Leaf.One) }); if (cut >= 0) { show.Inlines.Add(new LineBreak()); show.Inlines.Add(new Run(note[(cut + 1)..])); } }
+        var rule = k.Put(new Rectangle { Fill = Leaf.B("#ffffff2e"), IsHitTestVisible = false }, 16, 20, 1, 141); var note = Desk.Now.Note.ReplaceLineEndings("\n").Trim('\n'); double w = k.W - 46; var show = new TextBlock { TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, LineHeight = 22, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, IsHitTestVisible = false, FontSize = 15, Foreground = Leaf.B(Leaf.Two) }; k.Put(show, 28, 18, w, 143); Ink? lines = null;
+        if (note.Trim() == "") { lines = k.Draw(dc => { foreach (var y in new[] { 75, 103, 131 }) dc.DrawRectangle(Leaf.B("#ffffff1f"), null, new(28, y, w, .8)); }); show.Text = Lang.S("Write something…"); show.FontSize = 17; } else { int cut = note.IndexOf('\n'); show.Inlines.Add(new Run(cut < 0 ? note : note[..cut]) { FontSize = 17, FontWeight = FontWeights.SemiBold, Foreground = Leaf.B(Leaf.One) }); if (cut >= 0) { show.Inlines.Add(new LineBreak()); show.Inlines.Add(new Run(note[(cut + 1)..])); } }
         TextBox? box = null; bool Save() => box == null || box.Text == Desk.Now.Note || Desk.Set(d => d with { Note = box.Text });
         void Write()
         {
-            if (box != null) return; box = new TextBox { Text = Desk.Now.Note, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, FontSize = 14, MaxLength = 20000, VerticalContentAlignment = VerticalAlignment.Top, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new(0) }; AutomationProperties.SetName(box, Lang.S("Quick note")); TextBlock.SetLineHeight(box, 22); show.Visibility = Visibility.Hidden; if (lines != null) lines.Visibility = Visibility.Hidden; k.Put(box, 28, 18, w + 4, 149); box.CaretIndex = box.Text.Length; rule.Fill = Ui.B(Leaf.Amber); rule.Width = 1.6; Leaf.Move(rule, FrameworkElement.HeightProperty, 40, 141, 160);
+            if (box != null) return; box = new TextBox { Text = Desk.Now.Note, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, FontSize = 15, MaxLength = 20000, VerticalContentAlignment = VerticalAlignment.Top, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new(0) }; AutomationProperties.SetName(box, Lang.S("Quick note")); TextBlock.SetLineHeight(box, 22); show.Visibility = Visibility.Hidden; if (lines != null) lines.Visibility = Visibility.Hidden; k.Put(box, 26, 18, w + 4, 149); box.CaretIndex = box.Text.Length; rule.Fill = Ui.B(Leaf.Amber); rule.Width = 1.6; Leaf.Move(rule, FrameworkElement.HeightProperty, 40, 141, 160);
             box.LostKeyboardFocus += (_, _) => { if (box == null) return; if (!Save()) { App.Fail("The note could not be saved. It is still in the widget."); return; } box = null; k.Host.Rebuild(); }; box.PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) { e.Handled = true; k.Host.Rest(); } }; k.Host.Take(box, true);
         }
         return new(() => { }, () => box != null, Write);
@@ -277,7 +281,7 @@ static class Faces
     // ------------------------------------------------------------ audio
     static Face Volume(Leaf k)
     {
-        void Mixer() => Drawer.For(k.Host.Screen).Show("sound", 2); if (!Audio.Output.Ok) { var off = k.Put(new Ink(dc => Shape(dc, "", "")) { Width = 112, Height = 82, Opacity = .5, IsHitTestVisible = false }, k.W / 2 - 56, 21); k.Word(Lang.S("No audio output"), 16, 111, 15, 600, w: k.W - 32, to: TextAlignment.Center); k.Do("Choose output", () => Drawer.For(k.Host.Screen).Show("sound", 0), 16, 136, k.W - 32); return new(() => { }); }
+        void Mixer() => Drawer.For(k.Host.Screen).Show("sound", 2); if (!Audio.Output.Ok) { var off = k.Put(new Ink(dc => Shape(dc, "", "")) { Width = 112, Height = 82, Opacity = .5, IsHitTestVisible = false }, k.W / 2 - 56, 21); k.Word(Lang.S("No audio output"), 16, 111, 17, 600, w: k.W - 32, to: TextAlignment.Center); k.Do("Choose output", () => Drawer.For(k.Host.Screen).Show("sound", 0), 16, 136, k.W - 32); return new(() => { }); }
         double x = k.Wide ? 118 : 16, w = k.W - 16 - x; var big = k.Word("", 14, 6, 46, 300, w: 130); k.Word(Scenes.Private ? Lang.S("Audio devices") : Audio.Output.Name, 16, k.Wide ? 78 : 74, 13, 400, Leaf.Two, k.Wide ? 293 : 183); if (k.Wide) k.Put(new Ink(dc => { dc.PushTransform(new ScaleTransform(.72, .72)); Shape(dc, Devices.Now is { } d ? DevicesPanel.Glyph(d.Kind) : "", Devices.Now?.Kind ?? ""); dc.Pop(); }) { IsHitTestVisible = false }, 14, 104, 81, 60);
         var mute = k.Key("sound", "Mute", () => { var o = Audio.Output; if (o.Ok) _ = Audio.SetMute(false, o.Target, !o.Muted); }, k.W - 32, 159, 32, "#ffffff10", 17); bool drags = false; var bar = Ui.Slider("Volume", Audio.Output.Value, v => Tiles.Loud.Set(v)); k.Draw(dc => { for (int i = 0; i <= 10; i++) dc.DrawRectangle(Leaf.B(i % 5 == 0 ? "#ffffff80" : "#ffffff3d"), null, new(x + 5.5 + i * (w - 11) / 10 - .5, 134, 1, i % 5 == 0 ? 6 : 4)); }); k.Put(bar, x, 113, w); bar.PreviewMouseLeftButtonDown += (_, _) => drags = true; bar.PreviewMouseLeftButtonUp += (_, _) => drags = false; bar.LostMouseCapture += (_, _) => drags = false;
         k.C.MouseWheel += (_, e) => { e.Handled = true; Tiles.Louder(Math.Sign(e.Delta)); }; k.Do("Open mixer", Mixer, x, 145); bool? was = null;

@@ -9,32 +9,28 @@ using Microsoft.Win32;
 using Windows.Devices.Radios;
 namespace Breakwater;
 
-/// <summary>Finds apps, settings and actions. What is typed is matched, never run.</summary>
-sealed class SearchPanel : Panel
+/// <summary>Finds apps, settings and actions, for whichever panel has the field. What is typed is matched, never run.</summary>
+sealed class Finder
 {
-    public static SearchPanel For(Screen32 s) => Get(s, x => new SearchPanel(x));
     public record Hit(string Name, string Group, Action Go, string? Target, string? Icon, string Words = "");
-    readonly TextBox box = new() { FontSize = 22, MaxLength = 120 }; readonly StackPanel root = new(), list = new() { Margin = new(10, 4, 10, 10) }; readonly TextBlock ghost = Ui.Text("Search", 22, 400, .57); string filter = "All"; Hit[] hits = []; int pick; readonly Button back; Order? order; Spring needle = new(0); string drawn = "";
-    SearchPanel(Screen32 s) : base("Search", s, 640, 20, new(0))
+    readonly Panel host; readonly Screen32 screen; readonly Action<bool> busy; readonly Action drew; readonly bool rule; readonly TextBox box; readonly StackPanel list = new() { Margin = new(10, 4, 10, 10) }; readonly TextBlock ghost;
+    string filter = "All"; Hit[] hits = []; int pick; Order? order; Spring needle = new(0); string drawn = "";
+    public TextBox Box => box; public StackPanel List => list; public Grid Field { get; } public bool Asks => box.Text.Trim() != "";
+    /// <summary>drew: what was found has changed. rule: a line between the field and the list.</summary>
+    public Finder(Panel host, Screen32 screen, double size, string hint, bool rule, Action<bool> busy, Action drew)
     {
-        Origin = new(.5f, .15f); AutomationProperties.SetName(box, "Search apps, settings and actions"); ghost.IsHitTestVisible = false; ghost.Margin = new(3, 0, 0, 0); var icon = Ui.Icon("spot", 25); icon.Margin = new(0, 0, 14, 0);
-        back = Ui.Button(Ui.Icon("back", 18), "Back to Start", () => Back(), "#ffffff12", 12, new(8)); back.Margin = new(0, 0, 13, 0); back.VerticalAlignment = VerticalAlignment.Center; root.Children.Add(new DockPanel { Height = 64, Margin = new(21, 0, 21, 0), Children = { back, icon, new Grid { Children = { box, ghost } } } }); root.Children.Add(list);
-        box.TextChanged += (_, _) => { ghost.Visibility = box.Text == "" ? Visibility.Visible : Visibility.Hidden; Find(); }; box.PreviewKeyDown += (_, e) => { if (e.Key == Key.F && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { e.Handled = true; string q = box.Text; CloseActive(false); ScreenFind.Show(Screen, q); } else if (e.Key is Key.Down or Key.Up && hits.Length > 0) { pick = (pick + (e.Key == Key.Down ? 1 : hits.Length - 1)) % hits.Length; Draw(); e.Handled = true; } else if (e.Key == Key.Enter) { if (!e.IsRepeat) Accept(pick); e.Handled = true; } };
+        (this.host, this.screen, this.rule, this.busy, this.drew) = (host, screen, rule, busy, drew); box = new() { FontSize = size, MaxLength = 120 }; ghost = Ui.Text(hint, size, 400, .6); AutomationProperties.SetName(box, "Search apps, settings and actions"); ghost.IsHitTestVisible = false; ghost.Margin = new(3, 0, 0, 0); ghost.VerticalAlignment = VerticalAlignment.Center; Field = new Grid { Children = { box, ghost } };
+        box.TextChanged += (_, _) => { ghost.Visibility = box.Text == "" ? Visibility.Visible : Visibility.Hidden; Find(); };
+        box.PreviewKeyDown += (_, e) => { if (e.Key == Key.F && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { e.Handled = true; string q = box.Text; Panel.CloseActive(false); ScreenFind.Show(screen, q); } else if (e.Key is Key.Down or Key.Up && hits.Length > 0) { pick = (pick + (e.Key == Key.Down ? 1 : hits.Length - 1)) % hits.Length; Draw(); e.Handled = true; } else if (e.Key == Key.Enter) { if (!e.IsRepeat) Accept(pick); e.Handled = true; } };
     }
-    protected override double Left(double w) => (w - Width) / 2; protected override bool Instant => true;
-    protected override double Top(double h) => h * .22;
-    protected override UIElement Build() { back.Visibility = Behind != null ? Visibility.Visible : Visibility.Collapsed; return root; }
-    protected override void FocusFirst() { box.Text = ""; filter = "All"; Find(); box.Focus(); Keyboard.Focus(box); }
-    void Accept(int i) { if (i < hits.Length) { var h = hits[i]; CloseActive(false); h.Go(); } }
-
-    public static int Score(string name, string words, string q)
-    {
-        string n = name.ToLowerInvariant(); if (n == q) return 0; if (n.StartsWith(q)) return 1; if (n.Contains(" " + q)) return 2; if (words.Split(' ').Any(w => w.StartsWith(q) && q.Length > 1)) return 3; if (n.Contains(q)) return 4;
-        var parts = q.Split(' ', StringSplitOptions.RemoveEmptyEntries); return parts.Length > 1 && parts.All(p => (n + " " + words).Contains(p)) ? 5 : 99;
-    }
+    public void Clear() { filter = "All"; if (box.Text != "") box.Text = ""; else Find(); }
+    public void Take() { box.Focus(); Keyboard.Focus(box); }
+    /// <summary>A letter that was typed while something else had the keyboard.</summary>
+    public void Type(string s) { box.Text += s; box.CaretIndex = box.Text.Length; Take(); }
+    void Accept(int i) { if (i < hits.Length) { var h = hits[i]; Panel.CloseActive(false); h.Go(); } }
     IEnumerable<Hit> Things()
     {
-        var s = Screen;
+        var s = screen;
         // These only show where the command is. Pressing it stays a separate act.
         yield return new("Show Power options", "Start", () => StartPanel.For(s).PointMenu(), null, "power", "power off menu");
         foreach (var a in Enum.GetValues<PowerAct>()) if (a != PowerAct.Hibernate || App.Power.Offered(a)) yield return new("Show " + PowerFlow.Name(a), "Start", () => StartPanel.For(s).Point(a), null, PowerFlow.Glyph(a), PowerFlow.Name(a).ToLowerInvariant() + (a switch { PowerAct.ShutDown => " shutdown turn off power", PowerAct.Restart => " reboot power", PowerAct.SignOut => " logoff logout signout", _ => " power" }));
@@ -59,13 +55,13 @@ sealed class SearchPanel : Panel
         if (Store.Now.TimeDial) yield return new("Explore time", "Desktop", () => DialPanel.For(s).Launch(), null, "clock", "time dial clock later forecast prayer agenda hours");
         if (Cutouts.All.Count > 0) yield return new("Close live cutouts", "Desktop", Cutouts.Clear, null, "close", "cutout pinned part window");
         if (Replay.Can) yield return new("Replay 12 seconds", "Desktop", Replay.Go, null, "replay", "music back rewind again song");
-        if (Store.Now.DropActions && Shelf.Files.Count > 0) { yield return new("Create ZIP from the Shelf", "Desktop", () => _ = Pack.Make([.. Shelf.Files], Win, b => Busy = b), null, "zip", "archive compress files"); yield return new("Copy Shelf paths", "Desktop", () => Load.Paths([.. Shelf.Files]), null, "copy", "file path clipboard"); }
+        if (Store.Now.DropActions && Shelf.Files.Count > 0) { yield return new("Create ZIP from the Shelf", "Desktop", () => _ = Pack.Make([.. Shelf.Files], host.Win, busy), null, "zip", "archive compress files"); yield return new("Copy Shelf paths", "Desktop", () => Load.Paths([.. Shelf.Files]), null, "copy", "file path clipboard"); }
         if (!Scenes.Private) foreach (var f in Shelf.Files) yield return new(Path.GetFileName(f), "Desktop", () => StartPanel.OpenShelf(s), null, "file", "shelf");
     }
     void Find()
     {
         string q = box.Text.Trim().ToLowerInvariant(); pick = 0; order = filter == "All" ? Commands.Read(box.Text) : null;
-        hits = q == "" ? [] : [.. Things().Where(h => filter == "All" || h.Group == filter).Select(h => (h, s: Score(h.Name, h.Words, q))).Where(x => x.s < 99).OrderBy(x => x.s).ThenBy(x => x.h.Group == "Apps" ? 0 : 1).ThenBy(x => x.h.Name.Length).Select(x => x.h).DistinctBy(h => (h.Name, h.Group)).Take(6)]; if (order != null) { var s = Screen; hits = [new(order.Error ?? box.Text.Trim(), "Command", () => { if (order is not { } o) return; if (o.Error != null) App.Notice(o.Error); else Pages.Do(o, s); }, null, "cmd"), .. hits.Take(5)]; } if (q.Length > 1 && !Scenes.Private) { string find = box.Text.Trim(); hits = [.. hits.Take(6), new(string.Format(Lang.S("Find “{0}” on screen"), find), "Desktop", () => ScreenFind.Show(Screen, find), null, "scan")]; } Draw();
+        hits = q == "" ? [] : [.. Things().Where(h => filter == "All" || h.Group == filter).Select(h => (h, s: SearchPanel.Score(h.Name, h.Words, q))).Where(x => x.s < 99).OrderBy(x => x.s).ThenBy(x => x.h.Group == "Apps" ? 0 : 1).ThenBy(x => x.h.Name.Length).Select(x => x.h).DistinctBy(h => (h.Name, h.Group)).Take(6)]; if (order != null) { var s = screen; hits = [new(order.Error ?? box.Text.Trim(), "Command", () => { if (order is not { } o) return; if (o.Error != null) App.Notice(o.Error); else Pages.Do(o, s); }, null, "cmd"), .. hits.Take(5)]; } if (q.Length > 1 && !Scenes.Private) { string find = box.Text.Trim(); hits = [.. hits.Take(6), new(string.Format(Lang.S("Find “{0}” on screen"), find), "Desktop", () => ScreenFind.Show(screen, find), null, "scan")]; } Draw();
     }
     /// <summary>A command that has a control of its own shows it, already at the value that was typed. Nothing changes until it is confirmed.</summary>
     Border? Gauge()
@@ -104,12 +100,33 @@ sealed class SearchPanel : Panel
         list.Children.Clear(); list.Visibility = box.Text.Trim() == "" ? Visibility.Collapsed : Visibility.Visible;
         if (list.Visibility == Visibility.Visible)
         {
-            list.Children.Add(new Border { Height = 1, Background = Ui.B("#ffffff1c"), Margin = new(-10, -4, -10, 4) });
+            if (rule) list.Children.Add(new Border { Height = 1, Background = Ui.B("#ffffff1c"), Margin = new(-10, -4, -10, 4) });
             var gauge = Gauge(); if (gauge != null) list.Children.Add(gauge); var chips = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 5, 0, 8) }; foreach (var g in new[] { "All", "Apps", "Start", "Desktop", "Settings", "Devices" }) { var b = Ui.Button(Ui.Text(g, 12, 400, g == filter ? 1 : .8), g + (g == filter ? ", selected" : ""), () => { filter = g; Find(); box.Focus(); }, null, 8, new(11, 4, 11, 6)); b.Margin = new(0, 0, 4, 0); if (g == filter) { var w = (FrameworkElement)Free(b); b.Content = Marked(w); } chips.Children.Add(b); } list.Children.Add(chips);
             for (int i = gauge != null ? 1 : 0; i < hits.Length; i++) { int j = i; var h = hits[i]; FrameworkElement face = h.Target != null ? Ui.AppIcon(h.Target, 28) : new Border { Width = 28, Child = Ui.Icon(h.Icon!, 22) }; var b = Ui.Button(Ui.Sides(Ui.Row(13, face, Ui.Text(h.Name, 15)), Ui.Text(h.Group, 12, 400, .7)), $"{h.Name}, {h.Group}", () => Accept(j), i == pick ? "#ffffff12" : null, 10, new(0, 0, 12, 0)); b.Content = new DockPanel { Children = { new Border { Width = 3, Height = 24, CornerRadius = new(1.5), Margin = new(0, 0, 11, 0), Background = i == pick ? Ui.B("#ffcb78") : null }, (UIElement)Free(b) } }; b.Height = 52; b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.Focusable = false; b.PreviewMouseMove += (_, _) => { if (pick != j) { pick = j; Draw(); } }; list.Children.Add(b); }
             if (hits.Length == 0) { var none = Ui.Text("No results", 13, 400, .75); none.Margin = new(10, 8, 0, 12); list.Children.Add(none); } else AutomationProperties.SetHelpText(box, $"{hits.Length} results. {hits[pick].Name} selected.");
         }
-        if (Active == this) Rebuild();
+        drew();
+    }
+}
+
+/// <summary>Search on its own, in the middle of the screen.</summary>
+sealed class SearchPanel : Panel
+{
+    public static SearchPanel For(Screen32 s) => Get(s, x => new SearchPanel(x)); readonly Finder find; readonly StackPanel root = new(); readonly Button back;
+    SearchPanel(Screen32 s) : base("Search", s, 640, 20, new(0))
+    {
+        Origin = new(.5f, .15f); find = new(this, s, 22, "Search", true, b => Busy = b, () => { if (Active == this) Rebuild(); }); var icon = Ui.Icon("spot", 25); icon.Margin = new(0, 0, 14, 0);
+        back = Ui.Button(Ui.Icon("back", 18), "Back to Start", () => Back(), "#ffffff12", 12, new(8)); back.Margin = new(0, 0, 13, 0); back.VerticalAlignment = VerticalAlignment.Center; root.Children.Add(new DockPanel { Height = 64, Margin = new(21, 0, 21, 0), Children = { back, icon, find.Field } }); root.Children.Add(find.List);
+    }
+    protected override double Left(double w) => (w - Width) / 2; protected override bool Instant => true;
+    protected override double Top(double h) => h * .22;
+    protected override UIElement Build() { back.Visibility = Behind != null ? Visibility.Visible : Visibility.Collapsed; return root; }
+    protected override void FocusFirst() { find.Clear(); find.Take(); }
+
+    public static int Score(string name, string words, string q)
+    {
+        string n = name.ToLowerInvariant(); if (n == q) return 0; if (n.StartsWith(q)) return 1; if (n.Contains(" " + q)) return 2; if (words.Split(' ').Any(w => w.StartsWith(q) && q.Length > 1)) return 3; if (n.Contains(q)) return 4;
+        var parts = q.Split(' ', StringSplitOptions.RemoveEmptyEntries); return parts.Length > 1 && parts.All(p => (n + " " + words).Contains(p)) ? 5 : 99;
     }
 }
 

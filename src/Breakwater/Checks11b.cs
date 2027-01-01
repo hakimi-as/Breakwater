@@ -44,8 +44,19 @@ static partial class SelfTest
         double Over(Notch.Way a) { var g = Notch.Gait(a); var s = new Spring(0) { Target = 1 }; double top = 0; for (int i = 0; i < 600; i++) { s.Step(1 / 240.0, g.w, g.zw); top = Math.Max(top, s.X); } return top - 1; }
         Is(Over(Notch.Way.Slim) <= 0 && Over(Notch.Way.Leave) <= 0 && Over(Notch.Way.Pill) is > .01 and < .02 && Over(Notch.Way.Arrive) < .005, "only a small change has some play");
         var gulp = new Spring(0) { V = 62 }; double most = 0; int n = 0; while (gulp.Step(1 / 240.0, 28, .72, .004) && n++ < 1000) most = Math.Max(most, gulp.X); Is(most is > .9 and < 1.1 && n < 120, $"a gulp is one size and over within half a second ({most:0.00}, {n})");
-        Is(Notch.Even(249) == 304 && Notch.Even(305) == 416 && Notch.Even(415) == 416 && Notch.Even(157) == 157 && Notch.Even(627) == 627, "ordinary pages share two heights, cards and long pages keep theirs");
+        Is(Notch.Even(249) == 304 && Notch.Even(305) == 360 && Notch.Even(361) == 416 && Notch.Even(415) == 416 && Notch.Even(157) == 157 && Notch.Even(627) == 627, "ordinary pages share three heights, cards and long pages keep theirs");
         Is(Finish.Shown("Keel", false).Length == 3 && Finish.Shown("Rose", false).Any(f => f.Name == "Rose") && Finish.Shown("Keel", true).Length == Finish.All.Length, "three finishes first, and always the one in use");
+    }
+    static void Cuts()
+    {
+        Is(Recess.Part(0) == 1 && Recess.Part(-8) == 1 && Recess.Part(24) == 0 && Recess.Part(16) is > .49 and < .51 && Recess.Part(23.5) < .01, "the opening is level in the middle and leaves the edge level");
+        foreach (double k in new[] { 1, 1.25, 1.5, 1.75, 2, 2.5 }) foreach (int deep in new[] { 1, 3, 5 })
+        {
+            // The same outline the dock has, with its lines pulled in: none of them may fold over or come closer than the edge is wide.
+            float px = Math.Max(1, (float)Math.Floor(k)), d = deep * px; double low = 80; var line = Recess.Line(150, low, 4, k); System.Numerics.Vector2 P(double x, double y) => new((float)(x * k), (float)(y * k)); System.Numerics.Vector2[] all = [P(20, 20), P(280, 20), P(280, low), .. line, P(20, low)]; var inner = Shapes.Inset(all, d); var cut = inner[3..(3 + line.Length)];
+            bool runs = true; for (int i = 1; i < cut.Length; i++) runs &= cut[i].X < cut[i - 1].X; float near = cut.Skip(1).SkipLast(1).Min(a => line.Min(b => (a - b).Length())); Is(runs && near > d * .9f && Shapes.Sound([inner]), $"the opening keeps its edge at {k:P0}, {deep} in ({near / d:0.00})");
+        }
+        foreach (double s in new[] { 11.5, 12, 12.5, 13, 14, 15, 16, 17 }) Is(Leaf.Type(s) is 12 or 13 or 15 or 17 && Leaf.Type(s) >= s && Leaf.Type(s) - s <= 1, $"widget words of {s} have a size of the family"); Is(Leaf.Type(31) == 31 && Leaf.Edge(17, 12) == 16 && Leaf.Edge(14, 48) == 14 && Leaf.Edge(122, 13) == 122, "widgets share one edge, and numbers keep theirs");
     }
     static void Agendas()
     {

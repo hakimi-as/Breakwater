@@ -1,5 +1,13 @@
 # Changes
 
+## 11.1.0-rc.22
+
+- The dock opens under the app in front: its lower edge curves up there, the light lies in the opening, and both travel to the next app. Settings, Dock, "Opening under the app in front" turns it off and brings the old light back.
+- Typing in Start finds apps, settings and commands right there. The field stays in its place and has the keyboard from the start. Escape goes back to the pinned apps.
+- A running timer shows only its time, with Stop, 5 more minutes and Pause. The other timers are behind the dots.
+- Notch pages have one of three heights: 304, 360 and 416.
+- The fifteen widgets share four text sizes and one left edge.
+
 ## 11.1.0-rc.21
 
 - Home is calmer: the song, the two widgets of the workspace, four shortcuts and All tools. The timer joins them while it runs. Everything that left Home is under All tools.

@@ -51,6 +51,8 @@ record Settings
     public bool Genie { get; init; } = true;
     public bool Bounce { get; init; } = true;
     public bool Indicators { get; init; } = true;
+    /// <summary>The dock opens a little under the app in front.</summary>
+    public bool Cut { get; init; } = true;
     public bool AlbumColour { get; init; } = true;
     public bool Waves { get; init; } = true;
     /// <summary>The player on the dock instead of in the notch. There is only ever one.</summary>
@@ -156,7 +158,7 @@ record Settings
         foreach (var p in props) if (!Alike(p.GetValue(a), p.GetValue(b))) t |= p.Name switch
         {
             nameof(Finish) or nameof(Tint) or nameof(Clarity) => Touch.Glass, nameof(Size) or nameof(Gap) or nameof(Corner) => Touch.Size,
-            nameof(Magnification) or nameof(Contour) or nameof(Indicators) or nameof(Waves) or nameof(AlbumColour) => Touch.Lens, nameof(Pins) => Touch.Pins, nameof(MiniPlayer) => Touch.Player,
+            nameof(Magnification) or nameof(Contour) or nameof(Indicators) or nameof(Cut) or nameof(Waves) or nameof(AlbumColour) => Touch.Lens, nameof(Pins) => Touch.Pins, nameof(MiniPlayer) => Touch.Player,
             nameof(PairOnHome) => Touch.Notch,
             nameof(RailEdge) or nameof(DockEdge) or nameof(HideTaskbar) or nameof(AllMonitors) => Touch.Layout, _ => p.Name.StartsWith("Notch") ? Touch.Notch : p.Name.StartsWith("Widget") ? Touch.Widget : Touch.Other
         };

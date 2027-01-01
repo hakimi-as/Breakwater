@@ -45,13 +45,18 @@ sealed class StartPanel : Panel
 {
     public static StartPanel For(Screen32 s) => Get(s, x => new StartPanel(x));
     const double Foot = 64, Card = 528, Tall = 624; readonly PowerFlow flow = new(App.Power); int page; string sub = "", filter = "";
-    readonly Grid root = new(), over = new() { Visibility = Visibility.Collapsed }; readonly ScrollViewer scroll; readonly Border shade = new() { Background = Ui.B("#0000004d") }, content = new(), low = new() { Margin = new(24, 0, 24, 0) }; readonly StackPanel top = new() { Margin = new(24, 0, 24, 0) }; readonly BlurEffect blur = new() { Radius = 0 };
+    readonly Grid root = new(), over = new() { Visibility = Visibility.Collapsed }; readonly ScrollViewer scroll; readonly Border shade = new() { Background = Ui.B("#0000004d") }, content = new(), low = new() { Margin = new(24, 0, 24, 0) }; readonly StackPanel top = new() { Margin = new(24, 0, 24, 0) }, more = new(); readonly Border headline = new() { Height = 56 }; readonly Finder find; bool asked; readonly BlurEffect blur = new() { Radius = 0 };
     readonly Grid body; readonly Opener account, power; readonly Button locked; readonly DispatcherTimer patience = new(DispatcherPriority.Input) { Interval = TimeSpan.FromSeconds(12) }; UIElement? menu; Button? opener; readonly List<Button> choices = [];
     (string text, Action retry, Action? repair)? trouble;
 
     StartPanel(Screen32 s) : base("Start", s, Card, 24, new(0))
     {
         Origin = new(.12f, 1); Rise = 10;
+        // The field stays where it is, whatever is rebuilt under it: a letter typed meanwhile is never lost.
+        find = new(this, s, 14, "Search or type a command", false, b => Busy = b, () => { if (Active == this && find!.Asks != asked) Rebuild(); }); find.List.Margin = new(0); var glass = Ui.Icon("spot", 17); glass.Margin = new(0, 0, 11, 0);
+        foreach (UIElement e in new UIElement[] { headline, new Border { Height = 44, CornerRadius = new(10), Background = Ui.B("#00000047"), BorderBrush = Ui.B("#ffffff17"), BorderThickness = new(1), Padding = new(13, 0, 13, 0), Child = new DockPanel { Children = { glass, find.Field } } }, more }) top.Children.Add(e);
+        find.Box.PreviewKeyDown += (_, e) => { if (e.Key == Key.Down && !e.Handled && !find.Asks) { e.Handled = true; find.Box.MoveFocus(new(FocusNavigationDirection.Next)); } };
+        Win.PreviewTextInput += (_, e) => { if (e.OriginalSource is TextBox || over.Visibility == Visibility.Visible || e.Text.Trim() == "" || char.IsControl(e.Text[0])) return; e.Handled = true; find.Type(e.Text); };
         root.RowDefinitions.Add(new()); root.RowDefinitions.Add(new() { Height = new(Foot) });
         scroll = Scroll(content); scroll.Padding = new(24, 0, 24, 8); scroll.VerticalAlignment = VerticalAlignment.Top; body = new Grid { Effect = blur, Children = { new DockPanel { Children = { top, low, scroll } } } }; DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(low, Dock.Bottom);
         account = new(Face(), "Account, " + Account.Name) { Margin = new(16, 0, 0, 0), Padding = new(8, 5, 11, 5), HorizontalAlignment = HorizontalAlignment.Left }; Ui.SetRound(account, new(13)); account.Click += (_, _) => Unfold(Layer.Account);
@@ -77,7 +82,7 @@ sealed class StartPanel : Panel
     // ------------------------------------------------------------ place and life
     protected override double Left(double w) => M.Clamp((App.Shell!.DockOn(Screen)?.StartX ?? 57) - 32, 16, Math.Max(16, w - Card - 16));
     protected override double Top(double h) => -(App.Shell!.DockOn(Screen)?.Clear ?? 90);
-    protected override void Fresh() { page = 0; sub = filter = ""; naming = null; menu = null; trouble = null; flow.Reset(); scroll.ScrollToTop(); }
+    protected override void Fresh() { find.Clear(); page = 0; sub = filter = ""; naming = null; menu = null; trouble = null; flow.Reset(); scroll.ScrollToTop(); }
     public static void OpenShelf(Screen32 s) { var p = For(s); if (Active != p) p.Launch(); p.Page(1); }
     public void Visit(string list) { Launch(); sub = list; Rebuild(); }
     void Page(int i) { page = i; sub = ""; trouble = null; Rebuild(); }
@@ -86,23 +91,28 @@ sealed class StartPanel : Panel
     /// <summary>Chosen in the Windows options. What ends the session still asks here first.</summary>
     public void Pick(PowerAct a) { bool down = KeyDown_; Point(a); _ = flow.Choose(a, down); }
     public void PointMenu() { bool down = KeyDown_; Launch(); opener = power; flow.Open(Layer.Power, null, down); }
-    protected override void FocusFirst() { Win.MoveFocus(new(FocusNavigationDirection.First)); }
+    protected override void FocusFirst() => find.Take();
     protected override void Closed() { menu = null; flow.Reset(); }
-    protected override bool Escape() { if (Step()) return true; if (naming != null) { naming = null; Rebuild(); return true; } if (sub != "") { sub = ""; Rebuild(); return true; } CloseActive(false); App.Shell?.DockOn(Screen)?.TakeFocus(); return true; }
+    protected override bool Escape() { if (Step()) return true; if (find.Box.Text != "") { find.Clear(); find.Take(); return true; } if (naming != null) { naming = null; Rebuild(); return true; } if (sub != "") { sub = ""; Rebuild(); return true; } CloseActive(false); App.Shell?.DockOn(Screen)?.TakeFocus(); return true; }
     /// <summary>Takes one layer off. False when only Start itself is left.</summary>
     bool Step() { if (menu != null) { menu = null; Overlay(); opener?.Focus(); return true; } var was = flow.At; if (!flow.Back()) return false; if (flow.At == Layer.Start && was != Layer.Pending) opener?.Focus(); return true; }
     void Unfold(Layer l) { if (flow.At == l) { Step(); return; } if (flow.At == Layer.Pending) return; menu = null; opener = l == Layer.Account ? account : power; flow.Open(l, null, KeyDown_); }
 
     protected override UIElement Build()
     {
-        top.Children.Clear(); low.Child = null; double dock = -Top(0); root.Height = Math.Min(Tall, Screen.Bounds.H / K - dock - 44);
-        var name = Ui.Text("Start", 22, 600); AutomationProperties.SetHeadingLevel(name, AutomationHeadingLevel.Level1); top.Children.Add(new Border { Height = 56, Child = name });
-        var find = Ui.Button(Ui.Sides(Ui.Row(11, Ui.Icon("spot", 17), Ui.Text("Search or type a command", 14, 400, .8)), Ui.Text("Ctrl K", 12, 400, .62)), "Search", () => SearchPanel.For(Screen).Launch(behind: this), "#00000047", 10, new(13, 0, 13, 0)); find.Height = 44; find.HorizontalContentAlignment = HorizontalAlignment.Stretch; find.BorderBrush = Ui.B("#ffffff17"); find.BorderThickness = new(1); top.Children.Add(find); top.Children.Add(Ways());
-        if (sub is "apps" or "groups" || sub == "recent" && Desktop.Recent.Count > 0) top.Children.Add(Head(sub == "apps" ? "All apps" : sub == "groups" ? "App groups" : "Recent apps"));
-        if (trouble is { } t) { var keys = Ui.Row(6, Small("Retry", () => { trouble = null; Rebuild(); t.retry(); })); if (t.repair != null) keys.Children.Add(Small("Repair", () => { trouble = null; t.repair(); })); keys.Children.Add(Small("Dismiss", () => { trouble = null; Rebuild(); })); var words = Ui.Text(t.text, 12); words.TextWrapping = TextWrapping.Wrap; AutomationProperties.SetLiveSetting(words, AutomationLiveSetting.Assertive); var c = Ui.Card(Ui.Column(8, words, keys), "#e0873a33"); c.Margin = new(0, 0, 0, 10); top.Children.Add(c); }
-        if (content.Child is AppList l && sub == "apps") l.Show(filter); else content.Child = sub == "apps" ? new AppList(this) : sub == "recent" ? Recent() : sub == "groups" ? Groups_() : page == 0 ? Pinned() : page == 1 ? Files() : ScenePage();
+        more.Children.Clear(); bool was = asked; asked = find.Asks; low.Child = null; double dock = -Top(0); root.Height = Math.Min(Tall, Screen.Bounds.H / K - dock - 44);
+        var name = Ui.Text("Start", 22, 600); AutomationProperties.SetHeadingLevel(name, AutomationHeadingLevel.Level1); headline.Child = name;
+        if (asked) more.Children.Add(new Border { Height = 10 }); else more.Children.Add(Ways());
+        if (!asked && (sub is "apps" or "groups" || sub == "recent" && Desktop.Recent.Count > 0)) more.Children.Add(Head(sub == "apps" ? "All apps" : sub == "groups" ? "App groups" : "Recent apps"));
+        if (trouble is { } t) { var keys = Ui.Row(6, Small("Retry", () => { trouble = null; Rebuild(); t.retry(); })); if (t.repair != null) keys.Children.Add(Small("Repair", () => { trouble = null; t.repair(); })); keys.Children.Add(Small("Dismiss", () => { trouble = null; Rebuild(); })); var words = Ui.Text(t.text, 12); words.TextWrapping = TextWrapping.Wrap; AutomationProperties.SetLiveSetting(words, AutomationLiveSetting.Assertive); var c = Ui.Card(Ui.Column(8, words, keys), "#e0873a33"); c.Margin = new(0, 0, 0, 10); more.Children.Add(c); }
+        if (asked) { content.Child = find.List; if (!was) { scroll.ScrollToTop(); Rises(); } } else if (content.Child is AppList l && sub == "apps") l.Show(filter); else content.Child = sub == "apps" ? new AppList(this) : sub == "recent" ? Recent() : sub == "groups" ? Groups_() : page == 0 ? Pinned() : page == 1 ? Files() : ScenePage();
         foreach (UIElement e in new UIElement[] { root, body, (UIElement)scroll.Parent, scroll }) e.InvalidateMeasure();
         Overlay(false); return root;
+    }
+    /// <summary>What was found comes up from just below, in the place of what stood there.</summary>
+    void Rises()
+    {
+        if (Comfort.Still) return; var t = new TranslateTransform(); content.RenderTransform = t; var ease = new Bezier(.21, .86, .3, 1); t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(6, 0, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease }); content.BeginAnimation(OpacityProperty_, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(110)));
     }
     /// <summary>Every list by name, with one amber line under the one that shows. It travels to the next.</summary>
     UIElement Ways()
@@ -275,7 +285,7 @@ sealed class StartPanel : Panel
     void Keys(object s, KeyEventArgs e)
     {
         if (e.Key is Key.Enter or Key.Space && e.OriginalSource is not TextBox && !flow.Takes(e.IsRepeat)) { e.Handled = true; return; }
-        if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; SearchPanel.For(Screen).Launch(behind: this); return; }
+        if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; find.Take(); find.Box.SelectAll(); return; }
         if (over.Visibility != Visibility.Visible || choices.Count == 0) return; int i = choices.FindIndex(b => b.IsKeyboardFocused), n = choices.Count;
         int to = e.Key switch { Key.Down or Key.Right => (i + 1) % n, Key.Up or Key.Left => (i <= 0 ? n : i) - 1, Key.Home => 0, Key.End => n - 1, _ => -1 }; if (to < 0) return; choices[to].Focus(); e.Handled = true;
     }

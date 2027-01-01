@@ -29,6 +29,16 @@ sealed class Tile(Pin pin, bool pinned)
     public Point From; public double FromSize, FlyAt = -1; public long Lifted = -9999;
 }
 
+/// <summary>The opening in the lower edge of the dock: flat in the middle, with shoulders that leave and meet the edge level.</summary>
+static class Recess
+{
+    public const double Half = 24, Flat = 8;
+    /// <summary>How much of its depth it has at a distance from its middle.</summary>
+    public static double Part(double away) { away = Math.Abs(away); return away <= Flat ? 1 : away >= Half ? 0 : .5 + .5 * Math.Cos(Math.PI * (away - Flat) / (Half - Flat)); }
+    /// <summary>Its points in pixels, from right to left as the outline runs.</summary>
+    public static Vector2[] Line(double x, double y, double deep, double k) { const int n = 32; var p = new Vector2[n + 1]; for (int i = 0; i <= n; i++) { double a = Half - 2 * Half * i / n; p[i] = new((float)((x + a) * k), (float)((y - deep * Part(a)) * k)); } return p; }
+}
+
 /// <summary>
 /// The shelf. Icons, glass and captions are compositor visuals moved together in one commit, on a click-through window.
 /// A transparent window above it takes the pointer, the keyboard and Narrator, and only covers what can be used.
@@ -48,11 +58,19 @@ sealed partial class DockBar : IDisposable
         var on = tiles.FirstOrDefault(t => t.Windows.Any(x => x.Hwnd == Desktop.LastApp && !x.Minimized)); lampOn.Target = on != null && Store.Now.Indicators ? 1 : 0; if (on == active) return;
         lampGo = on != null && active != null && tiles.Contains(active) && on.X > 0 && lampOn.X > .5 && !Comfort.Still && !Comfort.Saver && !Hidden && !tucked; if (on != null) { lampFrom = lampGo ? lampX - on.X : 0; lampFor = Lumen.Travel(lampFrom); lampAt = -9; active = on; }
     }
-    void Lamp(double now, double drop)
+    // The opening under the app in front: the lower edge curves up there, and the light lies in it. Worked out before the outline, which has it cut in.
+    double cutX, cutDeep, lampAtX, lampQ, lampCame; const double Open = 4;
+    void Glide(double now)
     {
         double q = lampGo ? M.Clamp((now - lampAt) / lampFor) : 1; if (active != null && tiles.Contains(active)) lampX = active.X + lampFrom * (1 - (q >= 1 ? 1 : glide.GetSplineProgress(q)));
-        double came = Came(285, 520), at = tiles.Count > 0 ? M.Mix(tiles[0].X, lampX, came) : lampX; lamp.Opacity = (float)(M.Clamp(lampOn.X) * M.Clamp(came * 4)); var (wide, high) = Lumen.Stretch(q); double y = h - gap - Light + drop;
-        for (int i = 0; i < 2; i++) { var (W, H) = i == 0 ? (wide, high) : (2.4, 6.4); var g = lampShape[i]; W = Math.Round(W * k); H = Math.Round(H * k); g.Size = new((float)W, (float)H); g.CornerRadius = new((float)(Math.Min(W, H) / 2)); double left = at * k - W / 2, top = y * k - H / 2; g.Offset = q >= 1 && spread.X == 0 ? new((float)Math.Round(left), (float)Math.Round(top)) : new((float)left, (float)top); }
+        lampQ = q; lampCame = Came(285, 520); lampAtX = tiles.Count > 0 ? M.Mix(tiles[0].X, lampX, lampCame) : lampX;
+        double free = dh * Store.Now.Corner + Recess.Half + 2, lo = barLeft + free, hi = barLeft + shelfWide - free; var s = Store.Now; cutX = lo < hi ? M.Clamp(lampAtX, lo, hi) : 0;
+        cutDeep = !s.Cut || !s.Indicators || Comfort.HighContrast || lo >= hi || slide.X > 1 ? 0 : Math.Round(Open * k) / k * M.Clamp(lampOn.X) * Came(380, 560) * (1 - M.Ease(M.Clamp(fold.X * 4)));
+    }
+    void Lamp(double drop)
+    {
+        double q = lampQ, came = lampCame, at = cutDeep > 0 ? cutX : lampAtX; lamp.Opacity = (float)(M.Clamp(lampOn.X) * M.Clamp(came * 4)); var (wide, high) = Lumen.Stretch(q); double y = h - gap - Light + drop, sunk = Open <= 0 ? 0 : M.Clamp(cutDeep / Open);
+        for (int i = 0; i < 2; i++) { var (W, H) = i == 0 ? (wide * M.Mix(1, .6, sunk), M.Mix(high, 2.4, sunk)) : (2.4, M.Mix(6.4, 2.4, sunk)); var g = lampShape[i]; W = Math.Round(W * k); H = Math.Round(H * k); g.Size = new((float)W, (float)H); g.CornerRadius = new((float)(Math.Min(W, H) / 2)); double left = at * k - W / 2, top = M.Mix(y * k - H / 2, (h - gap + drop) * k - H, sunk); g.Offset = q >= 1 && spread.X == 0 ? new((float)Math.Round(left), (float)Math.Round(top)) : new((float)left, (float)top); }
     }
     double pivot, barLeft, barWidth, glintAt = -9; int hot = -1; double hotSince; Tile? shown; double hudUntil = -1, meterValue; Tile? held; Point downAt; bool dragging; double dragX, dragY; bool tucked; Rect32 region; bool dirty = true, disposed;
     // The hybrid's handle, in DIPs: resting, and once the pointer is near. fold runs from the whole dock, 0, to the handle, 1.
@@ -315,7 +333,7 @@ sealed partial class DockBar : IDisposable
         split0.Size = split.Size; split0.Offset = new((float)Math.Round((tiles[0].X + tiles[0].S * u / 2 + Lens.Air * u) * k), split.Offset.Y, 0);
         row.Opacity = dots.Opacity = (float)(1 - M.Ease(M.Clamp(f / .6))); split.Opacity = split0.Opacity = row.Opacity * (float)Came(145, 385); bed.Visual.Opacity = (float)((1 - M.Ease(M.Clamp((f - .5) / .5))) * Came(60, 190)); Seen = (1 - M.Ease(M.Clamp(f / .15))) * Came(300, 420);
         double gw = M.Mix(Grip, Wide, near.X), gh = M.Mix(Thin, Thick, near.X); gripShape.Size = new((float)(gw * k), (float)(gh * k)); gripShape.Offset = new((float)Math.Round((w - gw) / 2 * k) + .5f, (float)Math.Round((h - Under - gh) * k) + .5f); double lw = gw * .545, lh = M.Mix(1.6, 2.4, near.X); gripLine.Size = new((float)(lw * k), (float)(lh * k)); gripLine.CornerRadius = new((float)(lh / 2 * k)); gripLine.Offset = gripShape.Offset + new Vector2((float)((gw - lw) / 2 * k), (float)((gh - lh) / 2 * k)); gripShape.CornerRadius = new((float)(gh / 2 * k)); grip.Opacity = Hidden ? 0 : (float)M.Ease(M.Clamp((f - .5) / .5));
-        Outline(drop); Lamp(now, drop); Seat(drop); Rim(now); Region(); Moved?.Invoke();
+        Glide(now); Outline(drop); Lamp(drop); Seat(drop); Rim(now); Region(); Moved?.Invoke();
     }
 
     /// <summary>The shelf's outline: flat at rest, one smooth swell over the lens. inset pulls it inward for the rim roll.</summary>
@@ -327,12 +345,12 @@ sealed partial class DockBar : IDisposable
         double r = Math.Min(Math.Max(2, dh * Store.Now.Corner - inset), (bottom - y) / 2 - inset), L = Px(mid - half, .5, rests && spread.X == 0) + inset, R = Px(mid + half, -.5, rests && spread.X == 0) - inset;
         int i = Math.Clamp((int)pivot, 0, Math.Max(0, tiles.Count - 2)); double c = tiles.Count > 1 ? M.Mix(tiles[i].X, tiles[i + 1].X, pivot - i) : tiles[0].X, radius = u * (2.46 + Store.Now.Magnification * swell.X * .94), height = lift; shelfRight = mid + half;
         double Line(double x) => y + inset - height * (1 + Math.Cos(Math.PI * Math.Min(1, Math.Abs(x - c) / radius))) * .5;
-        const int corner = 10, top = 72; var p = new Vector2[top + 1 + 4 * corner + 1]; int j = 0; bottom -= inset;
+        const int corner = 10, top = 72; var cut = cutDeep > .05 ? Recess.Line(cutX, bottom - inset, cutDeep, k) : []; var p = new Vector2[top + 1 + 4 * corner + 1 + (cut.Length > 0 ? cut.Length + 1 : 0)]; int j = 0; bottom -= inset;
         void Curve(double x0, double y0, double x1, double y1, double x2, double y2) { for (int q = 0; q < corner; q++) { double t = (double)q / corner, v = 1 - t; p[j++] = new((float)((v * v * x0 + 2 * v * t * x1 + t * t * x2) * k), (float)((v * v * y0 + 2 * v * t * y1 + t * t * y2) * k)); } }
         double left = Line(L + r), right = Line(R - r);
         Curve(L, left + r, L, left, L + r, left);
         for (int q = 0; q <= top; q++) { double xx = M.Mix(L + r, R - r, q / (double)top); p[j++] = new((float)(xx * k), (float)(Line(xx) * k)); }
-        Curve(R - r, right, R, right, R, right + r); Curve(R, bottom - r, R, bottom, R - r, bottom); Curve(L + r, bottom, L, bottom, L, bottom - r);
+        Curve(R - r, right, R, right, R, right + r); Curve(R, bottom - r, R, bottom, R - r, bottom); if (cut.Length > 0) { p[j++] = new((float)((R - r) * k), (float)(bottom * k)); foreach (var v in cut) p[j++] = v; } Curve(L + r, bottom, L, bottom, L, bottom - r);
         p[j++] = p[0]; crestX = c; crestY = y - height; return p;
     }
     double crestX, crestY;

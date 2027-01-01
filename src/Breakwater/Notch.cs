@@ -223,8 +223,8 @@ sealed class Notch : IDisposable
     /// <summary>Something the page may show has changed. It is rebuilt only when its shape is different, and never while someone types in it.</summary>
     public void Refresh() { if (disposed || !Open) return; if (view?.Key?.Invoke() is { } k && k != built || built == "") { if (!(Win.IsKeyboardFocusWithin && Keyboard.FocusedElement is TextBox)) Build(true); } else view?.Tick?.Invoke(); }
     public void Rebuild() { Build(true); Lay(); }
-    /// <summary>Ordinary pages are as high as Home, and short ones share a height of their own, so that going from one to the next moves the words and not the edge. A small card stays small, and a long page takes what it needs.</summary>
-    public static double Even(double card) => card is >= 240 and <= 304 ? 304 : card is > 304 and < 416 ? 416 : card;
+    /// <summary>Ordinary pages have one of three heights, the largest that of Home, so that going from one to the next moves the words and not the edge. A small card stays small, and a long page takes what it needs.</summary>
+    public static double Even(double card) => card is < 240 or >= 416 ? card : card <= 304 ? 304 : card <= 360 ? 360 : 416;
     /// <summary>How high it is, or is about to be.</summary>
     public double High => h.Target;
     public static double PageHeight(Screen32 screen) => Math.Max(120, Math.Floor(screen.Bounds.H / screen.Scale) - 110);

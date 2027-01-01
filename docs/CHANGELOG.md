@@ -1,5 +1,9 @@
 # Changes
 
+## 11.1.0-rc.28
+
+- Fixed: with a moving wallpaper, NVIDIA took Breakwater for a game and showed its "Press Alt+Z" box. They are drawn with Direct3D now, aside, and look the same.
+
 ## 11.1.0-rc.27
 
 - New: a Wallpaper page in Settings with 40 pictures made for this dock, five in each of eight themes: Pixel Nights, Tiny Worlds, Storybook, Far Places, Living Ink, Night Harbour, Glass Tide and First Light.

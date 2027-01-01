@@ -1,17 +1,17 @@
 // D4 Silk Current
 
-vec3 scene(vec2 uv, vec2 p, float t)
+float3 scene(float2 uv, float2 p, float t)
 {
-    float a = TAU * mod(t, 24.0) / 24.0;
+    float a = TAU * wrap(t, 24.0) / 24.0;
 
     a += 0.115 * sin(a - 0.63)
        + 0.035 * sin(2.0 * a + 0.84);
 
     // The longitudinal axis rises gently towards the upper right.
-    vec2 A = normalize(vec2(1.0, 0.37));
-    vec2 B = vec2(-A.y, A.x);
+    float2 A = normalize(float2(1.0, 0.37));
+    float2 B = float2(-A.y, A.x);
 
-    vec2 q = p - vec2(0.43, -0.035);
+    float2 q = p - float2(0.43, -0.035);
 
     float u = dot(A, q);
     float v = dot(B, q);
@@ -37,7 +37,7 @@ vec3 scene(vec2 uv, vec2 p, float t)
     // Analytic inverse mapping and its continuous gradient.
     float r = (v - centre) / width;
 
-    vec2 dr = (
+    float2 dr = (
         B - A * (centreSlope + r * widthSlope)
     ) / width;
 
@@ -45,7 +45,7 @@ vec3 scene(vec2 uv, vec2 p, float t)
 
     float s = r + 0.066 * sin(2.4 * r) * cos(k);
 
-    vec2 ds =
+    float2 ds =
         (1.0 + 0.1584 * cos(2.4 * r) * cos(k)) * dr
         - 0.14322 * sin(2.4 * r) * sin(k) * A;
 
@@ -55,21 +55,21 @@ vec3 scene(vec2 uv, vec2 p, float t)
         0.51 * sin(twist) * s +
         0.093 * s * s;
 
-    vec2 dz =
+    float2 dz =
         (-0.7668 * sin(phi - 0.41) +
          0.51 * cos(twist) * twistSlope * s) * A +
         (0.51 * sin(twist) + 0.186 * s) * ds;
 
-    vec3 N = normalize(vec3(-dz, 1.0));
+    float3 N = normalize(float3(-dz, 1.0));
 
-    vec2 axis = normalize(vec2(ds.y, -ds.x));
+    float2 axis = normalize(float2(ds.y, -ds.x));
 
-    vec3 T = normalize(vec3(
+    float3 T = normalize(float3(
         axis,
         dot(axis, dz)
     ));
 
-    vec3 C = normalize(cross(N, T));
+    float3 C = normalize(cross(N, T));
 
     // Fifty-two individually resolved cylindrical filaments.
     float pitch = 1.0 / (26.0 * length(ds));
@@ -96,7 +96,7 @@ vec3 scene(vec2 uv, vec2 p, float t)
 
     float resolved = smoothstep(0.0034, 0.0065, pitch);
 
-    coverage = mix(
+    coverage = lerp(
         envelope * 2.0 * radius / pitch,
         coverage,
         resolved
@@ -104,22 +104,22 @@ vec3 scene(vec2 uv, vec2 p, float t)
 
     float fx = clamp(dx / radius, -0.985, 0.985);
 
-    vec3 fibreNormal =
+    float3 fibreNormal =
         N * sqrt(1.0 - fx * fx) + C * fx;
 
-    vec3 L = normalize(vec3(-0.76, 0.91, 0.69));
-    vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
+    float3 L = normalize(float3(-0.76, 0.91, 0.69));
+    float3 H = normalize(L + float3(0.0, 0.0, 1.0));
 
     float nl = max(dot(N, L), 0.0);
 
-    float diffuse = mix(
+    float diffuse = lerp(
         0.63 * nl + 0.16,
         max(dot(fibreNormal, L), 0.0),
         resolved
     );
 
     float fill = max(
-        dot(N, normalize(vec3(0.47, 0.16, 0.83))),
+        dot(N, normalize(float3(0.47, 0.16, 0.83))),
         0.0
     );
 
@@ -130,7 +130,7 @@ vec3 scene(vec2 uv, vec2 p, float t)
         -19.0 * tangentLight * tangentLight
     );
 
-    float glint = mix(
+    float glint = lerp(
         0.19 * satin,
         pow(max(dot(fibreNormal, H), 0.0), 17.0),
         resolved
@@ -145,19 +145,19 @@ vec3 scene(vec2 uv, vec2 p, float t)
         0.16 * nl
     );
 
-    vec3 pigment = mix(
-        vec3(0.008, 0.046, 0.035),
-        vec3(0.112, 0.155, 0.151),
+    float3 pigment = lerp(
+        float3(0.008, 0.046, 0.035),
+        float3(0.112, 0.155, 0.151),
         silver
     );
 
-    vec3 sheen = mix(
-        vec3(0.057, 0.175, 0.139),
-        vec3(0.395, 0.461, 0.455),
+    float3 sheen = lerp(
+        float3(0.057, 0.175, 0.139),
+        float3(0.395, 0.461, 0.455),
         silver
     );
 
-    vec3 silk =
+    float3 silk =
         pigment * (0.24 + 0.64 * diffuse + 0.17 * fill) +
         sheen * (
             0.34 * satin * (0.35 + 0.65 * nl) +
@@ -185,11 +185,11 @@ vec3 scene(vec2 uv, vec2 p, float t)
         -1.22 * q.y * q.y
     );
 
-    vec3 col = vec3(0.009, 0.025, 0.022)
+    float3 col = float3(0.009, 0.025, 0.022)
              * haze
              * (1.0 - 0.65 * exp(-max(edge, 0.0) * 9.5));
 
-    col += vec3(0.002, 0.0076, 0.0064)
+    col += float3(0.002, 0.0076, 0.0064)
          * envelope
          * exp(-abs(dx) / (0.46 * pitch));
 
@@ -204,6 +204,6 @@ vec3 scene(vec2 uv, vec2 p, float t)
         -29.0 * (p.y + 0.99) * (p.y + 0.99)
     );
 
-    return vec3(0.0065, 0.0085, 0.0098)
+    return float3(0.0065, 0.0085, 0.0098)
          + col * left * top * (1.0 - 0.87 * dock);
 }

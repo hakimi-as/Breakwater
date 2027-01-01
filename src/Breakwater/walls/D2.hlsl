@@ -1,6 +1,6 @@
 // D2 Smoke Glass
 
-float d2_sheet(vec3 p, vec2 turn)
+float d2_sheet(float3 p, float2 turn)
 {
     float x = p.x;
 
@@ -22,10 +22,10 @@ float d2_sheet(vec3 p, vec2 turn)
 
     float angle = 0.13 + 0.76 * x + 0.21 * turn.y;
 
-    vec2 endDirection = vec2(sin(angle), cos(angle));
+    float2 endDirection = float2(sin(angle), cos(angle));
 
     // Circular upper fold, continuous with the standing back.
-    float arc = abs(length(vec2(y, z)) - radius);
+    float arc = abs(length(float2(y, z)) - radius);
 
     float cut = z * endDirection.x - y * endDirection.y;
 
@@ -40,7 +40,7 @@ float d2_sheet(vec3 p, vec2 turn)
         0.025 * (0.5 + 0.5 * cos(3.7 * x - 2.8 * y + turn.x)) +
         0.065 * smoothstep(0.06, 0.87, -y);
 
-    vec3 d = vec3(
+    float3 d = float3(
         arc - thickness,
         abs(x) - 0.962,
         max(cut, -0.641 - p.y)
@@ -51,83 +51,83 @@ float d2_sheet(vec3 p, vec2 turn)
          - 0.014;
 }
 
-vec3 d2_normal(vec3 p, vec2 m)
+float3 d2_normal(float3 p, float2 m)
 {
-    vec2 e = vec2(0.0012, 0.0);
+    float2 e = float2(0.0012, 0.0);
 
-    return normalize(vec3(
+    return normalize(float3(
         d2_sheet(p + e.xyy, m) - d2_sheet(p - e.xyy, m),
         d2_sheet(p + e.yxy, m) - d2_sheet(p - e.yxy, m),
         d2_sheet(p + e.yyx, m) - d2_sheet(p - e.yyx, m)
     ));
 }
 
-float d2_panel(vec3 d, vec3 l, vec2 size)
+float d2_panel(float3 d, float3 l, float2 size)
 {
-    vec3 u = normalize(cross(vec3(0.0, 1.0, 0.0), l));
-    vec3 v = cross(l, u);
+    float3 u = normalize(cross(float3(0.0, 1.0, 0.0), l));
+    float3 v = cross(l, u);
 
-    vec2 q = abs(vec2(dot(d, u), dot(d, v)))
+    float2 q = abs(float2(dot(d, u), dot(d, v)))
            / max(0.04, dot(d, l)) - size;
 
     return smoothstep(0.0, 0.15, dot(d, l))
          * (1.0 - smoothstep(-0.09, 0.14, max(q.x, q.y)));
 }
 
-vec3 d2_studio(vec3 d)
+float3 d2_studio(float3 d)
 {
     float key = d2_panel(
         d,
-        normalize(vec3(-0.76, 0.94, 0.46)),
-        vec2(0.91, 0.23)
+        normalize(float3(-0.76, 0.94, 0.46)),
+        float2(0.91, 0.23)
     );
 
     float rim = d2_panel(
         d,
-        normalize(vec3(0.62, 0.38, -0.97)),
-        vec2(0.16, 1.18)
+        normalize(float3(0.62, 0.38, -0.97)),
+        float2(0.16, 1.18)
     );
 
     float bounce = pow(
-        max(0.0, dot(d, normalize(vec3(-0.51, -0.28, -1.0)))),
+        max(0.0, dot(d, normalize(float3(-0.51, -0.28, -1.0)))),
         12.0
     );
 
-    return vec3(0.021, 0.052, 0.057) * (0.7 + 0.53 * d.y)
-         + vec3(0.048, 0.128, 0.120) * bounce
-         + vec3(0.62, 0.81, 0.80) * key
-         + vec3(0.18, 0.40, 0.44) * rim;
+    return float3(0.021, 0.052, 0.057) * (0.7 + 0.53 * d.y)
+         + float3(0.048, 0.128, 0.120) * bounce
+         + float3(0.62, 0.81, 0.80) * key
+         + float3(0.18, 0.40, 0.44) * rim;
 }
 
-vec3 scene(vec2 uv, vec2 p, float t)
+float3 scene(float2 uv, float2 p, float t)
 {
-    float a = TAU * mod(t, 24.0) / 24.0;
+    float a = TAU * wrap(t, 24.0) / 24.0;
 
-    vec2 m = vec2(
+    float2 m = float2(
         sin(a + 0.24),
         cos(a - 0.36)
     );
 
     float yaw = 0.64 + 0.18 * m.x;
 
-    vec3 W = vec3(sin(yaw), 0.0, cos(yaw));
-    vec3 U = vec3(W.z, 0.0, -W.x);
-    vec3 V = vec3(0.0, 1.0, 0.0);
+    float3 W = float3(sin(yaw), 0.0, cos(yaw));
+    float3 U = float3(W.z, 0.0, -W.x);
+    float3 V = float3(0.0, 1.0, 0.0);
 
-    vec3 cam = 0.975 * W + 0.2222 * V;
-    vec3 up = 0.975 * V - 0.2222 * W;
+    float3 cam = 0.975 * W + 0.2222 * V;
+    float3 up = 0.975 * V - 0.2222 * W;
 
-    vec3 ro = 3.4 * cam;
+    float3 ro = 3.4 * cam;
 
-    vec3 rd = normalize(
+    float3 rd = normalize(
         (p.x - 0.47) * U +
         (p.y + 0.025) * up - ro
     );
 
-    vec3 base = vec3(0.005, 0.006, 0.0075);
+    float3 base = float3(0.005, 0.006, 0.0075);
 
     float floorT = (ro.y + 0.641) / max(-rd.y, 0.001);
-    vec3 floorP = ro + rd * floorT;
+    float3 floorP = ro + rd * floorT;
 
     bool mirror = floorT < 4.9;
 
@@ -136,7 +136,7 @@ vec3 scene(vec2 uv, vec2 p, float t)
     float closest = 1.0;
     float best = s;
 
-    vec3 pos = ro;
+    float3 pos = ro;
 
     // Fold rays at the floor to obtain its reflected image.
     for (int i = 0; i < 52; ++i)
@@ -168,7 +168,7 @@ vec3 scene(vec2 uv, vec2 p, float t)
     if (reflected)
         pos.y = -1.282 - pos.y;
 
-    vec3 col = vec3(0.011, 0.023, 0.027) * exp(
+    float3 col = float3(0.011, 0.023, 0.027) * exp(
         -0.83 * (p.x - 0.54) * (p.x - 0.54)
         -1.3 * p.y * p.y
     );
@@ -179,7 +179,7 @@ vec3 scene(vec2 uv, vec2 p, float t)
             -0.63 * dot(floorP.xz, floorP.xz)
         );
 
-        col += vec3(0.014, 0.025, 0.029) * floorGlow;
+        col += float3(0.014, 0.025, 0.029) * floorGlow;
 
         col *= 0.26 + 0.74 * smoothstep(
             0.0,
@@ -193,12 +193,12 @@ vec3 scene(vec2 uv, vec2 p, float t)
         if (reflected)
             rd.y = -rd.y;
 
-        vec3 N = d2_normal(pos, m);
+        float3 N = d2_normal(pos, m);
 
         float nv = clamp(dot(-rd, N), 0.0, 1.0);
         float F = 0.042 + 0.958 * pow(1.0 - nv, 5.0);
 
-        vec3 T = refract(rd, N, 1.0 / 1.52);
+        float3 T = refract(rd, N, 1.0 / 1.52);
 
         // Trace inside the solid to measure optical thickness.
         float travel = 0.003;
@@ -213,9 +213,9 @@ vec3 scene(vec2 uv, vec2 p, float t)
             travel += max(0.00025, ds * 0.65);
         }
 
-        vec3 exitN = d2_normal(pos + travel * T, m);
+        float3 exitN = d2_normal(pos + travel * T, m);
 
-        vec3 outRay = refract(T, -exitN, 1.52);
+        float3 outRay = refract(T, -exitN, 1.52);
 
         float exitWeight = smoothstep(
             0.753,
@@ -223,20 +223,20 @@ vec3 scene(vec2 uv, vec2 p, float t)
             dot(T, exitN)
         );
 
-        vec3 environment = mix(
+        float3 environment = lerp(
             d2_studio(reflect(T, exitN)),
             d2_studio(outRay),
             exitWeight
         );
 
-        vec3 transmission = exp(
-            -vec3(25.0, 9.0, 8.2) * travel
+        float3 transmission = exp(
+            -float3(25.0, 9.0, 8.2) * travel
         );
 
-        vec3 colour =
+        float3 colour =
             F * d2_studio(reflect(rd, N)) +
             (1.0 - F) * transmission *
-            (environment + vec3(0.004, 0.012, 0.016));
+            (environment + float3(0.004, 0.012, 0.016));
 
         // Only illuminated changes of surface direction catch light.
         float bevel = smoothstep(
@@ -246,11 +246,11 @@ vec3 scene(vec2 uv, vec2 p, float t)
         );
 
         float bevelLight = max(
-            dot(N, normalize(vec3(-0.8, 0.9, 0.25))),
+            dot(N, normalize(float3(-0.8, 0.9, 0.25))),
             0.0
         );
 
-        colour += vec3(0.13, 0.22, 0.21)
+        colour += float3(0.13, 0.22, 0.21)
                 * bevel * bevelLight;
 
         if (reflected)
@@ -265,7 +265,7 @@ vec3 scene(vec2 uv, vec2 p, float t)
                 closest
             );
 
-            col = mix(col, colour, coverage);
+            col = lerp(col, colour, coverage);
         }
     }
 

@@ -6,7 +6,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 namespace Breakwater;
 
-/// <summary>One wallpaper. Life: what moves in it, as a few words of GLSL; "scene" when all of it is drawn from its own .glsl file; empty for a still one.</summary>
+/// <summary>One wallpaper. Life: what moves in it, as a few words of HLSL; "scene" when all of it is drawn from its own .hlsl file; empty for a still one.</summary>
 record Paper(string Id, string Theme, string Name, string Life)
 {
     /// <summary>Pixel art is kept as PNG, pixel for pixel.</summary>
@@ -116,30 +116,30 @@ sealed class Backdrop
     }
     void Run()
     {
-        nint h = 0, aside = 0, dc = 0; Gl? gl = null; try
+        nint h = 0, dc = 0; Film? film = null; try
         {
             var (parent, icons) = Layer(); if (parent == 0) { Log.Write("wallpaper: no place behind the icons"); return; } Native.GetWindowRect(parent, out var at); var b = Screen.Bounds;
             h = CreateWindowExW(0x08000020u | (icons != 0 ? 0x80000u : 0), "Static", "Breakwater wallpaper", 0x40000000 | 0x08000000, b.L - at.L, b.T - at.T, b.W, b.H, parent, 0, 0, 0); if (h == 0) { Log.Write($"wallpaper: no window ({Marshal.GetLastWin32Error()})"); return; }
             if (icons != 0) { SetLayeredWindowAttributes(h, 0, 255, 2); Native.SetWindowPos(h, icons, 0, 0, 0, 0, Native.NoMove | Native.NoSize | 0x10); }
-            aside = CreateWindowExW(0, "Static", "", 0x80000000, 0, 0, 16, 16, 0, 0, 0, 0); gl = new(aside, paper); dc = GetDC(h); double k = Math.Min(1, 2560.0 / b.W); int w = (int)(b.W * k) & ~3, t_ = (int)(b.H * k);
-            gl.Draw(8, w, t_); gl.Paint(dc, b.W, b.H, true); ShowWindow(h, 8); ValidateRect(h, 0); gl.Paint(dc, b.W, b.H, true); var clock = Stopwatch.StartNew(); double t = 8, last = 0; bool torn = false; var hz = GetDeviceCaps(dc, 116); int beats = Math.Max(1, (int)Math.Round((hz > 1 ? hz : 60) / 30.0));
+            film = new(paper); dc = GetDC(h); double k = Math.Min(1, 2560.0 / b.W); int w = (int)(b.W * k) & ~3, t_ = (int)(b.H * k);
+            film.Draw(8, w, t_); film.Paint(dc, b.W, b.H, true); ShowWindow(h, 8); ValidateRect(h, 0); film.Paint(dc, b.W, b.H, true); var clock = Stopwatch.StartNew(); double t = 8, last = 0; bool torn = false; var hz = GetDeviceCaps(dc, 116); int beats = Math.Max(1, (int)Math.Round((hz > 1 ? hz : 60) / 30.0));
             while (!stop)
             {
                 while (PeekMessageW(out var m, 0, 0, 0, 1)) if (m.M == 15) { ValidateRect(h, 0); torn = true; } else { TranslateMessage(m); DispatchMessageW(m); }
                 if (!Native.IsWindow(h)) { h = 0; if (!stop) App.Ui.BeginInvoke(lost); return; }
-                if (Rest) { if (torn) { torn = false; gl.Draw(t, w, t_); gl.Paint(dc, b.W, b.H, true); } wake.Wait(250); last = clock.Elapsed.TotalSeconds; continue; }
-                double now = clock.Elapsed.TotalSeconds, dt = now - last; last = now; t += Math.Min(dt, .1); torn = false; gl.Draw(t, w, t_); gl.Paint(dc, b.W, b.H); long s = Stopwatch.GetTimestamp(); for (int i = 0; i < beats; i++) if (Native.DwmFlush() != 0) break; if (Stopwatch.GetElapsedTime(s).TotalMilliseconds < 8) Thread.Sleep(25);
+                if (Rest) { if (torn) { torn = false; film.Draw(t, w, t_); film.Paint(dc, b.W, b.H, true); } wake.Wait(250); last = clock.Elapsed.TotalSeconds; continue; }
+                double now = clock.Elapsed.TotalSeconds, dt = now - last; last = now; t += Math.Min(dt, .1); torn = false; film.Draw(t, w, t_); film.Paint(dc, b.W, b.H); long s = Stopwatch.GetTimestamp(); for (int i = 0; i < beats; i++) if (Native.DwmFlush() != 0) break; if (Stopwatch.GetElapsedTime(s).TotalMilliseconds < 8) Thread.Sleep(25);
             }
         }
-        catch (Exception e) { Log.Error("wallpaper", e); }
-        finally { gl?.Dispose(); if (aside != 0) DestroyWindow(aside); if (dc != 0) _ = ReleaseDC(h, dc); if (h != 0) DestroyWindow(h); }
+        catch (Exception e) { Log.Error("wallpaper", e); if (film is { Lost: true } && !stop) App.Ui.BeginInvoke(lost); }
+        finally { film?.Dispose(); if (dc != 0) _ = ReleaseDC(h, dc); if (h != 0) DestroyWindow(h); }
     }
     /// <summary>For looking at them without a desktop: every one at a few moments, as files. Returns what went wrong.</summary>
     public static int Photos(string to, string[] ids, double[] at)
     {
-        int bad = 0; Directory.CreateDirectory(to); var h = CreateWindowExW(0, "Static", "", 0x80000000, 0, 0, 1920, 1080, 0, 0, 0, 0);
-        foreach (var p in Wall.All.Where(p => p.Moves && (ids.Length == 0 || ids.Contains(p.Id)))) try { using var gl = new Gl(h, p, true); foreach (var t in at) { var px = gl.Photo(t); var b = BitmapSource.Create(1920, 1080, 96, 96, PixelFormats.Bgr32, null, px, 1920 * 4); var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(new TransformedBitmap(b, new ScaleTransform(1, -1)))); using var f = File.Create(Path.Combine(to, $"{p.Id}-{t:0.##}.png")); e.Save(f); } Console.WriteLine($"{p.Id} ok {gl.Cost:0.00} ms"); } catch (Exception e) { bad++; Console.WriteLine($"{p.Id} FAIL {e.Message}"); }
-        DestroyWindow(h); return bad;
+        int bad = 0; Directory.CreateDirectory(to);
+        foreach (var p in Wall.All.Where(p => p.Moves && (ids.Length == 0 || ids.Contains(p.Id)))) try { using var film = new Film(p); foreach (var t in at) { var px = film.Photo(t); var b = BitmapSource.Create(1920, 1080, 96, 96, PixelFormats.Bgr32, null, px, 1920 * 4); var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(b)); using var f = File.Create(Path.Combine(to, $"{p.Id}-{t:0.##}.png")); e.Save(f); } Console.WriteLine($"{p.Id} ok {film.Cost:0.00} ms, ready in {film.Ready:0} ms"); } catch (Exception e) { bad++; Console.WriteLine($"{p.Id} FAIL {e.Message}"); }
+        return bad;
     }
 
     [StructLayout(LayoutKind.Sequential)] struct Msg { public nint H; public uint M; public nint W, L; public uint T; public int X, Y; }
@@ -149,60 +149,71 @@ sealed class Backdrop
     [DllImport("user32")] static extern bool PeekMessageW(out Msg m, nint h, uint a, uint b, uint f); [DllImport("user32")] static extern bool TranslateMessage(in Msg m); [DllImport("user32")] static extern nint DispatchMessageW(in Msg m); [DllImport("gdi32")] static extern int GetDeviceCaps(nint dc, int i);
 }
 
-/// <summary>The little of OpenGL that one picture needs. It draws aside, and hands over finished frames: graphics drivers take a program that draws into a window by itself for a game, and lay their overlay over it. Used on the thread that made it.</summary>
-sealed unsafe class Gl : IDisposable
+/// <summary>The little of Direct3D that one picture needs. It draws aside and hands over finished frames, which are then put on the window the plain way: with OpenGL, or with frames shown by the card itself, graphics drivers take Breakwater for a game and lay their overlay over it. Used on the thread that made it.</summary>
+sealed unsafe class Film : IDisposable
 {
-    public readonly nint Dc; readonly nint window, ctx; int wide, high, turn; uint target; readonly uint[] stores = new uint[2]; readonly int size, time, cover; readonly double shape = 16 / 9.0; public double Cost;
-    readonly delegate* unmanaged<int, float, void> one; readonly delegate* unmanaged<int, float, float, void> two;
-    public Gl(nint h, Paper p, bool again = false)
+    readonly nint device, context; readonly nint[] stores = new nint[2]; readonly List<nint> held = []; nint target, values; int wide, high, turn; bool begun; readonly double shape = 16 / 9.0; public double Cost; public readonly double Ready;
+    public bool Lost { get; private set; }
+    public Film(Paper p)
     {
-        window = h; Dc = GetDC(h); var f = new Pfd { Size = 40, Version = 1, Flags = 0x24, Bits = 32 }; int n = ChoosePixelFormat(Dc, f); if (!SetPixelFormat(Dc, n, f) && !again) throw new InvalidOperationException("no pixel format"); ctx = wglCreateContext(Dc); if (ctx == 0 || !wglMakeCurrent(Dc, ctx)) { Dispose(); throw new InvalidOperationException("no OpenGL"); }
         try
         {
-            var make = (delegate* unmanaged<uint>)Get("glCreateProgram"); uint prog = make(); foreach (var (kind, text) in new[] { (0x8B31u, "#version 330\nvoid main(){ gl_Position = vec4(vec2(gl_VertexID%2,gl_VertexID/2)*4.-1.,0,1); }"), (0x8B30u, Source(p)) }) ((delegate* unmanaged<uint, uint, void>)Get("glAttachShader"))(prog, Shader(kind, text));
-            ((delegate* unmanaged<uint, void>)Get("glLinkProgram"))(prog); int ok; ((delegate* unmanaged<uint, uint, int*, void>)Get("glGetProgramiv"))(prog, 0x8B82, &ok); if (ok == 0) throw new InvalidOperationException("the picture does not link"); ((delegate* unmanaged<uint, void>)Get("glUseProgram"))(prog);
-            int Where(string s) { fixed (byte* b = Encoding.ASCII.GetBytes(s + "\0")) return ((delegate* unmanaged<uint, byte*, int>)Get("glGetUniformLocation"))(prog, b); } size = Where("R"); time = Where("T"); cover = Where("C"); one = (delegate* unmanaged<int, float, void>)Get("glUniform1f"); two = (delegate* unmanaged<int, float, float, void>)Get("glUniform2f");
-            uint vao; ((delegate* unmanaged<int, uint*, void>)Get("glGenVertexArrays"))(1, &vao); ((delegate* unmanaged<uint, void>)Get("glBindVertexArray"))(vao); if (p.Life != "scene") shape = Load(p.File);
+            var from = Stopwatch.GetTimestamp(); Check(D3D11CreateDevice(0, 1, 0, 0, 0, 0, 7, out device, out _, out context)); held.Add(device); held.Add(context); nint vs, ps;
+            var code = Compile("float4 main(uint i : SV_VertexID) : SV_Position { return float4(float2(i % 2, i / 2) * float2(4, -4) + float2(-1, 1), 0, 1); }", "vs_4_0"); fixed (byte* b = code) Check(((delegate* unmanaged<nint, void*, nint, nint, nint*, int>)Of(device, 12))(device, b, code.Length, 0, &vs)); held.Add(vs);
+            code = Compile(Source(p), "ps_5_0"); fixed (byte* b = code) Check(((delegate* unmanaged<nint, void*, nint, nint, nint*, int>)Of(device, 15))(device, b, code.Length, 0, &ps)); held.Add(ps);
+            ((delegate* unmanaged<nint, nint, nint, uint, void>)Of(context, 11))(context, vs, 0, 0); ((delegate* unmanaged<nint, nint, nint, uint, void>)Of(context, 9))(context, ps, 0, 0); ((delegate* unmanaged<nint, int, void>)Of(context, 24))(context, 4);
+            var size = stackalloc int[6] { 32, 0, 4, 0, 0, 0 }; nint v; Check(((delegate* unmanaged<nint, int*, nint, nint*, int>)Of(device, 3))(device, size, 0, &v)); held.Add(values = v); ((delegate* unmanaged<nint, uint, uint, nint*, void>)Of(context, 16))(context, 0, 1, &v); if (p.Life != "scene") shape = Load(p.File); Ready = Stopwatch.GetElapsedTime(from).TotalMilliseconds;
         }
         catch { Dispose(); throw; }
     }
     /// <summary>The whole shader of a picture: the common part, and its own.</summary>
-    public static string Source(Paper p) { string R(string f) => File.ReadAllText(Path.Combine(Wall.Folder, f)); return "#version 330\n" + R("common.glsl") + "\n" + (p.Life == "scene" ? R(p.Id + ".glsl") + "\n" + R("scene.glsl") : R("life.glsl").Replace("LIFE", p.Life)); }
-    static nint Get(string name) => wglGetProcAddress(name) is var p && p is not (0 or 1 or 2 or 3 or -1) ? p : throw new InvalidOperationException(name + " is missing");
-    static uint Shader(uint kind, string text)
+    public static string Source(Paper p) { string R(string f) => File.ReadAllText(Path.Combine(Wall.Folder, f)); return R("common.hlsl") + "\n" + (p.Life == "scene" ? R(p.Id + ".hlsl") + "\n" + R("scene.hlsl") : R("life.hlsl").Replace("LIFE", p.Life)); }
+    static void* Of(nint o, int i) => (*(void***)o)[i];
+    void Check(int hr) { if (hr >= 0) return; Lost = hr is unchecked((int)0x887A0005) or unchecked((int)0x887A0007); Marshal.ThrowExceptionForHR(hr); }
+    static byte[] Compile(string text, string kind)
     {
-        uint s = ((delegate* unmanaged<uint, uint>)Get("glCreateShader"))(kind); var b = Encoding.UTF8.GetBytes(text); int n = b.Length, ok; fixed (byte* q = b) { byte* r = q; ((delegate* unmanaged<uint, int, byte**, int*, void>)Get("glShaderSource"))(s, 1, &r, &n); } ((delegate* unmanaged<uint, void>)Get("glCompileShader"))(s); ((delegate* unmanaged<uint, uint, int*, void>)Get("glGetShaderiv"))(s, 0x8B81, &ok);
-        if (ok != 0) return s; var log = new byte[2000]; int got; fixed (byte* q = log) ((delegate* unmanaged<uint, int, int*, byte*, void>)Get("glGetShaderInfoLog"))(s, log.Length, &got, q); throw new InvalidOperationException(Encoding.UTF8.GetString(log, 0, got).Trim());
+        var b = Encoding.UTF8.GetBytes(text); int hr = D3DCompile(b, b.Length, null, 0, 0, "main", kind, 0, 0, out var code, out var said); var log = Take(said); if (hr < 0) throw new InvalidOperationException(Encoding.UTF8.GetString(log).Trim()); return Take(code);
+        static byte[] Take(nint o) { if (o == 0) return []; var r = new byte[((delegate* unmanaged<nint, nint>)Of(o, 4))(o)]; Marshal.Copy(((delegate* unmanaged<nint, nint>)Of(o, 3))(o), r, 0, r.Length); Marshal.Release(o); return r; }
     }
-    static double Load(string file)
+    /// <summary>usage 0 is the card's own, 3 is for reading back.</summary>
+    nint Texture(int w, int h, int levels, int usage, int bind, int read, int misc) { var d = stackalloc int[11] { w, h, levels, 1, 87, 1, 0, usage, bind, read, misc }; nint t; Check(((delegate* unmanaged<nint, int*, nint, nint*, int>)Of(device, 5))(device, d, 0, &t)); held.Add(t); return t; }
+    double Load(string file)
     {
         var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.CreateOptions = BitmapCreateOptions.PreservePixelFormat; b.UriSource = new(file); b.EndInit(); var c = new FormatConvertedBitmap(b, PixelFormats.Bgr32, null, 0); int w = c.PixelWidth, h = c.PixelHeight; var px = new byte[w * h * 4]; c.CopyPixels(px, w * 4, 0);
-        uint t; glGenTextures(1, &t); glBindTexture(0xDE1, t); fixed (byte* q = px) glTexImage2D(0xDE1, 0, 0x8058, w, h, 0, 0x80E1, 0x1401, q); ((delegate* unmanaged<uint, void>)Get("glGenerateMipmap"))(0xDE1); glTexParameteri(0xDE1, 0x2801, 0x2703); glTexParameteri(0xDE1, 0x2800, 0x2601); glTexParameteri(0xDE1, 0x2802, 0x812F); glTexParameteri(0xDE1, 0x2803, 0x812F); return (double)w / h;
-    }
-    /// <summary>Always at the same size.</summary>
-    public void Draw(double t, int w, int h) { if (target == 0) Aim(w, h); glViewport(0, 0, w, h); two(size, w, h); one(time, (float)(t % 2400)); double a = (double)w / h; two(cover, (float)Math.Min(1, a / shape), (float)Math.Min(1, shape / a)); glDrawArrays(4, 0, 3); }
-    /// <summary>Puts a frame on a window. Usually the one before the last drawn, which is ready by now, so that nobody waits for the graphics card.</summary>
-    public void Paint(nint to, int w, int h, bool now = false)
-    {
-        var bind = (delegate* unmanaged<uint, uint, void>)Get("glBindBuffer"); int size = wide * high * 4; if (stores[0] == 0) { fixed (uint* q = stores) ((delegate* unmanaged<int, uint*, void>)Get("glGenBuffers"))(2, q); foreach (var b in stores) { bind(0x88EB, b); ((delegate* unmanaged<uint, nint, void*, uint, void>)Get("glBufferData"))(0x88EB, size, null, 0x88E1); } now = true; }
-        bind(0x88EB, stores[turn]); glReadPixels(0, 0, wide, high, 0x80E1, 0x1401, null); if (now) { bind(0x88EB, stores[1 - turn]); glReadPixels(0, 0, wide, high, 0x80E1, 0x1401, null); } turn = 1 - turn; bind(0x88EB, stores[turn]);
-        var px = ((delegate* unmanaged<uint, uint, void*>)Get("glMapBuffer"))(0x88EB, 0x88B8); if (px != null) { var i = new Bmi { Size = 40, W = wide, H = high, Planes = 1, Bits = 32 }; if (w == wide && h == high) _ = SetDIBitsToDevice(to, 0, 0, w, h, 0, 0, 0, h, px, i, 0); else { _ = SetStretchBltMode(to, 4); _ = StretchDIBits(to, 0, 0, w, h, 0, 0, wide, high, px, i, 0, 0xCC0020); } ((delegate* unmanaged<uint, int>)Get("glUnmapBuffer"))(0x88EB); } bind(0x88EB, 0);
+        var t = Texture(w, h, 0, 0, 0x28, 0, 1); fixed (byte* q = px) ((delegate* unmanaged<nint, nint, uint, void*, void*, int, int, void>)Of(context, 48))(context, t, 0, null, q, w * 4, 0);
+        nint view, how; Check(((delegate* unmanaged<nint, nint, nint, nint*, int>)Of(device, 7))(device, t, 0, &view)); held.Add(view); ((delegate* unmanaged<nint, nint, void>)Of(context, 54))(context, view); ((delegate* unmanaged<nint, uint, uint, nint*, void>)Of(context, 8))(context, 0, 1, &view);
+        var s = stackalloc int[13] { 0x15, 3, 3, 3, 0, 1, 1, 0, 0, 0, 0, 0, BitConverter.SingleToInt32Bits(99) }; Check(((delegate* unmanaged<nint, int*, nint*, int>)Of(device, 23))(device, s, &how)); held.Add(how); ((delegate* unmanaged<nint, uint, uint, nint*, void>)Of(context, 10))(context, 0, 1, &how); return (double)w / h;
     }
     void Aim(int w, int h)
     {
-        (wide, high) = (w, h); uint tx; int was; fixed (uint* q = &target) ((delegate* unmanaged<int, uint*, void>)Get("glGenFramebuffers"))(1, q); ((delegate* unmanaged<uint, uint, void>)Get("glBindFramebuffer"))(0x8D40, target); glGetIntegerv(0x8069, &was); glGenTextures(1, &tx); glBindTexture(0xDE1, tx); glTexImage2D(0xDE1, 0, 0x8058, w, h, 0, 0x80E1, 0x1401, null); ((delegate* unmanaged<uint, uint, uint, uint, int, void>)Get("glFramebufferTexture2D"))(0x8D40, 0x8CE0, 0xDE1, tx, 0); glBindTexture(0xDE1, (uint)was);
+        (wide, high) = (w, h); target = Texture(w, h, 1, 0, 0x20, 0, 0); for (int i = 0; i < 2; i++) stores[i] = Texture(w, h, 1, 3, 0, 0x20000, 0); nint view; Check(((delegate* unmanaged<nint, nint, nint, nint*, int>)Of(device, 9))(device, target, 0, &view)); held.Add(view);
+        ((delegate* unmanaged<nint, uint, nint*, nint, void>)Of(context, 33))(context, 1, &view, 0); var port = stackalloc float[6] { 0, 0, w, h, 0, 1 }; ((delegate* unmanaged<nint, uint, float*, void>)Of(context, 44))(context, 1, port);
+    }
+    /// <summary>Always at the same size.</summary>
+    public void Draw(double t, int w, int h)
+    {
+        if (target == 0) Aim(w, h); double a = (double)w / h; var v = stackalloc float[8] { w, h, (float)Math.Min(1, a / shape), (float)Math.Min(1, shape / a), (float)(t % 2400), 0, 0, 0 };
+        ((delegate* unmanaged<nint, nint, uint, void*, void*, int, int, void>)Of(context, 48))(context, values, 0, null, v, 0, 0); ((delegate* unmanaged<nint, uint, uint, void>)Of(context, 13))(context, 3, 0);
+    }
+    void Copy(int i) => ((delegate* unmanaged<nint, nint, nint, void>)Of(context, 47))(context, stores[i], target);
+    /// <summary>Waits until the card is done with it.</summary>
+    Map Open(int i) { Map m; Check(((delegate* unmanaged<nint, nint, uint, int, uint, Map*, int>)Of(context, 14))(context, stores[i], 0, 1, 0, &m)); return m; }
+    void Close(int i) => ((delegate* unmanaged<nint, nint, uint, void>)Of(context, 15))(context, stores[i], 0);
+    /// <summary>Puts a frame on a window. Usually the one before the last drawn, which is ready by now, so that nobody waits for the graphics card.</summary>
+    public void Paint(nint to, int w, int h, bool now = false)
+    {
+        Copy(turn); if (now || !begun) Copy(1 - turn); begun = true; turn = 1 - turn; var m = Open(turn); var i = new Bmi { Size = 40, W = m.Row / 4, H = -high, Planes = 1, Bits = 32 };
+        if (w == wide && h == high) _ = SetDIBitsToDevice(to, 0, 0, w, h, 0, 0, 0, h, m.At, i, 0); else { _ = SetStretchBltMode(to, 4); _ = StretchDIBits(to, 0, 0, w, h, 0, 0, wide, high, m.At, i, 0, 0xCC0020); } Close(turn);
     }
     public byte[] Photo(double t)
     {
-        const int w = 1920, h = 1080; Draw(t, w, h); var px = new byte[w * h * 4]; fixed (byte* q = px) { glReadPixels(0, 0, 1, 1, 0x80E1, 0x1401, q); var s = Stopwatch.GetTimestamp(); for (int i = 0; i < 20; i++) Draw(t, w, h); glReadPixels(0, 0, 1, 1, 0x80E1, 0x1401, q); Cost = Stopwatch.GetElapsedTime(s).TotalMilliseconds / 20; glReadPixels(0, 0, w, h, 0x80E1, 0x1401, q); } return px;
+        const int w = 1920, h = 1080; Draw(t, w, h); Copy(0); Open(0); Close(0); var s = Stopwatch.GetTimestamp(); for (int i = 0; i < 20; i++) Draw(t, w, h); Copy(0); var m = Open(0); Cost = Stopwatch.GetElapsedTime(s).TotalMilliseconds / 20; var px = new byte[w * h * 4]; for (int y = 0; y < h; y++) Marshal.Copy((nint)m.At + y * m.Row, px, y * w * 4, w * 4); Close(0); return px;
     }
-    public void Dispose() { wglMakeCurrent(0, 0); if (ctx != 0) wglDeleteContext(ctx); _ = ReleaseDC(window, Dc); }
+    public void Dispose() { if (context != 0) ((delegate* unmanaged<nint, void>)Of(context, 110))(context); for (int i = held.Count - 1; i >= 0; i--) Marshal.Release(held[i]); held.Clear(); }
 
-    [StructLayout(LayoutKind.Sequential, Size = 40)] struct Pfd { public short Size, Version; public uint Flags; public byte Type, Bits; }
+    [StructLayout(LayoutKind.Sequential)] struct Map { public void* At; public int Row, Depth; }
     [StructLayout(LayoutKind.Sequential, Size = 44)] struct Bmi { public int Size, W, H; public short Planes, Bits; }
+    [DllImport("d3d11")] static extern int D3D11CreateDevice(nint adapter, int driver, nint module, uint flags, nint levels, uint count, uint sdk, out nint device, out int level, out nint context);
+    [DllImport("d3dcompiler_47", CharSet = CharSet.Ansi)] static extern int D3DCompile(byte[] text, nint n, string? name, nint defines, nint include, string entry, string kind, uint a, uint b, out nint code, out nint said);
     [DllImport("gdi32")] static extern int SetDIBitsToDevice(nint dc, int x, int y, int w, int h, int sx, int sy, uint first, int lines, void* px, in Bmi i, uint use); [DllImport("gdi32")] static extern int StretchDIBits(nint dc, int x, int y, int w, int h, int sx, int sy, int sw, int sh, void* px, in Bmi i, uint use, uint op); [DllImport("gdi32")] static extern int SetStretchBltMode(nint dc, int m);
-    [DllImport("user32")] static extern nint GetDC(nint h); [DllImport("user32")] static extern int ReleaseDC(nint h, nint dc); [DllImport("gdi32")] static extern int ChoosePixelFormat(nint dc, in Pfd p); [DllImport("gdi32")] static extern bool SetPixelFormat(nint dc, int n, in Pfd p); 
-    [DllImport("opengl32")] static extern nint wglCreateContext(nint dc); [DllImport("opengl32")] static extern bool wglMakeCurrent(nint dc, nint c); [DllImport("opengl32")] static extern bool wglDeleteContext(nint c); [DllImport("opengl32", CharSet = CharSet.Ansi)] static extern nint wglGetProcAddress(string s);
-    [DllImport("opengl32")] static extern void glViewport(int x, int y, int w, int h); [DllImport("opengl32")] static extern void glDrawArrays(uint m, int a, int n); [DllImport("opengl32")] static extern void glGenTextures(int n, uint* t); [DllImport("opengl32")] static extern void glBindTexture(uint k, uint t); [DllImport("opengl32")] static extern void glTexParameteri(uint k, uint p, int v); [DllImport("opengl32")] static extern void glGetIntegerv(uint k, int* v);
-    [DllImport("opengl32")] static extern void glTexImage2D(uint k, int l, int inside, int w, int h, int b, uint f, uint t, void* p); [DllImport("opengl32")] static extern void glReadPixels(int x, int y, int w, int h, uint f, uint t, void* p);
 }

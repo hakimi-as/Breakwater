@@ -1,0 +1,48 @@
+# Pixel Nights
+P1 | Keeper's Light | vec2 v = water(u,.3,.0035,270.); c = pix(v); float b = step(.3,u.x)*step(u.x,.662)*step(.53,u.y)*step(u.y,.65); c = mix(c, pix(vec2(.2,u.y)), b*floor((.5-.5*sin(T*.7))*5.)/5.); c = lampsIn(stars(c,u,.66,270.),u,.3,vec4(.6,0.,.8,.63));
+P2 | Last Train | c = pix(u); c = lamps(stars(c,u,.82,270.),u,.35); c += flies(u,vec2(.05,.08),vec2(.95,.24),270.);
+P3 | Noodle Corner | vec2 v = water(u,.215,.005,270.); c = lamps(pix(v),u,.4); c += rain(u,270.)*(1.-in4(u,vec4(.585,.2,.79,.47)))*vec3(.2,.28,.42);
+P4 | Moss Cottage | c = lamps(pix(u),u,.4); c *= 1.+.5*step(u.y,.24)*step(.42,c.b)*step(c.b,.6)*step(.62,noise(vec3(floor(u.x*34.)*1.7,floor(u.y*270.)*1.3,T*.7))); c += flies(u,vec2(.04,.14),vec2(.92,.5),270.);
+P5 | Winter Inn | vec2 v = water(u,.24,.0035,270.); c = lamps(aurora(stars(pix(v),u,.55,270.),u,.6),u,.35); c = mix(c, vec3(.72,.8,1.), snow(u,270.)*.8);
+# Tiny Worlds
+T1 | Island Post | vec2 v = bob(u,vec2(.645,.5),vec2(.25,.36),.006); c = lampsIn(pic(v),v,.5,vec4(.63,.5,.713,.6)); c = mix(c, vec3(.75,.85,.85), smoke(v,vec2(.732,.785),.15,0.)*.4);
+T2 | Rooftop Garden | vec2 v = bob(u,vec2(.635,.5),vec2(.25,.36),.006); c = lampsIn(pic(v),v,.7,vec4(.47,.5,.7,.62)); c += flies(u,vec2(.45,.22),vec2(.9,.7),0.);
+T3 | Tea Mountain | vec2 v = bob(u,vec2(.65,.49),vec2(.25,.36),.006); c = falls(lampsIn(pic(v),v,.5,vec4(.662,.585,.716,.65)),v,vec4(.728,.35,.8,.59),0.); c += mist(u,.28,.5)*smoothstep(.68,.75,u.x)*smoothstep(.88,.8,u.x)*vec3(.1,.16,.16);
+T4 | Night Camp | vec2 v = bob(u,vec2(.645,.49),vec2(.25,.37),.005); v = fire(v,vec2(.627,.43),vec2(.03,.05)); c = pic(v); c += c*vec3(1.,.5,.1)*.5*(noise(vec3(T*2.2,1.,2.))+.5*noise(vec3(T*6.,3.,2.))-.75)*exp(-dot((v-vec2(.627,.4))*vec2(8.,8.),(v-vec2(.627,.4))*vec2(8.,8.))); c += sparks(u,vec2(.627,.45),.22); c += flies(u,vec2(.5,.25),vec2(.95,.6),0.);
+T5 | Snow Tram | vec2 v = bob(u,vec2(.64,.47),vec2(.25,.34),.005); c = lampsIn(pic(v),v,.45,vec4(.57,.45,.72,.63)); c = mix(c, vec3(.9,.94,1.), snow(u,0.)*.6);
+# Storybook
+S1 | Above the Clouds | float k = exp(-pow(length((u-vec2(.672,.47))/vec2(.21,.34)),4.)); vec2 v = mix(drift(u,-.1,.011),u,k); v.y += k*.007*sin(T*.55); c = lampsIn(pic(v),v,.5,vec4(.695,.434,.728,.476));
+S2 | The Long Meadow | vec2 v = drift(u,.33,.006); v = sway(v,vec2(.71,.47),vec2(.17,.17),.0013); v.x += .0022*sin(T*1.1+u.x*26.+u.y*50.)*noise(vec3(u.x*5.-T*.25,u.y*6.,T*.1))*smoothstep(.27,.12,u.y); c = pic(v);
+S3 | Sea Railway | float m = max(smoothstep(0.,.03,.395+(.47-u.y)*.83-u.x), smoothstep(.91,.925,u.x)*smoothstep(.18,.24,u.y)); vec2 v = mix(drift(u,.62,.007), water(u,.475,.0022,0.), m*step(u.y,.475)); c = pic(v); c = mix(c, lamps(c,u,.4), smoothstep(.56,.6,u.x)*smoothstep(.87,.83,u.x)*smoothstep(.63,.6,u.y));
+S4 | Lantern River | float a = float_(u,vec2(.551,.3),vec2(.05,.07)), b = float_(u,vec2(.755,.385),vec2(.022,.03)); vec2 v = mix(pool(u,-.1,.84,.41,.002,0.), u+vec2(.0012*sin(T*.5),.003*sin(T*.8)), a); v = mix(v, u+vec2(0.,.0016*sin(T*.9+2.)), b); v = sway(v,vec2(.9,.72),vec2(.12,.24),.003); v = sway(v,vec2(.56,.62),vec2(.1,.12),.0014); c = lamps(pic(v),u,.5); c += mist(u,.3,.62)*vec3(.03,.05,.055); c += flies(u,vec2(.35,.3),vec2(.98,.62),0.);
+S5 | Rain Window Village | c = lamps(pic(u),u,.45); float s = max(smoke(u,vec2(.596,.505),.2,0.), max(smoke(u,vec2(.863,.54),.17,0.), smoke(u,vec2(.907,.765),.14,0.))); c = mix(c, vec3(.62,.7,.7), s*.3); c += mist(u,.2,.75)*vec3(.06,.075,.075); c += rain(u,0.)*vec3(.17,.2,.2);
+# Far Places
+F1 | Watchtower | vec2 v = drift(u,.5,.008); c = lampsIn(pic(v),u,.6,vec4(.669,.454,.697,.475)); c += mist(u,.08,.55)*smoothstep(.17,.3,c.r)*vec3(.16,.07,.05)*smoothstep(.75,.45,u.x);
+F2 | Dune Sailer | vec2 v = sway(u,vec2(.755,.51),vec2(.02,.022),.003); v = sway(v,vec2(.68,.41),vec2(.035,.07),.0008); c = lampsIn(pic(v),u,.6,vec4(.73,.28,.755,.34)); float s = fbm(vec3(u.x*6.-T*.16, u.y*46.+.6*sin(u.x*7.), T*.05), 4); c += smoothstep(.52,.8,s)*smoothstep(.1,.17,u.y)*smoothstep(.33,.25,u.y)*smoothstep(.16,.34,c.r)*vec3(.2,.13,.12); c += specks(u,.6)*.5*vec3(.8,1.,1.)*smoothstep(.28,.31,length((u-vec2(.604,.52))*vec2(16./9.,1.)));
+F3 | Red Planet Station | c = lampsIn(pic(u),u,.5,vec4(.655,.29,.7,.325)); c += glow(u,vec2(.709,.418),.02,vec3(1.,.25,.15))*smoothstep(.55,1.,sin(T*1.6)); float s = fbm(vec3(u.x*3.-T*.07, u.y*17., T*.04), 4); c += smoothstep(.5,.85,s)*smoothstep(.02,.14,u.y)*smoothstep(.4,.28,u.y)*vec3(.2,.07,.05); c += (specks(u,.62)*.6+shoot(u,.66))*vec3(1.,.8,.75);
+F4 | Fjord House | vec2 v = water(u,.303,.0021,0.); c = lampsIn(pic(v),u,.5,vec4(.715,.19,.745,.345)); c = mix(c, vec3(.75,.85,1.), smoke(u,vec2(.737,.375),.16,0.)*.3); c += mist(u,.28,.52)*smoothstep(.28,.5,c.b)*smoothstep(.3,.45,u.x)*smoothstep(.72,.6,u.x)*vec3(.09,.11,.13); c += (specks(u,.72)+shoot(u,.78))*smoothstep(.22,.32,u.x)*smoothstep(.45,.36,c.b);
+F5 | Jungle Gate | vec2 v = sway(u,vec2(.885,.4),vec2(.07,.1),.0022); v = sway(v,vec2(.585,.31),vec2(.035,.04),.0014); c = falls(lampsIn(pic(v),u,.6,vec4(.72,.28,.76,.34)),u,vec4(.4385,.34,.4535,.655),0.); c += mist(u,.12,.55)*smoothstep(.3,.5,c.g)*vec3(.09,.13,.1); c += flies(u,vec2(.5,.14),vec2(.98,.34),0.)*smoothstep(.4,.2,lum(c));
+# Living Ink
+D1 | Night Swell | scene
+D2 | Smoke Glass | scene
+D3 | Harbour Light | scene
+D4 | Silk Current | scene
+D5 | Ember Tide | scene
+# Night Harbour
+B1 | The Breakwater |
+B2 | Silent Beam | c = pic(u); c += mist(u,.12,.75)*vec3(.05,.06,.1); c += glow(u, vec2(.757,.52), .05, vec3(.25,.19,.1));
+B3 | Obsidian Coast |
+B4 | Tidal Hall |
+B5 | Salt Moon |
+# Glass Tide
+A1 | Undertow |
+A2 | Keel |
+A3 | Slipstream |
+A4 | Pearl Current |
+A5 | Ember Lens |
+# First Light
+C1 | Paper Sea |
+C2 | Dune Glass |
+C3 | Harbour Fog |
+C4 | Travertine |
+C5 | Cloud Shelf |

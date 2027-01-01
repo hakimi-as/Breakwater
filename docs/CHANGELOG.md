@@ -1,5 +1,12 @@
 # Changes
 
+## 11.1.0-rc.27
+
+- New: a Wallpaper page in Settings with 40 pictures made for this dock, five in each of eight themes: Pixel Nights, Tiny Worlds, Storybook, Far Places, Living Ink, Night Harbour, Glass Tide and First Light.
+- The cartoon and game-like ones each come Still and Moving: rain, snow, fireflies, shimmering water, windows that flicker. The moving layer lies behind the icons, rests while windows cover it, during games, on the lock screen and on battery saver, and keeps still with Reduce motion.
+- "As in Windows" brings back the picture that was there before. Choosing another picture in Windows is respected.
+- Fixed: the menu of a dock icon could come up empty after one of the app's windows had closed.
+
 ## 11.1.0-rc.26
 
 - With the adaptive edges, the top bar and the notch are away on an empty desktop as well, and come when the pointer rests on the top edge. Settings has a switch for it: "Hide the top on an empty desktop".

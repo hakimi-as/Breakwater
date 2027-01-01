@@ -10,7 +10,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>11.1.0-rc.26</Version>
+    <Version>11.1.0-rc.27</Version>
     <Product>Breakwater</Product>
     <StartupObject>Breakwater.App</StartupObject>
     <ApplicationIcon>assets\boat.ico</ApplicationIcon>
@@ -22,6 +22,7 @@
     <Resource Include="assets\pods\**\*.png" />
     <Resource Include="assets\zones.txt" />
     <Resource Include="assets\ms.txt" />
+    <Content Include="walls\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="System.Management" Version="10.0.16" />
   </ItemGroup>
   <!-- The same program under a second name, so ending every Breakwater.exe still leaves the guard to bring the taskbar back. -->

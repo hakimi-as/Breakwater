@@ -34,6 +34,7 @@ sealed class App : Application
     {
         int at = Array.IndexOf(args, "--data"); if (at >= 0 && at + 1 < args.Length) Store.Folder = Path.GetFullPath(args[at + 1]);
         if (args.Contains("--selftest")) return SelfTest.Run();
+        if (args is ["--walls", var to, ..]) return Backdrop.Photos(to, args.Length > 2 ? args[2].Split(',', StringSplitOptions.RemoveEmptyEntries) : [], args.Length > 3 ? [.. args[3].Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture))] : [8]);
         if (args is ["--guard", var pid, ..]) { Taskbar.Guard(int.Parse(pid)); return 0; }
         if (args.Contains("--restore")) { Send(2); Taskbar.Restore(); return 0; }
         if (args.Contains("--exit")) { Send(2); return 0; }
@@ -59,8 +60,8 @@ sealed class App : Application
         Comfort.Start(); Frame.Run((_, _) => false); await Catalog.Load(); Desktop.Start();
         Audio.Start(); Devices.Start(); _ = Media.Start(); _ = Radios.Start();
         if (Store.Now.HideTaskbar) Taskbar.Hide();
-        Desk.Start(); Shell = new(); Activity.Start(); Focus.Resume(Desk.Now.Timer, DateTimeOffset.UtcNow); Standby.Watch(); Widgets.Sync(); System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += (_, _) => Ui.BeginInvoke(() => Share.Now?.End("The network changed.")); Brightness.Start(Native.Screens()[0].Handle);
-        Microsoft.Win32.SystemEvents.SessionSwitch += (_, e) => { bool on = e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock; if (on || e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock) Ui.BeginInvoke(() => { Locked = on; if (on) { Standby.Wake(); Share.Now?.End("The PC was locked."); } Shell?.Notches(); }); }; Keys(); Store.Changed += Keys;
+        Desk.Start(); Shell = new(); Activity.Start(); Focus.Resume(Desk.Now.Timer, DateTimeOffset.UtcNow); Standby.Watch(); Wall.Start(); Widgets.Sync(); System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += (_, _) => Ui.BeginInvoke(() => Share.Now?.End("The network changed.")); Brightness.Start(Native.Screens()[0].Handle);
+        Microsoft.Win32.SystemEvents.SessionSwitch += (_, e) => { bool on = e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock; if (on || e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock) Ui.BeginInvoke(() => { Locked = on; if (on) { Standby.Wake(); Share.Now?.End("The PC was locked."); } Shell?.Notches(); Wall.Rest(); }); }; Keys(); Store.Changed += Keys;
         tray = new(messages.Handle); if (Store.Damaged) Notice("A settings or notes file could not be read. It was kept as a .damaged file in Breakwater's folder.");
         if (args.Contains("--probe")) Probe.Run(); if (args.Contains("--drag")) Probe.Drag();
         if (args.Contains("--safe")) SettingsWindow.Open();
@@ -79,19 +80,20 @@ sealed class App : Application
     {
         if (m == 0x31E) Bail();
         if (m == 0x16) { if (w != 0) Taskbar.Restore(); else { SessionKept?.Invoke(); if (Store.Now.HideTaskbar) Taskbar.Hide(); Later(); } return 0; }        // the session is ending, or something stopped it
+        if (m == 0x1A && w == 0x14) Wall.Heard();
         if (m == command) { if (w == 2) Ui.BeginInvoke(Quit); else Ui.BeginInvoke(() => { if (w == 3) Safe(); SettingsWindow.Open(); }); }
-        else if (m == taskbarCreated) { tray?.Add(); if (Store.Saved.HideTaskbar) Taskbar.Hide(); else Taskbar.Restore(); Shell?.Forget(); Later(); }
+        else if (m == taskbarCreated) { tray?.Add(); if (Store.Saved.HideTaskbar) Taskbar.Hide(); else Taskbar.Restore(); Shell?.Forget(); Later(); Wall.Again(); }
         else if (m is 0x7E or 0x2E0 || m == 0x1A && w == 0x2F || m == 0x218 && w is 7 or 18) { if (m == 0x218) woke = true; Later(); }      // displays, scale, the usable area, waking up
         else if (m == 0x312) { if (w == 1) Shell?.Search(); else if (w == 2) Shell?.Switcher(); else if (w == 4) Shell?.NotchHere().Toggle(); else Shell?.TakeFocus(); }
         else if (m == Tray.Message) tray?.OnMessage(l);
         return 0;
     }
     /// <summary>Displays settle in several steps; act once.</summary>
-    public static void Later() { if (rebuild == null) { rebuild = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(450) }; rebuild.Tick += (_, _) => { rebuild.Stop(); Shell?.Reflow(); if (woke) { woke = false; Audio.Refresh(); Desktop.Scan(); } }; } rebuild.Stop(); rebuild.Start(); }
+    public static void Later() { if (rebuild == null) { rebuild = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(450) }; rebuild.Tick += (_, _) => { rebuild.Stop(); Shell?.Reflow(); Wall.Shape(); if (woke) { woke = false; Audio.Refresh(); Desktop.Scan(); } }; } rebuild.Stop(); rebuild.Start(); }
     public static void Quit()
     {
         if (closing) return; closing = true;
-        foreach (var step in new Action[] { () => tray?.Dispose(), Taskbar.Restore, () => Shell?.Dispose(), Desktop.Stop, Audio.Stop, Brightness.Stop, () => messages?.Dispose() }) try { step(); } catch (Exception e) { Log.Error("exit", e); }
+        foreach (var step in new Action[] { () => tray?.Dispose(), Taskbar.Restore, Wall.Stop, () => Shell?.Dispose(), Desktop.Stop, Audio.Stop, Brightness.Stop, () => messages?.Dispose() }) try { step(); } catch (Exception e) { Log.Error("exit", e); }
         Pack.Stop(); Current.Shutdown(); Ui.InvokeShutdown();
     }
     public static bool AtLogon

@@ -114,6 +114,7 @@ sealed class Fan : Panel
     }
     void Actions(StackPanel body, Tile t, Screen32[] many)
     {
+        chosen = Math.Clamp(chosen, 0, Math.Max(0, shots.Count - 1));      // a window may have closed since
         var keys = new List<Button>(); bool boat = t.Pin.Target == Catalog.Boat; void Add(string text, Action go, bool ends = false) { var w = Ui.Text(text, 12, 500); var b = Ui.Button(w, text, go, null, 9, new(4, 0, 4, 0)); b.Height = 36; if (ends) { b.MouseEnter += (_, _) => w.Foreground = Ui.B("#ff9c95"); b.MouseLeave += (_, _) => w.ClearValue(TextBlock.ForegroundProperty); } keys.Add(b); }
         Add(boat ? "Settings" : t.Windows.Length == 0 ? "Open" : "New", () => { CloseActive(false); if (boat) SettingsWindow.Open(); else { Dock!.Bounce(t); _ = Start(); } });
         if (!boat && t.Windows.Length > 0) { AutomationProperties.SetName(keys[0], "New window"); keys[0].ToolTip = "New window"; }

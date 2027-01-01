@@ -57,12 +57,11 @@ sealed class App : Application
         Store.Load(); if (!Store.Now.HideTaskbar) Taskbar.Restore();
         messages = new(new HwndSourceParameters(MessageTitle) { Width = 0, Height = 0, WindowStyle = unchecked((int)0x80000000), ExtendedWindowStyle = 0x80 }); messages.AddHook(Hook);
         Comfort.Start(); Frame.Run((_, _) => false); await Catalog.Load(); Desktop.Start();
-        Audio.Start(); Devices.Start(); _ = Media.Start(); _ = Radios.Start(); Bridge.Start();
+        Audio.Start(); Devices.Start(); _ = Media.Start(); _ = Radios.Start();
         if (Store.Now.HideTaskbar) Taskbar.Hide();
         Desk.Start(); Shell = new(); Activity.Start(); Focus.Resume(Desk.Now.Timer, DateTimeOffset.UtcNow); Standby.Watch(); Widgets.Sync(); System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += (_, _) => Ui.BeginInvoke(() => Share.Now?.End("The network changed.")); Brightness.Start(Native.Screens()[0].Handle);
         Microsoft.Win32.SystemEvents.SessionSwitch += (_, e) => { bool on = e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock; if (on || e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock) Ui.BeginInvoke(() => { Locked = on; if (on) { Standby.Wake(); Share.Now?.End("The PC was locked."); } Shell?.Notches(); }); }; Keys(); Store.Changed += Keys;
         tray = new(messages.Handle); if (Store.Damaged) Notice("A settings or notes file could not be read. It was kept as a .damaged file in Breakwater's folder.");
-        Focus.Finished += () => Bridge.Event("focus.finished");
         if (args.Contains("--probe")) Probe.Run(); if (args.Contains("--drag")) Probe.Drag();
         if (args.Contains("--safe")) SettingsWindow.Open();
     }
@@ -92,7 +91,7 @@ sealed class App : Application
     public static void Quit()
     {
         if (closing) return; closing = true;
-        foreach (var step in new Action[] { () => tray?.Dispose(), Taskbar.Restore, () => Shell?.Dispose(), Desktop.Stop, Bridge.Stop, Audio.Stop, Brightness.Stop, () => messages?.Dispose() }) try { step(); } catch (Exception e) { Log.Error("exit", e); }
+        foreach (var step in new Action[] { () => tray?.Dispose(), Taskbar.Restore, () => Shell?.Dispose(), Desktop.Stop, Audio.Stop, Brightness.Stop, () => messages?.Dispose() }) try { step(); } catch (Exception e) { Log.Error("exit", e); }
         Pack.Stop(); Current.Shutdown(); Ui.InvokeShutdown();
     }
     public static bool AtLogon
@@ -195,13 +194,7 @@ sealed class Shell : IDisposable
     readonly List<DockBar> docks = []; readonly List<Rail> rails = []; readonly List<Notch> notches = []; static readonly Dictionary<nint, int> feet = [];
     Toast? toast; Player? player; readonly DispatcherTimer edge = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(140) }; object? resting; long since; string look = ""; bool building;
     public static double GlassFade { get; private set; }
-    /// <summary>The chosen finish, or the one Pebblewick's weather suggests when that is switched on.</summary>
-    public static Finish Glass => Store.Now.AutoGlass && Bridge.Town is { Shown: true } t ? Finish.Named(FromTown(t)) : Finish.Named(Store.Now.Finish);
-    public static string FromTown(World t)
-    {
-        string w = t.Weather.ToLowerInvariant(), p = t.Phase.ToLowerInvariant(); if (w.Contains("storm") || w.Contains("thunder")) return "Cobalt"; if (w.Contains("rain") || w.Contains("drizzle")) return "Lagoon"; if (w.Contains("snow") || w.Contains("fog")) return "Frost";
-        return p.Contains("dawn") || p.Contains("sunrise") || p.Contains("dusk") || p.Contains("sunset") || p.Contains("golden") ? "Ember" : p.Contains("night") ? "Cobalt" : "Crystal";
-    }
+    public static Finish Glass => Finish.Named(Store.Now.Finish);
     /// <summary>Where the dock stands: the usable area, or the edge of the space kept for it.</summary>
     public static Rect32 DockArea(Screen32 s) => feet.TryGetValue(s.Handle, out var b) ? s.Work with { B = b } : s.Work;
     public DockBar Main => docks[0];
@@ -211,7 +204,7 @@ sealed class Shell : IDisposable
 
     public Shell()
     {
-        Build(); Desktop.Changed += OnWindows; Store.Changed += OnStore; Store.Committed += OnCommit; Comfort.Changed += Refresh; Media.Changed += OnMedia; Focus.Changed += OnFocus; Bridge.Changed += OnBridge; Devices.Heard += OnHeard; edge.Tick += (_, _) => Edge();
+        Build(); Desktop.Changed += OnWindows; Store.Changed += OnStore; Store.Committed += OnCommit; Comfort.Changed += Refresh; Media.Changed += OnMedia; Focus.Changed += OnFocus; Devices.Heard += OnHeard; edge.Tick += (_, _) => Edge();
         OnMedia(); Tucks(); follow.Tick += (_, _) => Follow();
     }
     /// <summary>The only things that need new windows: which screens there are, how large, and which of them are ours.</summary>
@@ -229,7 +222,7 @@ sealed class Shell : IDisposable
     public void Screens() { if (building) return; Tally.Hit("screens"); Compose.DropDevice(); Cutouts.Again(() => { Clear(); Build(); }); OnMedia(); OnFocus(); Tucks(); Widgets.Sync(); }
     public void Dispose()
     {
-        Desktop.Changed -= OnWindows; Store.Changed -= OnStore; Store.Committed -= OnCommit; Comfort.Changed -= Refresh; Media.Changed -= OnMedia; Focus.Changed -= OnFocus; Bridge.Changed -= OnBridge; Devices.Heard -= OnHeard; edge.Stop(); Clear();
+        Desktop.Changed -= OnWindows; Store.Changed -= OnStore; Store.Committed -= OnCommit; Comfort.Changed -= Refresh; Media.Changed -= OnMedia; Focus.Changed -= OnFocus; Devices.Heard -= OnHeard; edge.Stop(); Clear();
     }
     /// <summary>Not over a full-screen app. Whatever it was stays in the notch's list.</summary>
     public void Say(string text, Weight w = Weight.Word, string? act = null, Action? go = null) { if (rails.Count > 0 && !Desktop.Taken(rails[0].Screen.Handle)) toast?.Say(text, w, act, go); }
@@ -293,40 +286,19 @@ sealed class Shell : IDisposable
     bool hushed;
     public void Notches() { bool turned = hushed != Scenes.Private; hushed = Scenes.Private; if (turned) { Activity.Hush(hushed); Widgets.Hush(hushed); } foreach (var n in notches) { n.Settle(); if (Scenes.Private) n.Shut(false); n.Restyle(); } if (Scenes.Private) Panel.CloseActive(false); Cutouts.Settle(); foreach (var d in docks) d.Stock(); player?.Update(); }
     public void Refresh() { GlassFade = .52; foreach (var d in docks) { d.Restyle(); d.Sync(); d.Fill(); } foreach (var r in rails) r.Restyle(); Panel.RestyleAll(); toast?.Restyle(); foreach (var n in notches) n.Restyle(); player?.Restyle(); OnMedia(); Tucks(); }
-    string song = ""; void OnMedia()
+    void OnMedia()
     {
         var t = Media.Now; if (t != null) foreach (var d in docks) { d.Bed.Album(t.Tone, t.Lit, t.Pale); }
-        foreach (var d in docks) d.Wake(); player?.Update(); foreach (var r in rails) r.Update(); if (t is { Playing: true } && song != t.Title) { song = t.Title; Bridge.Event("playback.started"); }
+        foreach (var d in docks) d.Wake(); player?.Update(); foreach (var r in rails) r.Update(); 
     }
     void OnFocus() { player?.Update(); foreach (var r in rails) r.Update(); foreach (var d in docks) { d.Wake(); if (!d.Tucked) d.Fill(); } }
-    string? post; string town = ""; void OnBridge()
-    {
-        foreach (var r in rails) r.Update(); var g = Glass.Name; if (g != town) { town = g; GlassFade = 1.8; foreach (var d in docks) d.Restyle(); Panel.RestyleAll(); }
-        if (Bridge.Post is { } p && p != post) { post = p; Say("The Pebblewick Post is ready"); }
-    }
     /// <summary>Each screen decides for itself, and says why when it stays quiet.</summary>
     void OnHeard(News n)
     {
-        if (n.Device is not { } d) return; if (n.What == What.Gone) { Activity.Gone(d.Key); foreach (var r in rails) r.Badge(false); return; } if (n.Introduces) { foreach (var x in docks) x.Glint(); if (!d.Demo) Bridge.Event("output.changed"); }
+        if (n.Device is not { } d) return; if (n.What == What.Gone) { Activity.Gone(d.Key); foreach (var r in rails) r.Badge(false); return; } if (n.Introduces) { foreach (var x in docks) x.Glint(); }
         string? off = n.What == What.Fallback && Media.Halted ? "the pause is shown instead" : !Store.Now.DeviceCards && !d.Demo ? "cards are off" : Scenes.Quiet ? Scenes.Current + " is on" : !n.Introduces && n.What is not (What.Current or What.Output or What.Fallback) ? "nothing new to show" : null; Activity.Arrived(n, off == null); bool seen = false;
         foreach (var x in notches) { var why = off ?? x.Arrive("device"); seen |= why == null; Devices.Trace($"{Devices.Tag(d.Key)} on screen {notches.IndexOf(x) + 1}: {why ?? "shown"}"); } if (n.Introduces && !seen) foreach (var r in rails) r.Badge(true);
     }
-}
-
-/// <summary>The companions are separate programs. Breakwater asks them, and starts them only when told to.</summary>
-static class Companion
-{
-    public static AppInfo? Find(string name) => Catalog.Apps.FirstOrDefault(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-    public static string State(string name) => Bridge.Has(name.ToLowerInvariant()) ? name == "Pebblewick" ? Bridge.Town is { } t ? !t.Shown ? "Resting" : string.Join(", ", new[] { t.Phase, t.Weather }.Where(s => s != "")) : "Connected" : Bridge.Pet?["visible"]?.GetValue<bool>() == false ? "Out of sight" : "Out and about" : Process.GetProcessesByName(name).Length > 0 ? "Running without the link" : Find(name) != null ? "Not running" : "Not installed";
-    public static async void Toggle(string name)
-    {
-        var id = name.ToLowerInvariant();
-        if (Bridge.Has(id)) { var r = await Bridge.Request(id, new() { ["toggle"] = true }); if (r != "accepted") App.Fail($"{name} is busy and kept things as they are."); return; }
-        if (Process.GetProcessesByName(name).Length > 0) { App.Fail($"This version of {name} does not have the Breakwater link yet."); return; }
-        if (Find(name) is not { } a) { App.Fail($"{name} is not installed on this PC."); return; }
-        if (await Catalog.Launch(a.Target) is { } why) App.Fail($"{name} did not open. {why}"); else App.Notice($"Opening {name}…");
-    }
-    public static async void OpenPost() { if (await Bridge.Request("pebblewick", new() { ["open"] = "post" }) != "accepted") App.Fail("Pebblewick could not open the Post just now."); }
 }
 
 /// <summary>The thin bar along the top.</summary>

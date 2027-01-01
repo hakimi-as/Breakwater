@@ -11,7 +11,6 @@ A replacement for the Windows 11 taskbar: a glass dock, a top bar with a live no
 - [What it does](#what-it-does)
 - [Install](#install)
 - [Everyday use](#everyday-use)
-- [Volt and Pebblewick](#volt-and-pebblewick)
 - [If something goes wrong](#if-something-goes-wrong)
 - [Known limits](#known-limits)
 - [Build it yourself](#build-it-yourself)
@@ -127,17 +126,6 @@ Keyboard shortcuts are off until you turn them on in Settings, Desktop:
 | Ctrl Alt N | Open the notch |
 
 The same page can hide the dock until needed, keep space for it, open Breakwater at sign-in, or show it on every display.
-
-## Volt and Pebblewick
-
-Breakwater can link to two companion apps on the same PC. Neither is required, and each works without it.
-
-- **[Volt](https://github.com/hakimi-as/volt-studio-pet)**, a desktop pet, can stand on the dock, moves away from the pointer and sleeps during focus.
-- **[Pebblewick](https://github.com/hakimi-as/Pebblewick)**, a small town wallpaper, shares its light and weather, and Breakwater can open its newspaper.
-
-Both need a build that includes the link. For Volt that is the `breakwater-link` branch.
-
-The link is a pipe on this PC that only your account can open. It carries short status messages and cannot run programs or read files.
 
 ## If something goes wrong
 

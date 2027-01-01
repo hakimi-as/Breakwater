@@ -34,8 +34,8 @@ sealed record Load(string[] Files, string? Link, string? Text)
     }
     public void Do(int door, Notch n)
     {
-        if (Files.Length > 0) { if (door == 0) { Shelf.Add(Files); App.Notice("Added to Shelf"); } else if (door == 1) _ = Pack.Make(Files, n.Win, b => n.Busy = b); else Paths(Files); return; } var s = Link ?? Text!;
-        if (door == 0) App.Notice(Clips.Add(s) ?? "Added to Shelf"); else if (door == 2) App.Notice(Clips.Copy(s) ? "Copied." : "Another app is using the clipboard. Try again.");
+        if (Files.Length > 0) { if (door == 0) { Shelf.Add(Files); n.Gulp(); App.Notice("Added to Shelf"); } else if (door == 1) _ = Pack.Make(Files, n.Win, b => n.Busy = b); else Paths(Files); return; } var s = Link ?? Text!;
+        if (door == 0) { var why = Clips.Add(s); if (why == null) n.Gulp(); App.Notice(why ?? "Added to Shelf"); } else if (door == 2) App.Notice(Clips.Copy(s) ? "Copied." : "Another app is using the clipboard. Try again.");
         else if (Link != null) { if (!Desk.Now.Pinned.Contains(s)) Clips.Pin(new(s, null)); if (Desk.Now.Pinned.Contains(s)) App.Notice("Link saved"); else App.Fail("That could not be saved."); }
         else if (Pages.Jot(s)) App.Notice("Added to your note"); else App.Fail("That could not be saved.");
     }

@@ -50,7 +50,7 @@ record Order(string Verb, int Number = 0, string Text = "", string? Error = null
 /// <summary>A small fixed grammar. There is no way from here to a shell, a path or a power action.</summary>
 static class Commands
 {
-    public static readonly string[] Examples = ["focus 25", "volume 35", "open Spotify", "switch to headphones", "next prayer", "Pebblewick night", "toggle Volt", "capture screen"]; public static readonly string[] Icons = ["timer", "sound", "song", "phones", "moon", "town", "bolt", "shot"];
+    public static readonly string[] Examples = ["focus 25", "volume 35", "open Spotify", "switch to headphones", "next prayer", "capture screen"]; public static readonly string[] Icons = ["timer", "sound", "song", "phones", "moon", "shot"];
     public static Order? Read(string line)
     {
         var s = Regex.Replace(line.Trim(), @"\s+", " "); if (s.Length is 0 or > 120) return null; var low = s.ToLowerInvariant();
@@ -65,7 +65,7 @@ static class Commands
         if (Regex.Match(s, @"^(mute|unmute|senyapkan) (.+)$", RegexOptions.IgnoreCase) is { Success: true } q) return new("mute", q.Groups[1].Value.ToLowerInvariant() == "unmute" ? 0 : 1, q.Groups[2].Value);
         if (Regex.Match(s, @"^(?:open|launch|buka) (.+)$", RegexOptions.IgnoreCase) is { Success: true } o) return new("open", Text: o.Groups[1].Value);
         if (Regex.Match(s, @"^(?:switch to|use|tukar ke) (.+)$", RegexOptions.IgnoreCase) is { Success: true } d) return new("output", Text: d.Groups[1].Value);
-        return low switch { "next prayer" or "solat seterusnya" => new("prayer"), "capture screen" or "capture" or "tangkap skrin" => new("capture"), "toggle volt" => new("volt"), "pebblewick night" or "pebblewick day" => new("town", Text: low[11..]), _ => null };
+        return low switch { "next prayer" or "solat seterusnya" => new("prayer"), "capture screen" or "capture" or "tangkap skrin" => new("capture"), _ => null };
     }
     /// <summary>Installed apps a name can mean: an exact name alone, otherwise everything that starts with it or has it as a word. Paths and arguments match nothing.</summary>
     public static T[] Named<T>(IEnumerable<T> all, Func<T, string> name, string q)

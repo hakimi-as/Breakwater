@@ -317,7 +317,7 @@ static class Focus
         if (On && !Paused && Left == TimeSpan.Zero) { snooze = 0; again = false; Stop(); Finished?.Invoke(); } else if (On) Changed?.Invoke();
         if (snooze > 0 && Clock() >= snooze) { snooze = 0; again = true; if (!On) tick.Stop(); Finished?.Invoke(); }
     }
-    public static void Start(int? minutes = null, int kind = 0) { Kind = kind; snooze = 0; Length = TimeSpan.FromMinutes(minutes ?? Minutes); On = true; Paused = false; end = Clock() + (long)Length.TotalMilliseconds; tick.Start(); Keep(); Bridge.Event("focus.started"); Changed?.Invoke(); }
+    public static void Start(int? minutes = null, int kind = 0) { Kind = kind; snooze = 0; Length = TimeSpan.FromMinutes(minutes ?? Minutes); On = true; Paused = false; end = Clock() + (long)Length.TotalMilliseconds; tick.Start(); Keep(); Changed?.Invoke(); }
     public static void Stop() { On = Paused = false; if (snooze == 0) tick.Stop(); Keep(); Changed?.Invoke(); }
     public static void Pause(bool on) { if (!On || on == Paused) return; if (on) left = Math.Max(0, end - Clock()); else end = Clock() + left; Paused = on; Keep(); Changed?.Invoke(); }
     /// <summary>More time for this session, which then runs. Three hours at most.</summary>

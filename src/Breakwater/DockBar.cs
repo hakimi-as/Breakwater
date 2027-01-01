@@ -64,7 +64,7 @@ sealed partial class DockBar : IDisposable
     /// <summary>Its first appearance puts the dock together, once. Until its icons have been read nothing shows.</summary>
     static bool met; bool birth; double born = -1, birthAt = -1, age;
     double Came(double from, double to) => birth ? M.Ease(M.Clamp((age - from) / (to - from))) : 1;
-    int geometryRevision; double lastGeometry = -9; Tile? focus;
+    Tile? focus;
     static Compositor C => Compose.C; static CompositionColorBrush? line; static CompositionColorBrush Line => line ??= C.CreateColorBrush(GlassBody.Ui("#ffffff2e"));
 
     public DockBar(Screen32 s)
@@ -140,7 +140,7 @@ sealed partial class DockBar : IDisposable
         if ((what & Touch.Size) != 0 && tiles.Count > 0 && Limit != most) { Sync(); }
         if ((what & Touch.Size) != 0) { u = Shrunk(Side(s, w, screen.Bounds.H / k, k, Math.Max(11, tiles.Count))); dh = BedOf(u); gap = s.Gap; if (tagKey != "") shown = null; }
         if ((what & (Touch.Size | Touch.Lens)) != 0) { refine.Stop(); refine.Start(); }
-        if ((what & Touch.Glass) != 0) { bed.SetFinish(Shell.Glass, Shell.GlassFade); strip.SetFinish(Shell.Glass, Shell.GlassFade); tag.SetFinish(Shell.Glass); }
+        if ((what & Touch.Glass) != 0) { bed.SetFinish(Shell.Glass, Shell.GlassFade); strip.SetFinish(Shell.Glass, Shell.GlassFade); tag.SetFinish(Finish.All[0]); }       // the name is ink like the notch, whatever the dock is made of
         dirty = true; Wake();
     }
     /// <summary>Once a size has come to rest: new pixels for the icons and the shadow, only where they differ. Until then the large pictures are scaled.</summary>
@@ -220,17 +220,20 @@ sealed partial class DockBar : IDisposable
     async Task Draw(Tile t)
     {
         double large = LargePx, rest = RestPx; var face = t.Face; var minis = t.Folder ? await Task.WhenAll(spare.Take(4).Select(s => Catalog.Icon(s.Pin.Target))) : []; var src = t.Folder ? null : await Catalog.Icon(t.Pin.Target); if (disposed || face != t.Face || large != LargePx || rest != RestPx || rest <= 0 || !tiles.Contains(t)) return;       // resized or unpinned meanwhile
-        CompositionSurfaceBrush At(double px)
+        CompositionSurfaceBrush At(double px, double pad)
         {
             Tally.Hit("raster");
-            double pad = px * .1; FrameworkElement e = t.Folder ? Folder(minis, px) : src != null ? Ui.Picture(src, px) : new Border { Width = px, Height = px, CornerRadius = new(px * .25), Background = Ui.B("#ffffff24"), Child = Ui.Icon("file", px * .55) };
+            FrameworkElement e = t.Folder ? Folder(minis, px) : src != null ? Sharp(src, px) : new Border { Width = px, Height = px, CornerRadius = new(px * .25), Background = Ui.B("#ffffff24"), Child = Ui.Icon("file", px * .55) };
             e.Effect = new DropShadowEffect { Direction = 270, ShadowDepth = px * .045, BlurRadius = px * .07, Opacity = .33, RenderingBias = RenderingBias.Quality };
             return Compose.Brush(Ui.Render(new Border { Padding = new(pad), Child = e }, 1, px + 2 * pad, px + 2 * pad));
         }
-        t.Large = At(large); t.Rest = At(rest); (t.LargePx, t.RestPx) = (large, rest); t.Crisp = false; t.Icon.Brush = t.Large; dirty = true; Wake();
+        t.Large = At(large, large * .1); t.Rest = At(rest, Margin(rest)); (t.LargePx, t.RestPx) = (large, rest); t.Crisp = false; t.Icon.Brush = t.Large; dirty = true; Wake();
     }
 
     /// <summary>A small glass box with the first four of the apps in it.</summary>
+    /// <summary>The empty edge round a resting icon, in whole pixels: a part of one would put the whole picture between pixels.</summary>
+    public static double Margin(double px) => Math.Ceiling(px * .1);
+    static Image Sharp(BitmapSource src, double px) { var i = Ui.Picture(Catalog.Exact(src, (int)px), px); RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.NearestNeighbor); return i; }
     static FrameworkElement Folder(BitmapSource?[] minis, double px)
     {
         double mini = px * .345, gap = px * .07; var g = new Canvas { Width = mini * 2 + gap, Height = mini * 2 + gap };
@@ -272,7 +275,6 @@ sealed partial class DockBar : IDisposable
         else if (glint) Rim(now);
         bed.Glow(glowNow * (1 - .82 * spread.X) * (1 - M.Clamp(fold.X * 5))); if (wave) Wave(now);
         bool label = Label(dt, now);
-        if (!move && !lens && spread.X == 0) Announce(now);
         if (!move && Hidden) glassWin.Show(false);                                                  // nothing of ours above a game, not even an empty window
         return move || lens || dragging || label || glint || dirty || wave && (s.Waves && !still && glow || glowNow is > 0 and < 1);
     }
@@ -300,7 +302,7 @@ sealed partial class DockBar : IDisposable
             if (dragging && t == held) { ix = dragX; iy = Math.Min(iy, dragY - size / 2); }
             bool crisp = f == 0 && !birth && t.FlyAt < 0 && spread.X == 0 && t.Press.Settled && t.Press.X == 1 && t.Grow.X == 1 && !dragging && t.Bounce < 0 && t.Shift.Settled && t.RestPx == Math.Round(u * k);
             if (crisp != t.Crisp && t.Rest != null) { t.Crisp = crisp; t.Icon.Brush = crisp ? t.Rest : t.Large; }
-            double pad = crisp ? Math.Round(u * k) * .1 : size * k * .1, side = (crisp ? Math.Ceiling(Math.Round(u * k) * 1.2) : size * k * 1.2);
+            double pad = crisp ? Margin(Math.Round(u * k)) : size * k * .1, side = crisp ? Math.Round(u * k) + 2 * pad : size * k * 1.2;
             t.Icon.Size = new((float)side); var top = iy * k - pad; t.Icon.AnchorPoint = Vector2.Zero;
             t.Icon.Offset = crisp ? new((float)Math.Round(ix * k - side / 2), (float)Math.Round(top), 0) : new((float)(ix * k - side / 2), (float)top, 0);
             if (t.Folder) { t.Attention = spare.Any(o => o.Attention); foreach (var o in spare) (o.X, o.S) = (cx, 1); }
@@ -384,14 +386,14 @@ sealed partial class DockBar : IDisposable
             tagText.Offset = new(X, Y, 0); double mx = x + tagSize.Width - 74, my = y + tagSize.Height / 2 - 2; bool m = meterValue >= 0;
             meterBack.Size = m ? new((float)(62 * k), (float)(4 * k)) : default; meter.Size = m ? new((float)(62 * k * meterValue), (float)(4 * k)) : default; meter.Offset = meterBack.Offset = new((float)(mx * k), (float)(my * k), 0);
         }
-        tag.Visual.Opacity = (float)tagFade.X; tag.Visual.IsVisible = tagFade.X > 0;
+        tag.Visual.Opacity = (float)tagFade.X; tag.Visual.Offset = new(0, Comfort.Still ? 0 : (float)(3 * k * (1 - tagFade.X)), 0); tag.Visual.IsVisible = tagFade.X > 0;
         return move || hud || hot >= 0 && shown == null;
     }
     int lastHot = -1;
     void SetTag(Tile t, string text, double value)
     {
         meterValue = value; var key = text + (value >= 0); if (key == tagKey) return; tagKey = key;
-        var e = new Border { Padding = value >= 0 ? new(12, 7, 84, 8) : new(12, 6.5, 12, 7.5), Child = Ui.Text(text, 12, value >= 0 ? 600 : 500) }; var bmp = Ui.Render(e, k); tagSize = e.DesiredSize;
+        var e = new Border { Padding = value >= 0 ? new(12, 7, 84, 8) : new(12, 6.5, 12, 7.5), Child = Ui.Text(text, 12.5, value >= 0 ? 600 : 500) }; ((TextBlock)e.Child).MaxWidth = 240; ((TextBlock)e.Child).TextTrimming = TextTrimming.CharacterEllipsis; var bmp = Ui.Render(e, k); tagSize = e.DesiredSize;
         tagText.Brush = Compose.Brush(bmp); tagText.Size = new(bmp.PixelWidth, bmp.PixelHeight);
     }
     void Hud(Tile t, string text, double value) { shown = t; SetTag(t, text, value); hudUntil = Frame.Now + 1.05; if (!Frame.Running) hudUntil = double.MaxValue; Frame.Run(Fix); Wake(); bool Fix(double d, double now) { hudUntil = now + 1.05; return false; } }
@@ -498,7 +500,7 @@ sealed partial class DockBar : IDisposable
     public bool Tucked => tucked && !Hidden;
     /// <summary>The pointer came to the edge and stayed.</summary>
     public void Arrive(int stay = 900) { Tuck(false); leave.Stop(); leave.Interval = TimeSpan.FromMilliseconds(stay); leave.Start(); }
-    /// <summary>The pointer is over the dock even if something of someone else's, such as Volt, stands in between.</summary>
+    /// <summary>The pointer is over the dock even if another app's window stands in between.</summary>
     bool Over() { Native.GetCursorPos(out var p); return p.Y >= glassWin.Bounds.B - (dh + gap) * k && p.Y < glassWin.Bounds.B && p.X >= glassWin.Bounds.L + barLeft * k && p.X < glassWin.Bounds.L + (barLeft + barWidth) * k; }
     static bool Folds => Store.Saved.DockEdge == Edge.Hybrid;
     /// <summary>Only the handle is there.</summary>
@@ -508,21 +510,4 @@ sealed partial class DockBar : IDisposable
     public (bool near, bool on) Reach(Point32 p) => Zone((p.X - (screen.Bounds.L + screen.Bounds.R) / 2.0) / k, (screen.Bounds.B - 1 - p.Y) / k);
     public void Near(bool on) { if (near.Target > 0 == on) return; near.Target = on ? 1 : 0; dirty = true; Wake(); }
     void Tuck(bool on) { if (Hidden) on = true; if (tucked && !on) Fill(); tucked = on; slide.Target = on && (Hidden || !Folds) ? 1.25 : 0; fold.Target = on && Folds ? 1 : 0; if (!on || Hidden) near.Target = 0; if (!on) region = default; dirty = true; Wake(); }
-
-    /// <summary>Tells Volt where the shoulders are, once things have come to rest.</summary>
-    Point32? visit;
-    /// <summary>A place beside the open Today page, offered instead of the right shoulder for as long as the page is there.</summary>
-    public Point32? Visit { set { if (visit == value) return; visit = value; dirty = true; Wake(); } }
-    void Announce(double now)
-    {
-         var key = $"{barLeft:0},{barWidth:0},{tucked},{gap},{dh},{Hosting},{visit}"; if (key == lastKey) return; lastKey = key; lastGeometry = now;
-        int X(double v) => (int)Math.Round(glassWin.Bounds.L + v * k); int top = (int)Math.Round(glassWin.Bounds.T + (h - gap - dh) * k); bool ok = !tucked && !Hosting && !Scenes.Quiet;
-        Bridge.Geometry(new()
-        {
-            ["monitor"] = screen.Name, ["revision"] = ++geometryRevision, ["scale"] = k, ["visible"] = ok, ["edge"] = "bottom", ["bounds"] = new JsonArray(X(barLeft), top, X(barLeft + barWidth), glassWin.Bounds.B),
-            ["exclusions"] = new JsonArray(new JsonArray(X(tiles[0].X + u), top, X(barLeft + barWidth - Room - u), glassWin.Bounds.B)),
-            ["perches"] = new JsonArray(new JsonArray(X(barLeft + 14), top), visit is { } v ? new JsonArray(v.X, v.Y) : new JsonArray(X(barLeft + barWidth - 14), top + (Room > 0 ? (int)Math.Round(4 * k) : 0))),
-        });
-    }
-    string lastKey = "";
 }

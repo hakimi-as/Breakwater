@@ -16,7 +16,7 @@ sealed class Preview : Grid
 {
     /// <summary>What it stands on: 0 your desktop, 1 a white page, 2 a dark one.</summary>
     static int ground; static double split = .58; readonly string page; readonly Ink ink; double at = double.NaN, near, play = -1; readonly Dictionary<string, ImageSource> icons = []; readonly RectangleGeometry clip = new() { RadiusX = 18, RadiusY = 18 };
-    public static bool Has(string page) => page is not ("Companions" or "About");
+    public static bool Has(string page) => page is not "About";
     public Preview(string page)
     {
         this.page = page; Height = 204; ClipToBounds = true; Clip = clip; ink = new Ink(Paint); Children.Add(ink); SizeChanged += (_, _) => clip.Rect = new(0, 0, ActualWidth, ActualHeight); AutomationProperties.SetName(this, Lang.S("Preview")); Background = Brushes.Transparent;

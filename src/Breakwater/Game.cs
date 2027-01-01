@@ -18,11 +18,11 @@ static class Game
     public static bool Holds(nint s) => Here(s) && byHand;
     static void Hear() { if (Meters.Now is not { } m || seen.LastOrDefault() == m) return; seen.Add(m); if (seen.Count > 7200) seen.RemoveAt(0); Changed?.Invoke(); }
     /// <summary>game: its window, so that the end of it, by whatever way, ends this too.</summary>
-    public static void Start(nint on, nint game = 0, bool hand = true) { if (On) return; (screen, window, since, Queued, byHand) = (on, game, DateTime.Now, 0, hand); seen.Clear(); if (App.Current != null) { Meters.Changed += Hear; beat.Start(); _ = Scenes.Tell("Gaming"); } Log.Write("game: started"); Settle(); }
+    public static void Start(nint on, nint game = 0, bool hand = true) { if (On) return; (screen, window, since, Queued, byHand) = (on, game, DateTime.Now, 0, hand); seen.Clear(); if (App.Current != null) { Meters.Changed += Hear; beat.Start(); } Log.Write("game: started"); Settle(); }
     public static void Queue() => Queued++;
     public static void End()
     {
-        if (!On) return; screen = window = 0; beat.Stop(); Meters.Changed -= Hear; double? Mean(Func<Meters.Sample, double?> f) => seen.Select(f).OfType<double>().ToArray() is { Length: > 0 } a ? a.Average() : null; Last = new(DateTime.Now - since, Mean(s => s.Cpu), Mean(s => s.Memory), Mean(s => s.Gpu), Queued, [.. seen]); if (App.Current != null) _ = Scenes.Tell(Scenes.Current); Log.Write("game: ended"); Settle(); App.Shell?.NotchHere().Go("summary");
+        if (!On) return; screen = window = 0; beat.Stop(); Meters.Changed -= Hear; double? Mean(Func<Meters.Sample, double?> f) => seen.Select(f).OfType<double>().ToArray() is { Length: > 0 } a ? a.Average() : null; Last = new(DateTime.Now - since, Mean(s => s.Cpu), Mean(s => s.Memory), Mean(s => s.Gpu), Queued, [.. seen]); Log.Write("game: ended"); Settle(); App.Shell?.NotchHere().Go("summary");
     }
     static void Settle() { App.Shell?.Tuck(); Widgets.Quiet(); Changed?.Invoke(); }
     /// <summary>A listed app filled a screen. Ended by hand, it does not start again until the app has left.</summary>
@@ -37,7 +37,7 @@ sealed class Standby : Window
     public static void Watch() { idle.Tick += (_, _) => { var i = new Input_ { Size = 8 }; if (!GetLastInputInfo(ref i)) return; double m = (uint)(Environment.TickCount - (int)i.Time) / 60000.0; if (m < .5) rested = true; if (rested && Due(m, Store.Now.StandbyAfter, Eligible)) { rested = false; Show(Native.Screens()[0]); } }; void Set() { if (Store.Now.StandbyAfter > 0) idle.Start(); else idle.Stop(); } Store.Changed += Set; Set(); }
     static bool Eligible => one == null && !App.Locked && !Scenes.Private && !Game.On && Desktop.Fullscreen.Count == 0 && Media.Now?.Playing != true && Audio.Talkers.Length == 0;
     public static bool Due(double minutes, int after, bool eligible) => after > 0 && eligible && minutes >= after;
-    public static void Show(Screen32 s) { if (one != null || App.Locked) return; before = Desktop.LastApp; App.Shell?.NotchOn(s)?.Shut(false); Panel.CloseActive(false); one = new(s); one.Show(); one.Place(s.Bounds); Native.SetWindowPos(one.Handle(), -1, 0, 0, 0, 0, Native.NoMove | Native.NoSize); Native.SetForegroundWindow(one.Handle()); one.Activate(); one.Focus(); Bridge.Event("standby.started"); }
+    public static void Show(Screen32 s) { if (one != null || App.Locked) return; before = Desktop.LastApp; App.Shell?.NotchOn(s)?.Shut(false); Panel.CloseActive(false); one = new(s); one.Show(); one.Place(s.Bounds); Native.SetWindowPos(one.Handle(), -1, 0, 0, 0, 0, Native.NoMove | Native.NoSize); Native.SetForegroundWindow(one.Handle()); one.Activate(); one.Focus(); }
     public static void Wake() { if (one is not { } o) return; one = null; o.Close(); if (before != 0 && Native.IsWindow(before) && !Native.IsIconic(before)) Native.SetForegroundWindow(before); }
     readonly DispatcherTimer beat = new(DispatcherPriority.Input) { Interval = TimeSpan.FromSeconds(1) }; readonly TextBlock clock, date, sky, next; readonly StackPanel song = new() { Orientation = Orientation.Horizontal }; bool pressed; string shown = "?";
     Standby(Screen32 s)

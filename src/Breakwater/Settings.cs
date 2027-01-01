@@ -12,6 +12,9 @@ record Finish(string Name, string Tint, string Surface, string Rim, string Shado
         new("Obsidian", "#0a0b10a6", "#13141bd9", "#5a5c69", "#07080a", 7), new("Frost", "#d9e8ff42", "#4b5566bc", "#ffffff", "#8295aa", 13),
         new("Lagoon", "#05747c61", "#102c32c9", "#73e3de", "#00545d", 3), new("Cobalt", "#1943a25c", "#192740c6", "#69bcff", "#243396", 4),
         new("Rose", "#aa567355", "#412633c9", "#ffcede", "#873855", 4), new("Ember", "#be52124f", "#412920c7", "#ffc690", "#ac3b0e", 3)];
+    /// <summary>The ones that are offered first, and the one in use. The rest come with one more press.</summary>
+    static readonly string[] main = ["Keel", "Crystal", "Frost"]; public static bool Wide;
+    public static Finish[] Shown(string now, bool wide) => wide ? All : [.. All.Where(f => main.Contains(f.Name) || f.Name.Equals(now, StringComparison.OrdinalIgnoreCase))];
     public static Finish Named(string? n) => All.FirstOrDefault(f => f.Name.Equals(n, StringComparison.OrdinalIgnoreCase)) ?? All[0];
     /// <summary>CSS order: #rrggbb or #rrggbbaa.</summary>
     public static Color Css(string s)
@@ -38,7 +41,6 @@ record Settings
     public const int Current = 12;
     public int Version { get; init; } = Current;
     public string Finish { get; init; } = "Keel";
-    public bool AutoGlass { get; init; }
     public double Size { get; init; } = 1;
     public double Magnification { get; init; } = .69;
     public double Gap { get; init; } = 10;
@@ -96,7 +98,6 @@ record Settings
     public bool LyricsOnHover { get; init; } = true;
     /// <summary>Seconds the lyrics are shown earlier, or later when negative.</summary>
     public double NotchLyricsShift { get; init; }
-    public bool NotchVisits { get; init; } = true;
     public string[] NotchPages { get; init; } = Pages.First;
     public string[] NotchWidgets { get; init; } = ["weather", "prayer"];
     /// <summary>Volume, brightness, power and plugged-in things show for a moment.</summary>
@@ -154,7 +155,7 @@ record Settings
         var t = Touch.None; if (ReferenceEquals(a, b)) return t;
         foreach (var p in props) if (!Alike(p.GetValue(a), p.GetValue(b))) t |= p.Name switch
         {
-            nameof(Finish) or nameof(AutoGlass) or nameof(Tint) or nameof(Clarity) => Touch.Glass, nameof(Size) or nameof(Gap) or nameof(Corner) => Touch.Size,
+            nameof(Finish) or nameof(Tint) or nameof(Clarity) => Touch.Glass, nameof(Size) or nameof(Gap) or nameof(Corner) => Touch.Size,
             nameof(Magnification) or nameof(Contour) or nameof(Indicators) or nameof(Waves) or nameof(AlbumColour) => Touch.Lens, nameof(Pins) => Touch.Pins, nameof(MiniPlayer) => Touch.Player,
             nameof(PairOnHome) => Touch.Notch,
             nameof(RailEdge) or nameof(DockEdge) or nameof(HideTaskbar) or nameof(AllMonitors) => Touch.Layout, _ => p.Name.StartsWith("Notch") ? Touch.Notch : p.Name.StartsWith("Widget") ? Touch.Widget : Touch.Other

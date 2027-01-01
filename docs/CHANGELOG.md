@@ -1,5 +1,17 @@
 # Changes
 
+## 11.1.0-rc.21
+
+- Home is calmer: the song, the two widgets of the workspace, four shortcuts and All tools. The timer joins them while it runs. Everything that left Home is under All tools.
+- Ordinary notch pages are as high as Home, and short ones share a second height, so the edge moves less between pages.
+- The notch moves in a way that fits what happens: news comes in calmly and leaves without a bounce, and only small changes have some play.
+- The notch gulps when a file or a clip lands on the Shelf, and nudges when the volume is already at its end. Neither happens with reduced motion.
+- Day, Month and Prayer are one planner. Capture also reads the text in a region or in a copied picture.
+- Three finishes are offered first, with the one in use. The others are one press away. Scenes moved to Studio.
+- Names over the dock are ink, like the notch. Empty pages say what to do next.
+- Icons in the dock are drawn pixel for pixel, without the plate Windows puts behind Store apps, and wide empty margins are trimmed.
+- The links to companion apps are gone, with their settings and their pipe.
+
 ## 11.1.0-rc.20
 
 - Find on screen: type a word in Search and choose "Find on screen", or press Ctrl Shift F there. It is outlined wherever it stands, also in pictures. A click copies it, Shift-click its whole line. The screen is read once on this PC and forgotten when the search closes.

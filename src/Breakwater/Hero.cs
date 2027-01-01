@@ -89,7 +89,7 @@ static partial class Pages
     }
     static FrameworkElement Paired(Notch n)
     {
-        var name = Ui.Text("Saved pair", 13, 500); name.Foreground = Ui.B("#b8bec4"); name.Height = 20; var low = Dim(AppPair.CanUndo ? "Undo available" : "Open side by side"); return Opens(Ui.Column(6, name, Ui.Row(8, PairIcon(AppPair.Left), PairIcon(AppPair.Right)), Ui.Text("Kiro & ChatGPT", 13, 600), low), "Kiro & ChatGPT", () => n.Go("pair"), 100);
+        var name = Ui.Text("Saved pair", 13, 500); name.Foreground = Ui.B("#b8bec4"); name.Height = 20; var low = Dim(AppPair.CanUndo ? "Undo available" : "Open side by side"); return Opens(Ui.Column(4, name, Ui.Row(8, PairIcon(AppPair.Left), PairIcon(AppPair.Right)), Ui.Text("Kiro & ChatGPT", 13, 600), low), "Kiro & ChatGPT", () => n.Go("pair"), 100);
     }
     static Grid Columns(params FrameworkElement[] of)
     {

@@ -69,7 +69,7 @@ static class Rewind
             }
         }
         finally { restoring = false; }
-        Store.Set(l.On); if (Scenes.Current != l.Scene) { Scenes.Return(l.Scene); _ = Scenes.Tell(l.Scene); } undo = before; Changed?.Invoke();
+        Store.Set(l.On); if (Scenes.Current != l.Scene) Scenes.Return(l.Scene); undo = before; Changed?.Invoke();
         return skipped == 0 ? $"Layout restored · {Count(done)}" : $"{Count(done)} restored · {skipped} closed or protected";
     }
     static string Count(int n) => n == 1 ? "1 window" : n + " windows";
@@ -84,29 +84,25 @@ static class Scenes
     public static string Current { get; private set; } = "Personal";
     public static void Return(string name) { Current = name; Comfort.Read(); App.Shell?.Notches(); }
     public static readonly Scene[] All = [
-        new("Studio", "Code & research", "Keel", false, 0, ["code", "chrome", "windowsterminal", "powershell"], ["Keel glass", "Dock stops always hiding", "Volt may perch"]),
-        new("Cinema", "Low light", "Obsidian", true, 0, ["msedge", "spotify"], ["Obsidian glass", "Dock hides at the edge", "Volt stays out of the way"]),
-        new("Gaming", "Quiet desktop", "Obsidian", true, 0, ["discord", "spotify"], ["Opaque, low-cost glass", "Dock hides at the edge", "No companion effects"]),
-        new("Focus", "25 minutes", "Lagoon", null, 2, ["notepad", "code"], ["Lagoon glass", "25-minute timer", "Volt sleeps"]),
+        new("Studio", "Code & research", "Keel", false, 0, ["code", "chrome", "windowsterminal", "powershell"], ["Keel glass", "Dock stops always hiding"]),
+        new("Cinema", "Low light", "Obsidian", true, 0, ["msedge", "spotify"], ["Obsidian glass", "Dock hides at the edge"]),
+        new("Gaming", "Quiet desktop", "Obsidian", true, 0, ["discord", "spotify"], ["Opaque, low-cost glass", "Dock hides at the edge"]),
+        new("Focus", "25 minutes", "Lagoon", null, 2, ["notepad", "code"], ["Lagoon glass", "25-minute timer"]),
         new("After Hours", "Lanterns & music", "Ember", null, 2, ["spotify", "discord"], ["Ember glass", "Player on the dock", "Lantern light"]),
-        new("Morning", "The 7 am Post", "Crystal", null, 1, ["explorer", "breakwater"], ["Crystal glass", "Daylight palette"]),
-        new("Presentation", "Hide distractions", "Keel", null, 0, ["powerpnt", "chrome"], ["Names, notes and clips are hidden", "Notices stay quiet", "Volt stays out of the way"])];
+        new("Morning", "Daylight", "Crystal", null, 1, ["explorer", "breakwater"], ["Crystal glass", "Daylight palette"]),
+        new("Presentation", "Hide distractions", "Keel", null, 0, ["powerpnt", "chrome"], ["Names, notes and clips are hidden", "Notices stay quiet"])];
     /// <summary>Private mode by hand: into Presentation and out of it.</summary>
     public static void Flip() => Return(Current == "Presentation" ? "Personal" : "Presentation");
     public static bool Quiet => Game.On || Current is "Gaming" or "Cinema" or "Presentation";
     /// <summary>Someone else may be looking: no names, notes, clips or tasks.</summary>
     public static bool Private => Current == "Presentation" || App.Locked;
 
-    public static Task<string> Tell(string name) => Bridge.Request("volt", new() { ["profile"] = name, ["effects"] = !Quiet, ["sleep"] = name == "Focus", ["perch"] = !Quiet });
-    public static async Task Apply(Scene s)
+    public static Task Apply(Scene s)
     {
         Rewind.Remember("Before " + s.Name); Return(s.Name);
         Store.Set(x => (x with { Finish = s.Finish, MiniPlayer = s.Name == "After Hours" || x.MiniPlayer }).Hiding(s.AutoHide ?? x.Hides));
         if (s.Name == "Focus") Focus.Start(); else if (Focus.On) Focus.Stop();
-        var skipped = new List<string>();
-        var pet = await Tell(s.Name);
-        if (pet != "accepted" && Bridge.Has("volt")) skipped.Add("Volt");
-        App.Notice(skipped.Count == 0 ? $"{s.Name}  ·  {s.Detail}" : $"{s.Name}  ·  skipped {string.Join(", ", skipped)}");
-        App.Shell?.Refresh();
+        App.Notice($"{s.Name}  ·  {s.Detail}");
+        App.Shell?.Refresh(); return Task.CompletedTask;
     }
 }

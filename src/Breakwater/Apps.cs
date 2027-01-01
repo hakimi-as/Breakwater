@@ -77,9 +77,9 @@ static class Catalog
     static readonly ConcurrentDictionary<string, Task<BitmapSource?>> icons = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The app's own icon at 256 px, from the shell. Null when Windows has none.</summary>
-    public static Task<BitmapSource?> Icon(string target) => target == Boat ? Task.FromResult<BitmapSource?>(BoatIcon) : target == Start ? Task.FromResult<BitmapSource?>(WindowsIcon) : icons.GetOrAdd(target, t => shell.Run(() => Extract(t, 256)));
+    public static Task<BitmapSource?> Icon(string target) => target == Boat ? Task.FromResult<BitmapSource?>(BoatIcon) : target == Start ? Task.FromResult<BitmapSource?>(WindowsIcon) : icons.GetOrAdd(target, t => shell.Run(() => Fill(Plain(t, 256) ?? Extract(t, 256))));
     /// <summary>For long lists: a sixteenth of the memory.</summary>
-    public static Task<BitmapSource?> Small(string target) => target is Boat or Start ? Icon(target) : icons.GetOrAdd("64 " + target, _ => shell.Run(() => Extract(target, 64)));
+    public static Task<BitmapSource?> Small(string target) => target is Boat or Start ? Icon(target) : icons.GetOrAdd("64 " + target, _ => shell.Run(() => Fill(Plain(target, 64) ?? Extract(target, 64))));
     /// <summary>Four panes, drawn here: Windows does not offer its own Start picture.</summary>
     static readonly BitmapSource WindowsIcon = Panes();
     static BitmapSource Panes()
@@ -92,6 +92,65 @@ static class Catalog
     static BitmapSource LoadBoat()
     {
         var b = new BitmapImage(); b.BeginInit(); b.UriSource = new("pack://application:,,,/assets/boat.png"); b.CacheOption = BitmapCacheOption.OnLoad; b.EndInit(); b.Freeze(); return b;
+    }
+    /// <summary>For a packaged app the shell draws a Start tile: a small logo on a coloured plate. This is the logo itself, from the app's own files.</summary>
+    static BitmapSource? Plain(string target, int size)
+    {
+        if (!target.StartsWith("shell:AppsFolder\\", StringComparison.OrdinalIgnoreCase) || !target.Contains('!')) return null;
+        try
+        {
+            dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!)!; dynamic? it = sh.NameSpace("shell:AppsFolder").ParseName(target[17..]); if (it == null) return null;
+            if (it.ExtendedProperty("{9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3} 15") is not string home || it.ExtendedProperty("{86D40B4D-9069-443C-819A-2A54090DCCEC} 2") is not string logo) return null;
+            var file = Path.Combine(home, logo); var name = Path.GetFileNameWithoutExtension(file); var all = Logos(Directory.GetFiles(Path.GetDirectoryName(file)!, name + "*.png", SearchOption.AllDirectories), name);
+            BitmapFrame? best = null;
+            foreach (var f in all)
+            {
+                BitmapFrame b; try { b = BitmapFrame.Create(new Uri(f), BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad); } catch (Exception e) when (e is IOException or NotSupportedException or FileFormatException) { continue; }
+                if (best == null || b.PixelWidth > best.PixelWidth) best = b; if (best.PixelWidth >= 96) break;          // only a very small one is worth looking past
+            }
+            if (best == null) return null; BitmapSource r = best.PixelWidth > size ? new TransformedBitmap(best, new ScaleTransform((double)size / best.PixelWidth, (double)size / best.PixelWidth)) : best;
+            r = new FormatConvertedBitmap(r, PixelFormats.Pbgra32, null, 0); r.Freeze(); return r;
+        }
+        catch (Exception e) when (e is COMException or IOException or UnauthorizedAccessException or ArgumentException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { return null; }
+    }
+    /// <summary>An app's logo files, best first: without a plate and for a dark ground, then the largest. Pictures for high contrast are left out.</summary>
+    public static string[] Logos(IEnumerable<string> files, string name)
+    {
+        static int Size(string f, string key) { int i = f.LastIndexOf(key, StringComparison.OrdinalIgnoreCase); return i < 0 ? 0 : int.TryParse(string.Concat(f[(i + key.Length)..].TakeWhile(char.IsAsciiDigit)), out int n) ? n : 0; }
+        return [.. files.Where(f => Path.GetFileName(f).StartsWith(name + ".", StringComparison.OrdinalIgnoreCase) && !f.Contains("contrast-", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(f => f.Contains("altform-unplated", StringComparison.OrdinalIgnoreCase)).ThenByDescending(f => Size(f, "targetsize-")).ThenByDescending(f => Size(f, "scale-"))];
+    }
+    /// <summary>A picture with a wide empty margin is cut to what is drawn, so icons stand equally large beside each other.</summary>
+    public static BitmapSource? Fill(BitmapSource? s)
+    {
+        if (s == null || s.Format != PixelFormats.Pbgra32) return s; int w = s.PixelWidth, h = s.PixelHeight; var px = new byte[w * h * 4]; s.CopyPixels(px, w * 4, 0);
+        int l = w, t = h, r = -1, b = -1; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (px[(y * w + x) * 4 + 3] > 24) { l = Math.Min(l, x); r = Math.Max(r, x); t = Math.Min(t, y); b = Math.Max(b, y); }
+        int ink = Math.Max(r - l, b - t) + 1; if (r < 0 || ink >= Math.Max(w, h) * .86) return s;
+        int side = (int)Math.Ceiling(ink / .94), ox = (l + r + 1 - side) / 2, oy = (t + b + 1 - side) / 2; var to = new byte[side * side * 4];
+        for (int y = t; y <= b; y++) Buffer.BlockCopy(px, (y * w + l) * 4, to, ((y - oy) * side + l - ox) * 4, (r - l + 1) * 4);
+        var o = BitmapSource.Create(side, side, 96, 96, PixelFormats.Pbgra32, null, to, side * 4); o.Freeze(); return o;
+    }
+    /// <summary>The picture at exactly this many pixels, to be drawn one to one: a Lanczos filter and a light sharpening, as small icons are drawn by hand. Never brighter than its own coverage.</summary>
+    public static BitmapSource Exact(BitmapSource s, int px, double sharpen = .3)
+    {
+        if (s.Format != PixelFormats.Pbgra32) s = new FormatConvertedBitmap(s, PixelFormats.Pbgra32, null, 0); int w = s.PixelWidth, h = s.PixelHeight; var raw = new byte[w * h * 4]; s.CopyPixels(raw, w * 4, 0); double scale = Math.Max(w, h) / (double)px, wide = Math.Max(1, scale);
+        (int from, float[] by)[] Taps(int n) => [.. Enumerable.Range(0, px).Select(i =>
+        {
+            double c = (i + .5 - px / 2.0) * scale + n / 2.0; int a = (int)Math.Floor(c - 3 * wide), b = (int)Math.Ceiling(c + 3 * wide); var t = new float[b - a];
+            for (int j = a; j < b; j++) { double x = (j + .5 - c) / wide; t[j - a] = (float)(Math.Abs(x) < 1e-9 ? 1 : Math.Abs(x) >= 3 ? 0 : 3 * Math.Sin(Math.PI * x) * Math.Sin(Math.PI * x / 3) / (Math.PI * Math.PI * x * x)); }
+            if (c < 0 || c >= n) return (a, []);                                                          // beside a picture that is not square
+            float sum = t.Sum(); for (int j = 0; j < t.Length; j++) t[j] /= sum; return (a, t);
+        })];
+        var tx = Taps(w); var ty = Taps(h); var mid = new float[px * h * 4]; var o = new float[px * px * 4];
+        for (int y = 0; y < h; y++) for (int x = 0; x < px; x++) { var (a, t) = tx[x]; for (int j = 0; j < t.Length; j++) { int q = (y * w + Math.Clamp(a + j, 0, w - 1)) * 4; for (int c = 0; c < 4; c++) mid[(y * px + x) * 4 + c] += raw[q + c] * t[j]; } }
+        for (int y = 0; y < px; y++) { var (a, t) = ty[y]; for (int j = 0; j < t.Length; j++) { int q = Math.Clamp(a + j, 0, h - 1) * px * 4; for (int x = 0; x < px * 4; x++) o[y * px * 4 + x] += mid[q + x] * t[j]; } }
+        var to = new byte[px * px * 4]; float At(int x, int y, int c) => x < 0 || y < 0 || x >= px || y >= px ? 0 : o[(y * px + x) * 4 + c];
+        for (int y = 0; y < px; y++) for (int x = 0; x < px; x++)
+        {
+            int p = (y * px + x) * 4; byte alpha = to[p + 3] = (byte)Math.Clamp(MathF.Round(o[p + 3]), 0, 255);
+            for (int c = 0; c < 3; c++) { double v = o[p + c]; if (alpha > 250) v += sharpen * (v - (At(x - 1, y, c) + At(x + 1, y, c) + At(x, y - 1, c) + At(x, y + 1, c) + (4 * 255 - At(x - 1, y, 3) - At(x + 1, y, 3) - At(x, y - 1, 3) - At(x, y + 1, 3)) * v / 255) / 4); to[p + c] = (byte)Math.Clamp(Math.Round(v), 0, alpha); }
+        }
+        var r = BitmapSource.Create(px, px, 96, 96, PixelFormats.Pbgra32, null, to, px * 4); r.Freeze(); return r;
     }
     static BitmapSource? Extract(string target, int size)
     {

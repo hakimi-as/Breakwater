@@ -15,7 +15,7 @@ namespace Breakwater;
 static class Shelf
 {
     public static readonly List<string> Files = []; public static event Action? Changed; static string? asked;
-    public static void Add(IEnumerable<string> files) { int n = Files.Count; foreach (var f in files) if (!Files.Contains(f, StringComparer.OrdinalIgnoreCase)) Files.Add(f); if (Files.Count > n) { Bridge.Event("file.staged"); Changed?.Invoke(); } }
+    public static void Add(IEnumerable<string> files) { int n = Files.Count; foreach (var f in files) if (!Files.Contains(f, StringComparer.OrdinalIgnoreCase)) Files.Add(f); if (Files.Count > n) { Changed?.Invoke(); } }
     public static void Remove(string f) { Files.Remove(f); Changed?.Invoke(); }
     public static void Clear() { Files.Clear(); Changed?.Invoke(); }
     public static bool Remote(string f) { try { return f.StartsWith(@"\\") || new DriveInfo(Path.GetPathRoot(f)!).DriveType == DriveType.Network; } catch (ArgumentException) { return true; } }
@@ -179,7 +179,6 @@ sealed class StartPanel : Panel
     {
         var all = new List<UIElement>();
         foreach (var p in Pins) { bool gone = Catalog.Missing(p); var b = Tile(Ui.AppIcon(p.Target, 40), Short(p.Name), p.Name + (gone ? ", missing" : ""), () => Run(p)); if (gone) b.Opacity = .5; Context(b, () => PinMenu(p)); all.Add(b); }
-        foreach (var n in new[] { "Pebblewick", "Volt" }) if (Companion.Find(n) is { } a && all.All(e => AutomationProperties.GetName(e) != n)) all.Add(Tile(Ui.AppIcon(a.Target, 40), n, n, () => { CloseActive(); Companion.Toggle(n); }));
         all.Add(Tile(new Border { Height = 40, Child = Ui.Icon("pods", 31) }, "Devices", "Devices", () => DevicesPanel.For(Screen).Launch(behind: this)));
         var folders = Ui.Grid(4, 6, [.. new[] { ("Desktop", Environment.SpecialFolder.DesktopDirectory), ("Documents", Environment.SpecialFolder.MyDocuments), ("Downloads", Environment.SpecialFolder.UserProfile), ("Pictures", Environment.SpecialFolder.MyPictures) }.Select(f => { var path = Environment.GetFolderPath(f.Item2); if (f.Item1 == "Downloads") path = Path.Combine(path, "Downloads"); var p = new Pin(f.Item1, path); var b = Ui.Pill(f.Item1, () => Run(p)); b.Padding = new(2, 8, 2, 8); Context(b, () => PinMenu(p)); return b; })]); folders.Margin = new(-3, 9, -3, 9); low.Child = Ui.Column(0, Pages.Hair(), folders);
         return Ui.Column(0, Ui.Grid(6, 0, [.. all]));
@@ -201,18 +200,15 @@ sealed class StartPanel : Panel
     }
     UIElement ScenePage()
     {
-        var box = new StackPanel(); bool linked = Bridge.Has("pebblewick"), shown = Bridge.Town?.Shown == true; string glass = Shell.Glass.Name;
-        void Row(string name, string detail, string finish, bool town, bool on)
+        var box = new StackPanel(); string glass = Shell.Glass.Name;
+        void Row(string name, string detail, string finish)
         {
-            var b = Ui.Button(Ui.Sides(Ui.Column(1, Ui.Text(name + (on ? "  ✓" : ""), 13, 650), Ui.Text(detail, 11, 400, .9)), new Border()), $"{name}, {detail}" + (on ? ", current" : ""), async () => { Store.Set(v => v with { Finish = finish, AutoGlass = false }); if (town != (Bridge.Town?.Shown == true) && (linked || town)) { if (linked) await Bridge.Request("pebblewick", new() { ["toggle"] = true }); else Companion.Toggle("Pebblewick"); } Later(); }, null, 14, new(15, 0, 15, 0));
+            bool on = glass == finish; var b = Ui.Button(Ui.Sides(Ui.Column(1, Ui.Text(name + (on ? "  ✓" : ""), 13, 650), Ui.Text(detail, 11, 400, .9)), new Border()), $"{name}, {detail}" + (on ? ", current" : ""), () => { Store.Set(v => v with { Finish = finish }); Rebuild(); }, null, 14, new(15, 0, 15, 0));
             b.Background = SpacesPanel.Paint(Finish.Named(finish)); b.Height = 59; b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.Margin = new(0, 0, 0, 7); box.Children.Add(b);
         }
-        string now = !linked ? Companion.State("Pebblewick") : "In town now: " + Companion.State("Pebblewick").ToLowerInvariant();
-        Row("Eclipse", "Your own wallpaper, silk glass", "Silk", false, glass == "Silk" && !shown); Row("Pebblewick Day", now, "Crystal", true, glass == "Crystal" && shown); Row("Pebblewick Night", now, "Cobalt", true, glass == "Cobalt" && shown);
-        box.Children.Add(Ui.Sides(Ui.Column(1, Ui.Text("Volt"), Ui.Text(Companion.State("Volt"), 11, 400, .7)), Ui.Switch("Show Volt", Bridge.Pet?["visible"]?.GetValue<bool>() == true, _ => { Companion.Toggle("Volt"); Later(); }), new(2, 6, 2, 6)));
-        box.Children.Add(Ui.Note("The glass changes here. The town keeps its own time and weather.")); return box;
+        Row("Eclipse", "Silk glass", "Silk"); Row("Day", "Crystal glass", "Crystal"); Row("Night", "Cobalt glass", "Cobalt");
+        box.Children.Add(Ui.Note("Only the glass changes here.")); return box;
     }
-    async void Later() { await Task.Delay(900); if (Active == this) Rebuild(); }
     /// <summary>Every installed app. Icons are read only as they scroll into view.</summary>
     sealed class AppList : StackPanel
     {

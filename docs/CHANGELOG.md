@@ -1,5 +1,9 @@
 # Changes
 
+## 11.1.0-rc.23
+
+- Fixed: the music wave on the clear finishes had its upper corners cut off. They turn down the way the corners of the dock do.
+
 ## 11.1.0-rc.22
 
 - The dock opens under the app in front: its lower edge curves up there, the light lies in the opening, and both travel to the next app. Settings, Dock, "Opening under the app in front" turns it off and brings the old light back.

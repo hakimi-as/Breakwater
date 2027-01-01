@@ -126,6 +126,8 @@ record Settings
     public Edge DockEdge { get; init; } = Edge.Hybrid;
     /// <summary>With the adaptive edges, the top bar and the notch stay away on the empty desktop too, until the pointer comes.</summary>
     public bool TopRests { get; init; } = true;
+    /// <summary>With the adaptive edges, the dock stays whole until a window reaches the place where it stands.</summary>
+    public bool DockStays { get; init; } = true;
     /// <summary>What the dock goes back to when hiding is switched off again.</summary>
     public Edge DockRest { get; init; } = Edge.Float;
     /// <summary>Read from version 8 files, then never written again.</summary>
@@ -165,7 +167,7 @@ record Settings
             nameof(Finish) or nameof(Tint) or nameof(Clarity) => Touch.Glass, nameof(Size) or nameof(Gap) or nameof(Corner) => Touch.Size,
             nameof(Magnification) or nameof(Contour) or nameof(Indicators) or nameof(Cut) or nameof(Waves) or nameof(AlbumColour) => Touch.Lens, nameof(Pins) => Touch.Pins, nameof(MiniPlayer) => Touch.Player,
             nameof(PairOnHome) => Touch.Notch,
-            nameof(RailEdge) or nameof(DockEdge) or nameof(TopRests) or nameof(HideTaskbar) or nameof(AllMonitors) => Touch.Layout, _ => p.Name.StartsWith("Notch") ? Touch.Notch : p.Name.StartsWith("Widget") ? Touch.Widget : Touch.Other
+            nameof(RailEdge) or nameof(DockEdge) or nameof(TopRests) or nameof(DockStays) or nameof(HideTaskbar) or nameof(AllMonitors) => Touch.Layout, _ => p.Name.StartsWith("Notch") ? Touch.Notch : p.Name.StartsWith("Widget") ? Touch.Widget : Touch.Other
         };
         return t;
     }

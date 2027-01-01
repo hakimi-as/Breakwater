@@ -518,7 +518,9 @@ sealed partial class DockBar : IDisposable
 
     // ------------------------------------------------------------ getting out of the way
     bool Hidden => Desktop.Taken(screen.Handle);
-    bool ShouldTuck => Store.Saved.DockEdge switch { Edge.Auto => true, Edge.Maximized => Desktop.Maximized.Contains(screen.Handle), Edge.Hybrid => Desktop.Working.Contains(screen.Handle), _ => false };
+    bool ShouldTuck => Store.Saved.DockEdge switch { Edge.Auto => true, Edge.Maximized => Desktop.Maximized.Contains(screen.Handle), Edge.Hybrid => Store.Saved.DockStays ? Desktop.Covered(Place, screen.Bounds) : Desktop.Working.Contains(screen.Handle), _ => false };
+    /// <summary>Where the whole dock stands at rest, with the player, in pixels. The same while it is folded, so that it cannot fold and unfold in turns.</summary>
+    Rect32 Place { get { double wide = u * (Lens.Ends + Lens.Pitch * Math.Max(2, tiles.Count)) + RoomTo, left = glassWin.Bounds.L + (w - wide) / 2 * k, foot = glassWin.Bounds.B - gap * k; return new((int)left, (int)(foot - dh * k), (int)(left + wide * k), (int)foot); } }
     public void Settle() { if (inside || aim >= 0 || falling != null || Panel.Active is PlacePanel m && m.On(screen) || slots.Any(s => s.Pad.IsKeyboardFocused) || held != null || focus != null || Hosting || Panel.Active is Fan f && f.Dock == this) { if (!Hidden) { if (!ShouldTuck) Tuck(false); return; } } Tuck(Hidden || ShouldTuck); }
     public bool Tucked => tucked && !Hidden;
     /// <summary>The pointer came to the edge and stayed.</summary>

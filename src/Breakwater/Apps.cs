@@ -213,6 +213,9 @@ static class Desktop
     public static bool TopClear(nint screen) => Store.Saved.TopRests || Working.Contains(screen);
     /// <summary>A window someone works in. Small tool windows do not count, nor does a floating video. A large window kept on top does: Windows itself leaves that mark on apps after Show Desktop.</summary>
     public static bool Works(Rect32 r, Rect32 screen, bool topmost) { double w = Math.Min(r.R, screen.R) - Math.Max(r.L, screen.L), h = Math.Min(r.B, screen.B) - Math.Max(r.T, screen.T); return w >= 160 && h >= 100 && (!topmost || w * h >= .4 * screen.W * screen.H); }
+    /// <summary>An open window stands on this place, seen from its visible frame: the border Windows keeps around it for the mouse does not count, nor does touching by a hair.</summary>
+    public static bool Covered(Rect32 place, Rect32 screen) => Windows.Any(w => !w.Minimized && !Native.IsIconic(w.Hwnd) && Native.FrameRect(w.Hwnd) is var r && Meets(r, place) && Works(r, screen, (Native.GetWindowLongPtrW(w.Hwnd, Native.ExStyle) & 8) != 0));
+    public static bool Meets(Rect32 r, Rect32 place) => Math.Min(r.R, place.R) - Math.Max(r.L, place.L) > 2 && Math.Min(r.B, place.B) - Math.Max(r.T, place.T) > 2;
     [DllImport("shell32")] static extern int SHQueryUserNotificationState(out int state);
     public static event Action? Changed;
     /// <summary>Apps used since Breakwater started. Kept in memory only, and not at all when Windows is told not to track them.</summary>

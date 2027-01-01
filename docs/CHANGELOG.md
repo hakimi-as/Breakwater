@@ -1,5 +1,9 @@
 # Changes
 
+## 11.1.0-rc.29
+
+- The Adaptive dock stays whole while your windows leave its place free, and folds to the handle when one is maximized or overlaps it. Settings, Desktop, "Show the dock until a window covers it"; off brings back the old way.
+
 ## 11.1.0-rc.28
 
 - Fixed: with a moving wallpaper, NVIDIA took Breakwater for a game and showed its "Press Alt+Z" box. They are drawn with Direct3D now, aside, and look the same.

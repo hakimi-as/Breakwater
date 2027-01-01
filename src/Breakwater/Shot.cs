@@ -20,6 +20,8 @@ static class Shot
     {
         if (w <= 0 || h <= 0) return null; nint s = GetDC(0), dc = CreateCompatibleDC(s), b = CreateCompatibleBitmap(s, w, h), was = SelectObject(dc, b); try { if (b == 0 || !paint(dc, s)) return null; SelectObject(dc, was); var i = Imaging.CreateBitmapSourceFromHBitmap(b, 0, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions()); var o = new FormatConvertedBitmap(i, PixelFormats.Bgr32, null, 0); var c = BitmapFrame.Create(o); c.Freeze(); return c; } finally { SelectObject(dc, was); Native.DeleteObject(b); DeleteDC(dc); ReleaseDC(0, s); }
     }
+    /// <summary>A part of the screen exactly as it stands now, ours included. For a moment of an animation; it is never kept.</summary>
+    public static BitmapSource? Still(Rect32 r) { DwmFlush(); var b = Draw(r.W, r.H, (to, s) => BitBlt(to, 0, 0, r.W, r.H, s, r.L, r.T, 0x40CC0020)); return b == null || Blank(b) ? null : b; }
     /// <summary>The screen as it is without us. The exclusion lasts for this one picture.</summary>
     public static async Task<BitmapSource?> Area(Rect32 r)
     {
@@ -32,6 +34,11 @@ static class Shot
     }
     /// <summary>Windows hands out black where a protected window is. One black pixel after another is not a picture.</summary>
     public static bool Blank(BitmapSource b) { var row = new byte[b.PixelWidth * 4]; for (int y = 0; y < b.PixelHeight; y += Math.Max(1, b.PixelHeight / 64)) { b.CopyPixels(new(0, y, b.PixelWidth, 1), row, row.Length, 0); for (int i = 0; i < row.Length; i++) if (i % 4 != 3 && row[i] != 0) return false; } return true; }
+    /// <summary>Nearly all of it is one colour: a window that had not drawn anything yet.</summary>
+    public static bool Flat(BitmapSource b)
+    {
+        var row = new byte[b.PixelWidth * 4]; var seen = new Dictionary<int, int>(); int all = 0; for (int y = 0; y < b.PixelHeight; y += Math.Max(1, b.PixelHeight / 96)) { b.CopyPixels(new(0, y, b.PixelWidth, 1), row, row.Length, 0); for (int i = 0; i + 3 < row.Length; i += 12) { int c = row[i] | row[i + 1] << 8 | row[i + 2] << 16; seen[c] = seen.GetValueOrDefault(c) + 1; all++; } } return seen.Values.Max() > all * .985;
+    }
     public static string Hex(BitmapSource b) { var p = new byte[4]; b.CopyPixels(new(0, 0, 1, 1), p, 4, 0); return $"#{p[2]:X2}{p[1]:X2}{p[0]:X2}"; }
 
     /// <summary>Lets someone choose, takes the picture and says what became of it.</summary>

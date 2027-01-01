@@ -1,5 +1,11 @@
 # Changes
 
+## 11.1.0-rc.25
+
+- Fixed: a window that came back from the dock flashed empty and then drew itself again. The picture of the fold now stays until the app has drawn, and fades into it. Windows' own animation no longer plays on top.
+- Fixed: a thin gap could run through a window while it folded.
+- Fixed: the music wave on the clear finishes still had wrong corners, bent inwards, and a pale wedge across the dock.
+
 ## 11.1.0-rc.24
 
 - The dock, the top bar and the notch each have a material of their own: the dock is glass, the notch is black ink, and the bar between them is quiet dark ink without blur.

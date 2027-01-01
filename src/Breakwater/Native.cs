@@ -35,6 +35,8 @@ static class Native
     [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(nint h, StringBuilder s, int n);
     [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetClassNameW(nint h, StringBuilder s, int n);
     [DllImport("user32")] public static extern bool ShowWindow(nint h, int s);
+    [DllImport("user32")] public static extern bool GetWindowDisplayAffinity(nint h, out uint a);
+    [DllImport("dwmapi")] public static extern int DwmFlush();
     [DllImport("user32")] public static extern bool ShowWindowAsync(nint h, int s);
     [DllImport("user32")] public static extern bool GetWindowRect(nint h, out Rect32 r);
     [DllImport("user32")] public static extern bool SetWindowPos(nint h, nint after, int x, int y, int w, int hh, uint flags);

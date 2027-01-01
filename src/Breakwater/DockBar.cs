@@ -373,12 +373,14 @@ sealed partial class DockBar : IDisposable
     }
     /// <summary>One pass of light along the rim, after a confirmed output change.</summary>
     public void Glint() { if (Comfort.Still) return; Frame.Run(Begin); Wake(); bool Begin(double d, double now) { glintAt = now; return false; } }
+    /// <summary>A round corner from the level edge, 0, to the upright one, 1: how far across and how far down. It bulges outwards, so it goes across first.</summary>
+    public static (double across, double down) Turn(double v) => (1 - (1 - v) * (1 - v), v * v);
     void Wave(double now)
     {
         double H = 19 + dh, r = Math.Max(2, dh * Store.Now.Corner), edge = .5 / k, time = now * 2.4, ox = barLeft, oy = h - gap - H + slide.X * (dh + gap + 26); var s = Store.Now; bool on = s.Waves && !Comfort.Still;
         const int n = 96, bend = 10; var line = new Vector2[n + 1 + 2 * bend]; int j = 0; void P(double x, double y) => line[j++] = new((float)((ox + x) * k), (float)((oy + y) * k));
         // Its ends turn down the way the corners of the dock do.
-        void Bend(double from, double to, int side) { for (int i = 0; i < bend; i++) { double t = side < 0 ? i / (double)bend : (i + 1) / (double)bend, v = side < 0 ? 1 - t : t; P(side < 0 ? M.Mix(to, from, v * v) : M.Mix(from, to, v * v), 19 + r * (1 - (1 - v) * (1 - v))); } }
+        void Bend(double from, double to, int side) { for (int i = 0; i < bend; i++) { double t = side < 0 ? i / (double)bend : (i + 1) / (double)bend; var (across, down) = Turn(side < 0 ? 1 - t : t); P(side < 0 ? M.Mix(to, from, across) : M.Mix(from, to, across), 19 + r * down); } }
         Bend(edge, r, -1); for (int i = 0; i <= n; i++)
         {
             double q = i / (double)n, env = Math.Pow(Math.Sin(q * Math.PI), 1.6), amp = on ? env * glowNow * (1.2 + 5 * Math.Pow(.5 + .5 * Math.Sin(q * 15 - time), 3) + 3 * Math.Pow(.5 + .5 * Math.Sin(q * 28 + time * 1.5), 2)) : 0;
@@ -386,7 +388,8 @@ sealed partial class DockBar : IDisposable
         }
         Bend(shelfWide - r, shelfWide - edge, 1);
         var body = Contour(slide.X * (dh + gap + 26), 0, out _, out _); if (spread.X > .02) { bed.SetWave(body, line); return; }
-        var low = body.Where(v => v.Y > (oy + 19 + r) * k).ToArray(); bed.SetWave([.. line, .. low], line);
+        var low = body.Where(v => v.Y > (oy + 19 + r + 1) * k).ToArray();       // a little below where the corners end: a point level with them would make the shape cross itself
+        bed.SetWave([.. line, .. low], line);
     }
 
     // ------------------------------------------------------------ caption and volume read-out share one glass tag

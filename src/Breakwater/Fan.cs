@@ -220,7 +220,7 @@ static class Genie
         Native.GetWindowRect(w.Hwnd, out var full); var sheet = new Overlay("Breakwater fold", s.Bounds); var strips = new nint[Bands]; Point32 size = default; bool ok = true;
         for (int i = 0; i < Bands && ok; i++) ok = Native.DwmRegisterThumbnail(sheet.Hwnd, w.Hwnd, out strips[i]) == 0;
         ok = ok && Native.DwmQueryThumbnailSourceSize(strips[0], out size) == 0 && size.X > 40 && size.Y > 40;
-        void End() { foreach (var h in strips) if (h != 0) Native.DwmUnregisterThumbnail(h); sheet.Dispose(); busy = false; }
+        void Bare() { for (int i = 0; i < Bands; i++) { if (strips[i] != 0) Native.DwmUnregisterThumbnail(strips[i]); strips[i] = 0; } } void End() { Bare(); sheet.Dispose(); busy = false; }
         if (!ok) { Log.Write($"fold unavailable, back={back}, source {size.X}x{size.Y}"); End(); Native_(w, back); return; }
         busy = true; double start = -1, length = back ? .392 : .468; bool acted = false; int insetX = back ? 0 : r.L - full.L, insetY = back ? 0 : r.T - full.T, sw = back ? size.X : Math.Min(size.X - insetX, r.W), sh = back ? size.Y : Math.Min(size.Y - insetY, r.H);
         void Draw(double t)
@@ -238,9 +238,30 @@ static class Genie
             if (start < 0) { start = now; return true; }
             double q = M.Clamp((now - start) / length); q = Curve(q);
             if (!back && !acted) { acted = true; Quietly(() => Native.ShowWindow(w.Hwnd, 6)); }       // the picture is up, so the real window can go
-            if (back && !acted && q > .93) { acted = true; Quietly(() => Desktop.Activate(w)); }
-            Draw(back ? 1 - q : q); if (q < 1) return true; End(); return false;
+            Native.DwmFlush(); Draw(back ? 1 - q : q); if (q < 1) return true; if (back) _ = Land(); else End(); return false;       // right after a refresh, or it could fall between two strips and show a gap
         }
+        // An app that was minimised has stopped drawing. Its window comes back empty, then with its old picture and only then with a new one.
+        // So the last moment of the fold stays as a still until the app has caught up, and fades away over it.
+        async Task Land()
+        {
+            try
+            {
+                Native.GetWindowDisplayAffinity(w.Hwnd, out var hidden); var part = new Rect32(Math.Max(r.L, s.Bounds.L), Math.Max(r.T, s.Bounds.T), Math.Min(r.R, s.Bounds.R), Math.Min(r.B, s.Bounds.B));
+                SpriteVisual? still = null; bool empty = false; if (hidden == 0 && Shot.Still(part) is { } pic) { empty = Shot.Flat(pic); still = Compose.C.CreateSpriteVisual(); still.Brush = Compose.Brush(pic); still.Size = new(part.W, part.H); still.Offset = new(part.L - s.Bounds.L, part.T - s.Bounds.T, 0); sheet.Root.Children.InsertAtTop(still); await Task.Delay(34); Bare(); Under(sheet.Hwnd, w.Hwnd); }
+                if (Desktop.Same(w)) await Task.WhenAny(Task.Run(() => Quietly(() => Native.ShowWindow(w.Hwnd, 9))), Task.Delay(700)); Desktop.Activate(w); if (still == null) return;
+                Native.GetWindowRect(w.Hwnd, out var at); bool Stays() => Native.IsWindow(w.Hwnd) && !Native.IsIconic(w.Hwnd) && Native.GetWindowRect(w.Hwnd, out var n) && n == at;
+                for (int i = 0; i < (empty ? 0 : 5); i++) { await Task.Delay(30); if (!Stays()) return; }
+                var fade = Compose.C.CreateScalarKeyFrameAnimation(); fade.InsertKeyFrame(1, 0); fade.Duration = TimeSpan.FromMilliseconds(140); still.StartAnimation("Opacity", fade); for (int i = 0; i < 5; i++) { await Task.Delay(30); if (!Stays()) return; }
+            }
+            catch (Exception e) { Log.Error("fold", e); if (Native.IsIconic(w.Hwnd)) Desktop.Activate(w); }
+            finally { End(); }
+        }
+    }
+    /// <summary>Below the dock, the notch and everything else that is always on top, yet above the window.</summary>
+    static void Under(nint sheet, nint win)
+    {
+        nint last = 0; bool own = false; Native.EnumWindows((h, _) => { if (h != sheet && Native.IsWindowVisible(h) && (Native.GetWindowLongPtrW(h, -20) & 8) != 0) { last = h; own |= h == win; } return true; }, 0);
+        if (last != 0 && !own) Native.SetWindowPos(sheet, last, 0, 0, 0, 0, Native.NoActivate | Native.NoMove | Native.NoSize);
     }
     public static double Curve(double x) { if (x >= 1) return 1; double a = 0, b = 1; for (int i = 0; i < 18; i++) { double t = (a + b) / 2, v = 1 - t; if (3 * v * v * t * .36 + 3 * v * t * t * .37 + t * t * t < x) a = t; else b = t; } double u = (a + b) / 2, w = 1 - u; return 3 * w * w * u * .03 + 3 * w * u * u + u * u * u; }
     /// <summary>Stops Windows drawing its own minimise animation for the length of one call. The setting is not saved.</summary>

@@ -824,3 +824,5 @@ Show all = Tunjuk semua
 All timers = Semua pemasa
 Opening under the app in front = Bukaan di bawah aplikasi di hadapan
 The lower edge of the dock curves up where that app stands. Off shows a light there instead. = Tepi bawah dok melengkung ke atas di tempat aplikasi itu. Jika dimatikan, cahaya dipaparkan di situ.
+Hide the top on an empty desktop = Sembunyikan bahagian atas di desktop kosong
+For Adaptive: the top bar and the notch stay away with no app open too. Rest the pointer on the top edge to bring them back. = Untuk Adaptif: bar atas dan takuk turut tersembunyi apabila tiada aplikasi dibuka. Letakkan penuding di tepi atas untuk memaparkannya semula.

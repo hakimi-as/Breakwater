@@ -209,6 +209,8 @@ static class Desktop
     public static HashSet<nint> Maximized { get; private set; } = [];
     /// <summary>Screens with an app open on them, as opposed to a bare desktop.</summary>
     public static HashSet<nint> Working { get; private set; } = [];
+    /// <summary>With the adaptive edges, the top of this screen is clear: an app is open there, or the empty desktop is to be left alone as well.</summary>
+    public static bool TopClear(nint screen) => Store.Saved.TopRests || Working.Contains(screen);
     /// <summary>A window someone works in. Small tool windows do not count, nor does a floating video. A large window kept on top does: Windows itself leaves that mark on apps after Show Desktop.</summary>
     public static bool Works(Rect32 r, Rect32 screen, bool topmost) { double w = Math.Min(r.R, screen.R) - Math.Max(r.L, screen.L), h = Math.Min(r.B, screen.B) - Math.Max(r.T, screen.T); return w >= 160 && h >= 100 && (!topmost || w * h >= .4 * screen.W * screen.H); }
     [DllImport("shell32")] static extern int SHQueryUserNotificationState(out int state);

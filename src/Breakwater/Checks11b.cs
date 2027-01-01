@@ -50,6 +50,7 @@ static partial class SelfTest
     static void Cuts()
     {
         BitmapSource Sheet(int ink) { var p = new byte[120 * 96 * 4]; for (int i = 0; i < ink * 120 * 4; i++) p[i] = (byte)(40 + i % 7 * 20); return BitmapSource.Create(120, 96, 96, 96, System.Windows.Media.PixelFormats.Bgr32, null, p, 480); } Is(Shot.Flat(Sheet(0)) && !Shot.Flat(Sheet(6)), "an empty window is told from one with words in it");
+        Is(new Settings().TopRests && Settings.Diff(new(), new() { TopRests = false }) == Touch.Layout && Store.Parse("""{"Version":13}""")!.TopRests, "the top stays away on an empty desktop too, and the switch takes effect at once");
         Is(DockBar.Turn(0) == (0, 0) && DockBar.Turn(1) == (1, 1) && Enumerable.Range(1, 9).All(i => DockBar.Turn(i / 10.0) is var t && t.across > i / 10.0 && t.down < i / 10.0), "the ends of the wave bulge outwards like the corners of the dock");
         Is(Recess.Part(0) == 1 && Recess.Part(-8) == 1 && Recess.Part(24) == 0 && Recess.Part(16) is > .49 and < .51 && Recess.Part(23.5) < .01, "the opening is level in the middle and leaves the edge level");
         foreach (double k in new[] { 1, 1.25, 1.5, 1.75, 2, 2.5 }) foreach (int deep in new[] { 1, 3, 5 })

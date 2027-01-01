@@ -1,5 +1,9 @@
 # Changes
 
+## 11.1.0-rc.26
+
+- With the adaptive edges, the top bar and the notch are away on an empty desktop as well, and come when the pointer rests on the top edge. Settings has a switch for it: "Hide the top on an empty desktop".
+
 ## 11.1.0-rc.25
 
 - Fixed: a window that came back from the dock flashed empty and then drew itself again. The picture of the fold now stays until the app has drawn, and fades into it. Windows' own animation no longer plays on top.

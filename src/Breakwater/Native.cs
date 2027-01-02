@@ -53,6 +53,8 @@ static class Native
     /// <summary>Where the pointer was when the message now being handled was sent. By now it may be further on.</summary>
     public static Point32 Pressed() { uint p = GetMessagePos(); return new((short)p, (short)(p >> 16)); }
     [DllImport("user32")] public static extern short GetAsyncKeyState(int k);
+    [DllImport("user32")] public static extern short GetKeyState(int k);
+    [DllImport("user32")] public static extern nint GetKeyboardLayout(uint thread);
     [DllImport("user32")] public static extern uint GetDoubleClickTime();
     [DllImport("user32")] public static extern bool PostMessageW(nint h, uint m, nint w, nint l);
     [DllImport("user32")] public static extern nint SendMessageTimeoutW(nint h, uint m, nint w, nint l, uint flags, uint ms, out nint result);

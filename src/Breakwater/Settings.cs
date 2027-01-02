@@ -94,6 +94,12 @@ record Settings
     /// <summary>Whatever another version wrote and this one does not know. It is written back untouched.</summary>
     [JsonExtensionData] public Dictionary<string, JsonElement>? Rest { get; init; }
     public bool NotchHover { get; init; } = true;
+    /// <summary>The row of pages at the top of the open notch.</summary>
+    public bool NotchRow { get; init; } = true;
+    /// <summary>Caps Lock and the language of the keyboard show for a moment.</summary>
+    public bool NotchKeys { get; init; } = true;
+    /// <summary>The next prayer or planner entry stands in the top bar when it is near.</summary>
+    public bool NextUp { get; init; } = true;
     /// <summary>Looks up what Spotify plays at LRCLIB, so it is off until it is asked for.</summary>
     public bool NotchLyrics { get; init; }
     /// <summary>What resting on the notch opens while a song with lyrics plays: the lyrics, or Home.</summary>

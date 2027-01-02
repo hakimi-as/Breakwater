@@ -47,6 +47,15 @@ static partial class SelfTest
         Is(Notch.Even(249) == 304 && Notch.Even(305) == 360 && Notch.Even(361) == 416 && Notch.Even(415) == 416 && Notch.Even(157) == 157 && Notch.Even(627) == 627, "ordinary pages share three heights, cards and long pages keep theirs");
         Is(Finish.Shown("Keel", false).Length == 3 && Finish.Shown("Rose", false).Any(f => f.Name == "Rose") && Finish.Shown("Keel", true).Length == Finish.All.Length, "three finishes first, and always the one in use");
     }
+    static void Rows_()
+    {
+        string[] row = ["home", "music", "today", "more"]; Is(Pages.Stop("music", row) == "music" && Pages.Stop("calendar", row) == "today" && Pages.Stop("boards", row) == "home" && Pages.Stop("bin", row) == "more" && Pages.Stop("bin", ["home", "clips", "more"]) == "clips" && Pages.Stop("weather", row) == "more", "ROW-01 every page has a place in the row");
+        Is(Pages.Turn("home", row, 1, false) == "music" && Pages.Turn("home", row, -1, false) == null && Pages.Turn("home", row, -1, true) == "more" && Pages.Turn("weather", row, 1, false) == null && Pages.Turn("weather", row, 1, true) == "home" && Pages.Turn("calendar", row, 1, false) == "more", "ROW-02 it ends for the hand and goes round for the keyboard");
+        Is(Pages.Side("home", "today", row) == 1 && Pages.Side("more", "music", row) == -1 && Pages.Side("more", "weather", row) == 0, "ROW-03 a page comes from its own side");
+        Is(!Pages.Rowed("sing") && !Pages.Rowed("land") && !Pages.Rowed("alert") && Pages.Rowed("home") && Pages.Rowed("weather"), "ROW-04 lyrics, drops and news have no row");
+        var at = new DateTimeOffset(2026, 5, 1, 9, 0, 0, TimeSpan.Zero); Is(FreeTime.Soon(at, at.AddMinutes(45)) == 45 && FreeTime.Soon(at, at.AddMinutes(46)) == null && FreeTime.Soon(at, at.AddSeconds(30)) == 1 && FreeTime.Soon(at, at) == null && FreeTime.Soon(at, at.AddMinutes(-2)) == null, "NEXT-01 only what is near stands in the bar");
+        var k = new Typing(); Is(k.See(true, 0x409, 1) == (null, null) && k.See(false, 0x409, 1) == (false, null) && k.See(false, 0x43e, 1) == (null, 0x43e) && k.See(false, 0x409, 2) == (null, null) && k.See(false, 0, 0) == (null, null) && k.See(true, 0x409, 2) == (true, null), "KEY-01 a switch is news, another app with its own language is not"); Is(Typing.Called(0x409) is { Length: > 0 and <= 20 } && Typing.Called(0xffff) == null, "KEY-02 a language has a short name, and an unknown one none");
+    }
     static void Cuts()
     {
         BitmapSource Sheet(int ink) { var p = new byte[120 * 96 * 4]; for (int i = 0; i < ink * 120 * 4; i++) p[i] = (byte)(40 + i % 7 * 20); return BitmapSource.Create(120, 96, 96, 96, System.Windows.Media.PixelFormats.Bgr32, null, p, 480); } Is(Shot.Flat(Sheet(0)) && !Shot.Flat(Sheet(6)), "an empty window is told from one with words in it");

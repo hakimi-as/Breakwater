@@ -175,6 +175,8 @@ static class Activity
     /// <summary>How often a level has come to one of its ends. A held key counts a few times a second at most.</summary>
     public static int Bumps { get; private set; } static double bumped = -9;
     static void Show(string icon, string text, double? value) { if (!Store.Now.NotchLevels || Clock < ours || Panel.Active is ControlPanel) return; if (value is <= 0 or >= 1 && Clock - bumped > .12) { bumped = Clock; Bumps++; } Level = new(icon, text, "", value); Acts.Put(new("level", Rank.Level, "device", Clock + 1.6)); Changed?.Invoke(); }
+    /// <summary>A key or a language was switched. It says so at once, whatever the setting for volume and power.</summary>
+    public static void Typed(string icon, string text) { if (Game.On) return; Level = new(icon, text, ""); Acts.Put(new("level", Rank.Level, "device", Clock + 1.6)); Changed?.Invoke(); }
     /// <summary>A line with something to say, for four seconds. It is kept in the list of notices for this session.</summary>
     public static void Say(string page, string text, string detail, string icon = "bell", Rank rank = (Rank)42) { Message = new(icon, text, detail, null, DateTime.Now, page == "" ? "message" : page); Past.RemoveAll(p => p.Text == text && p.Page == Message.Page); Past.Insert(0, Message); if (Past.Count > 12) Past.RemoveAt(12); if (Game.On) { Game.Queue(); Changed?.Invoke(); return; } if (Store.Now.NotchLevels || page != "") Acts.Put(new("message", rank, Message.Page, Clock + 4, true)); Changed?.Invoke(); }
     public static void Arrived(News n, bool shown) { if (n.Device == null) return; card = n.Device; Why = n.What; if (shown) Acts.Put(new("device", Rank.Device, "device", Clock + 4.8, true)); Changed?.Invoke(); }

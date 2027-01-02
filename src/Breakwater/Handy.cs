@@ -18,6 +18,9 @@ static class FreeTime
     {
         var e = plan.Where(e => !e.AllDay && e.Start > now).MinBy(e => e.Start); return e != null && (prayer == null || e.Start <= prayer.At) ? (e.Title, e.Start, false) : prayer != null ? (prayer.Name, prayer.At, true) : null;
     }
+    public const int Near = 45, Close = 5;
+    /// <summary>Minutes until something, if it is near enough to be worth a place in the top bar.</summary>
+    public static int? Soon(DateTimeOffset now, DateTimeOffset at) { double m = (at - now).TotalMinutes; return m > 0 && m <= Near ? (int)Math.Ceiling(m) : null; }
     public static (string name, DateTimeOffset at, bool prayer)? Next(DateTimeOffset now) { var d = now.LocalDateTime; return Next(now, Planner.On(d).Concat(Planner.On(d.AddDays(1))), Store.Saved.Zone == null ? null : Prayer.Next(now)); }
 }
 

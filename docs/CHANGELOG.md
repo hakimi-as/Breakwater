@@ -1,5 +1,13 @@
 # Changes
 
+## 11.1.0-rc.32
+
+- The open notch has a row of pages at its top edge: Home, the five pages of your choice and All tools. They are dots, and become icons under the pointer. Click one, turn the wheel over the row, swipe, or press Ctrl Tab or Ctrl 1 to 7. "Pages & widgets" under Notch settings chooses the pages, and Settings, Notch turns the row off.
+- A page comes in from its own side, so going right moves right.
+- On Home a swipe now goes to the next page. The wheel still changes the workspace.
+- Next up: the next prayer or planner entry stands in the top bar from 45 minutes before, and turns amber in the last five. A click opens its page. Planner entries are hidden while you present. Settings, Desktop has a switch.
+- Caps Lock and the language of the keyboard show in the notch for a moment when they change. No key is listened to for this.
+
 ## 11.1.0-rc.31
 
 - Fixed: after the Windows key in a full-screen game, the dock, the top bar and the notch stayed hidden, and there was no way on. They come back as soon as Start or the desktop is in front, and leave again with the game. Alt+Tab does not bring them up.

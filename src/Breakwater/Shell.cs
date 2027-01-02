@@ -288,7 +288,7 @@ sealed class Shell : IDisposable
     public Notch? NotchOn(Screen32 s) => notches.FirstOrDefault(n => n.Screen.Handle == s.Handle);
     /// <summary>Whether they may be seen, or what they may say, has changed.</summary>
     bool hushed;
-    public void Notches() { bool turned = hushed != Scenes.Private; hushed = Scenes.Private; if (turned) { Activity.Hush(hushed); Widgets.Hush(hushed); } foreach (var n in notches) { n.Settle(); if (Scenes.Private) n.Shut(false); n.Restyle(); } if (Scenes.Private) Panel.CloseActive(false); Cutouts.Settle(); foreach (var d in docks) d.Stock(); player?.Update(); }
+    public void Notches() { bool turned = hushed != Scenes.Private; hushed = Scenes.Private; if (turned) { Activity.Hush(hushed); Widgets.Hush(hushed); foreach (var r in rails) r.Coming(); } foreach (var n in notches) { n.Settle(); if (Scenes.Private) n.Shut(false); n.Restyle(); } if (Scenes.Private) Panel.CloseActive(false); Cutouts.Settle(); foreach (var d in docks) d.Stock(); player?.Update(); }
     public void Refresh() { GlassFade = .52; foreach (var d in docks) { d.Restyle(); d.Sync(); d.Fill(); } foreach (var r in rails) r.Restyle(); Panel.RestyleAll(); toast?.Restyle(); foreach (var n in notches) n.Restyle(); player?.Restyle(); OnMedia(); Tucks(); }
     void OnMedia()
     {
@@ -358,9 +358,9 @@ sealed class Rail : IDisposable
     void Time() { var n = DateTime.Now; date.Text = n.ToString("ddd d MMM"); clock.Text = n.ToShortTimeString(); AutomationProperties.SetName(keys["clock"], $"Calendar, {date.Text} {clock.Text}"); minute.Interval = TimeSpan.FromMilliseconds(60_050 - n.Second * 1000 - n.Millisecond); minute.Start(); }
     /// <summary>What comes next, once it is near: nothing for most of the day, amber in the last minutes. An entry of the planner is private, a prayer is not.</summary>
     readonly TextBlock coming = Ui.Data("", 12, 600), wait = Ui.Data("", 12, 400, .85); readonly Border comingSign = new() { VerticalAlignment = VerticalAlignment.Center }; bool comes; string told = "";
-    void Coming()
+    public void Coming()
     {
-        if (!keys.TryGetValue("next", out var b)) return; var now = DateTimeOffset.Now; var next = Store.Now.NextUp ? FreeTime.Next(now) : null; if (next is not { } n || Scenes.Private && !n.prayer || FreeTime.Soon(now, n.at) is not { } left) { b.Visibility = Visibility.Collapsed; told = ""; return; }
+        if (!keys.TryGetValue("next", out var b)) return; var now = DateTimeOffset.Now; var next = Store.Now.NextUp ? FreeTime.Next(now) : null; if (next is not { } n || Scenes.Private && !n.prayer || FreeTime.Soon(now, n.at) is not { } left) { b.Visibility = Visibility.Collapsed; told = coming.Text = wait.Text = ""; AutomationProperties.SetName(b, "Next up"); if (b.ToolTip is ToolTip old) { old.IsOpen = false; old.Content = ""; } return; }
         var say = string.Format(Lang.S("in {0} min"), left); b.Visibility = Visibility.Visible; if (told == n.name + say + n.prayer) return; told = n.name + say + n.prayer; comes = n.prayer; coming.Text = n.name; wait.Text = say; comingSign.Child = Ui.Icon(n.prayer ? "moon" : "date", 14); b.Foreground = Ui.B(left <= FreeTime.Close ? Token.Amber : "#ffffff"); AutomationProperties.SetName(b, $"{n.name} {say}"); if (b.ToolTip is ToolTip t) t.Content = $"{n.name}, {n.at.ToLocalTime():t}";
     }
     /// <summary>Ink, not glass: the dock has the glass, and the notch stays the darkest thing up here.</summary>

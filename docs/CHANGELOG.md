@@ -1,5 +1,9 @@
 # Changes
 
+## 11.1.0-rc.33
+
+- Fixed: a planner entry in the top bar could stay readable for up to a minute after private mode was turned on. It goes at once now, also from the tooltip and for screen readers, and comes back afterwards.
+
 ## 11.1.0-rc.32
 
 - The open notch has a row of pages at its top edge: Home, the five pages of your choice and All tools. They are dots, and become icons under the pointer. Click one, turn the wheel over the row, swipe, or press Ctrl Tab or Ctrl 1 to 7. "Pages & widgets" under Notch settings chooses the pages, and Settings, Notch turns the row off.
